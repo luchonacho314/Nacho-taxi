@@ -35,6 +35,9 @@ export default function DashboardPage() {
   const [isDark, setIsDark] = useState(false); 
   const [serviceRequest, setServiceRequest] = useState<{ address: string } | null>(null);
   const [serviceStage, setServiceStage] = useState<'request' | 'accepted' | 'arrived' | 'started' | null>(null);
+  const [waitTime, setWaitTime] = useState(300); // 5 minutes = 300 seconds
+  const [isTimerRunning, setIsTimerRunning] = useState(false);
+  const [showCancelOption, setShowCancelOption] = useState(false);
 
 
   useEffect(() => {
@@ -48,6 +51,20 @@ export default function DashboardPage() {
     }
   }, [turnoPosition, serviceRequest]);
 
+  useEffect(() => {
+    let timer: NodeJS.Timeout;
+    if (isTimerRunning && waitTime > 0) {
+      timer = setTimeout(() => {
+        setWaitTime(waitTime - 1);
+      }, 1000);
+    } else if (isTimerRunning && waitTime === 0) {
+      setIsTimerRunning(false);
+      setShowCancelOption(true);
+    }
+    return () => clearTimeout(timer);
+  }, [isTimerRunning, waitTime]);
+
+
   const handleTurnoChange = (checked: boolean) => {
     setIsTurnoActive(checked);
     if (checked && selectedZone) {
@@ -56,6 +73,8 @@ export default function DashboardPage() {
       setTurnoPosition(null);
       setServiceRequest(null);
       setServiceStage(null);
+      setIsTimerRunning(false);
+      setShowCancelOption(false);
     }
   };
   
@@ -77,10 +96,15 @@ export default function DashboardPage() {
 
   const handleArrived = () => {
     setServiceStage('arrived');
+    setWaitTime(300); // Reset timer
+    setIsTimerRunning(true);
+    setShowCancelOption(false);
   };
 
   const handleStartTrip = () => {
     setServiceStage('started');
+    setIsTimerRunning(false);
+    setShowCancelOption(false);
   };
 
   const handleFinishTrip = () => {
@@ -90,6 +114,8 @@ export default function DashboardPage() {
     setIsTurnoActive(false); // Go offline after finishing
     setTurnoPosition(null);
     setSelectedZone(undefined);
+    setIsTimerRunning(false);
+    setShowCancelOption(false);
   };
 
   const handleRejectService = () => {
@@ -97,6 +123,19 @@ export default function DashboardPage() {
     setServiceRequest(null);
     setServiceStage(null);
     setTurnoPosition(6); // Go to the back of the queue
+    setIsTimerRunning(false);
+    setShowCancelOption(false);
+  };
+
+  const handleCancelAfterWait = () => {
+    alert("Viaje cancelado por tiempo de espera excedido.");
+    setServiceRequest(null);
+    setServiceStage(null);
+    setIsTurnoActive(false); // Go offline
+    setTurnoPosition(null);
+    setSelectedZone(undefined);
+    setIsTimerRunning(false);
+    setShowCancelOption(false);
   };
 
   const getServiceCardContent = () => {
@@ -132,15 +171,27 @@ export default function DashboardPage() {
           )
         };
       case 'arrived':
+        const minutes = String(Math.floor(waitTime / 60)).padStart(2, '0');
+        const seconds = String(waitTime % 60).padStart(2, '0');
+
         return {
           title: "Has Llegado",
           description: "Esperando al pasajero. Inicia el viaje cuando aborde.",
           content: (
-            <div className="flex justify-center pt-4">
-                <Button onClick={handleStartTrip} size="lg" className="h-14 text-lg font-bold">
-                  Iniciar Viaje
+            <div className="flex flex-col items-center justify-center pt-4 space-y-4">
+              <div className="text-center p-2 rounded-lg bg-secondary w-full">
+                <p className="text-sm text-muted-foreground">Tiempo de espera</p>
+                <p className="text-5xl font-bold font-mono tracking-tighter">{`${minutes}:${seconds}`}</p>
+              </div>
+              <Button onClick={handleStartTrip} size="lg" className="h-14 text-lg font-bold w-full">
+                Iniciar Viaje
+              </Button>
+              {showCancelOption && (
+                <Button onClick={handleCancelAfterWait} variant="destructive" className="w-full">
+                  Cancelar Viaje
                 </Button>
-             </div>
+              )}
+            </div>
           )
         };
       case 'started':
