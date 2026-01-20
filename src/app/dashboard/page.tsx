@@ -64,7 +64,9 @@ export default function DashboardPage() {
         <div className="flex h-full w-full flex-col">
           <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center gap-4 border-b bg-card px-4">
             <nav className="flex-1">
-              <h1 className="text-lg font-semibold font-headline">{vehiclePlate}</h1>
+              <div className="inline-block rounded-full border-2 border-double border-foreground px-3 py-1">
+                <h1 className="text-lg font-semibold font-headline leading-none">{vehiclePlate}</h1>
+              </div>
             </nav>
             <div className="flex items-center gap-4">
               <Button variant="ghost" size="icon" onClick={() => setIsDark(!isDark)}>
