@@ -3,6 +3,8 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { MapPin, LogOut, Moon, Sun, Menu, User, Wallet, History, MessageSquare, Check, X, Navigation } from 'lucide-react';
+import { useDriver } from '@/context/DriverContext';
+import { useToast } from "@/hooks/use-toast";
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -27,12 +29,15 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 const ZONES = ['Norte', 'Sur', 'Este', 'Oeste', 'Centro'];
+const SERVICE_FEE = 1500;
 
 export default function DashboardPage() {
+  const { balance, addTransaction, vehiclePlate } = useDriver();
+  const { toast } = useToast();
+  
   const [isTurnoActive, setIsTurnoActive] = useState(false);
   const [selectedZone, setSelectedZone] = useState<string | undefined>(undefined);
   const [turnoPosition, setTurnoPosition] = useState<number | null>(null);
-  const [vehiclePlate, setVehiclePlate] = useState('ABC-123');
   const [isDark, setIsDark] = useState(false); 
   const [serviceRequest, setServiceRequest] = useState<{ address: string } | null>(null);
   const [serviceStage, setServiceStage] = useState<'request' | 'accepted' | 'arrived' | 'started' | null>(null);
@@ -67,10 +72,22 @@ export default function DashboardPage() {
 
 
   const handleTurnoChange = (checked: boolean) => {
-    setIsTurnoActive(checked);
-    if (checked && selectedZone) {
-      setTurnoPosition(6);
+    if (checked) {
+      if (balance < SERVICE_FEE) {
+        toast({
+          variant: "destructive",
+          title: "Saldo Insuficiente",
+          description: "Debes recargar para poder recibir servicios.",
+        });
+        setIsTurnoActive(false);
+        return;
+      }
+      setIsTurnoActive(true);
+      if (selectedZone) {
+        setTurnoPosition(6);
+      }
     } else {
+      setIsTurnoActive(false);
       setTurnoPosition(null);
       setServiceRequest(null);
       setServiceStage(null);
@@ -109,7 +126,12 @@ export default function DashboardPage() {
   };
 
   const handleFinishTrip = () => {
-    alert("Servicio Finalizado.");
+    addTransaction({ amount: -SERVICE_FEE, description: 'Cobro por servicio' });
+    toast({
+        title: "Servicio Finalizado",
+        description: `Se han descontado ${new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', minimumFractionDigits: 0 }).format(SERVICE_FEE)} de tu saldo.`,
+    });
+    
     setServiceRequest(null);
     setServiceStage(null);
     setIsTurnoActive(false); // Go offline after finishing
@@ -120,7 +142,10 @@ export default function DashboardPage() {
   };
 
   const handleRejectService = () => {
-    alert("Servicio Rechazado. Volverás al final de la cola.");
+    toast({
+        title: "Servicio Rechazado",
+        description: "Volverás al final de la cola.",
+    });
     setServiceRequest(null);
     setServiceStage(null);
     setTurnoPosition(6); // Go to the back of the queue
@@ -129,7 +154,11 @@ export default function DashboardPage() {
   };
 
   const handleCancelAfterWait = () => {
-    alert("Viaje cancelado por tiempo de espera excedido.");
+    toast({
+        variant: "destructive",
+        title: "Viaje cancelado",
+        description: "El viaje se ha cancelado por tiempo de espera excedido.",
+    });
     setServiceRequest(null);
     setServiceStage(null);
     setIsTurnoActive(false); // Go offline
@@ -247,9 +276,11 @@ export default function DashboardPage() {
                       <span>Perfil</span>
                     </Link>
                   </DropdownMenuItem>
-                  <DropdownMenuItem>
-                    <Wallet className="mr-2 h-4 w-4" />
-                    <span>Billetera</span>
+                  <DropdownMenuItem asChild>
+                    <Link href="/dashboard/wallet">
+                      <Wallet className="mr-2 h-4 w-4" />
+                      <span>Billetera</span>
+                    </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem>
                     <History className="mr-2 h-4 w-4" />
@@ -353,7 +384,7 @@ export default function DashboardPage() {
                         <MapPin className="text-muted-foreground" />
                         <span>Seleccionar Zona</span>
                     </Label>
-                    <Select onValueChange={handleZoneChange} value={selectedZone}>
+                    <Select onValueChange={handleZoneChange} value={selectedZone} disabled={!isTurnoActive}>
                         <SelectTrigger id="zone-select" className="w-full">
                         <SelectValue placeholder="Elige una zona..." />
                         </SelectTrigger>

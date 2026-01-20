@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import './globals.css';
 import { Toaster } from '@/components/ui/toaster';
+import { DriverProvider } from '@/context/DriverContext';
 
 export const metadata: Metadata = {
   title: 'Taxi Turnos Despac',
@@ -23,7 +24,9 @@ export default function RootLayout({
         />
       </head>
       <body className="font-body antialiased">
-        {children}
+        <DriverProvider>
+          {children}
+        </DriverProvider>
         <Toaster />
       </body>
     </html>
