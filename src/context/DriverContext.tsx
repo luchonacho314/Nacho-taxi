@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useState, ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 
 export type Transaction = {
   id: string;
@@ -42,6 +42,8 @@ interface DriverContextType {
   addServiceToHistory: (service: { address: string; status: 'Finalizado' | 'Cancelado' }) => void;
   serviceRequest: { address: string } | null;
   setServiceRequest: (service: { address: string } | null) => void;
+  isDarkMode: boolean;
+  toggleDarkMode: () => void;
 }
 
 const DriverContext = createContext<DriverContextType | undefined>(undefined);
@@ -50,8 +52,21 @@ export function DriverProvider({ children }: { children: ReactNode }) {
   const [transactions, setTransactions] = useState<Transaction[]>(initialTransactions);
   const [serviceHistory, setServiceHistory] = useState<ServiceHistoryItem[]>(initialServiceHistory);
   const [serviceRequest, setServiceRequest] = useState<{ address: string } | null>(null);
+  const [isDarkMode, setIsDarkMode] = useState(false);
   const balance = calculateBalance(transactions);
   const vehiclePlate = 'ABC-123';
+
+  useEffect(() => {
+    if (isDarkMode) {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
+  }, [isDarkMode]);
+
+  const toggleDarkMode = () => {
+    setIsDarkMode(prev => !prev);
+  };
 
   const addTransaction = (transaction: Omit<Transaction, 'id' | 'date'>) => {
     const newTransaction: Transaction = {
@@ -71,7 +86,7 @@ export function DriverProvider({ children }: { children: ReactNode }) {
     setServiceHistory(prev => [newServiceHistoryItem, ...prev]);
   };
 
-  const value = { balance, transactions, addTransaction, vehiclePlate, serviceHistory, addServiceToHistory, serviceRequest, setServiceRequest };
+  const value = { balance, transactions, addTransaction, vehiclePlate, serviceHistory, addServiceToHistory, serviceRequest, setServiceRequest, isDarkMode, toggleDarkMode };
 
   return (
     <DriverContext.Provider value={value}>
