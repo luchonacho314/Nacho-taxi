@@ -13,6 +13,7 @@ export type ServiceHistoryItem = {
   id: string;
   address: string;
   date: string;
+  status: 'Finalizado' | 'Cancelado';
 };
 
 // Mock data
@@ -24,8 +25,8 @@ const initialTransactions: Transaction[] = [
 ];
 
 const initialServiceHistory: ServiceHistoryItem[] = [
-    { id: 'S1', address: 'Carrera 45 # 26-85, Edificio Sudameris, Medellín', date: '2024-07-16T15:30:00.000Z'},
-    { id: 'S2', address: 'Calle 10 # 43A-30, El Poblado, Medellín', date: '2024-07-15T20:00:00.000Z'},
+    { id: 'S1', address: 'Carrera 45 # 26-85, Edificio Sudameris, Medellín', date: '2024-07-16T15:30:00.000Z', status: 'Finalizado' },
+    { id: 'S2', address: 'Calle 10 # 43A-30, El Poblado, Medellín', date: '2024-07-15T20:00:00.000Z', status: 'Finalizado' },
 ];
 
 const calculateBalance = (transactions: Transaction[]): number => {
@@ -38,7 +39,7 @@ interface DriverContextType {
   addTransaction: (transaction: Omit<Transaction, 'id' | 'date'>) => void;
   vehiclePlate: string;
   serviceHistory: ServiceHistoryItem[];
-  addServiceToHistory: (service: { address: string }) => void;
+  addServiceToHistory: (service: { address: string; status: 'Finalizado' | 'Cancelado' }) => void;
 }
 
 const DriverContext = createContext<DriverContextType | undefined>(undefined);
@@ -58,7 +59,7 @@ export function DriverProvider({ children }: { children: ReactNode }) {
     setTransactions(prev => [newTransaction, ...prev]);
   }
 
-  const addServiceToHistory = (service: { address: string }) => {
+  const addServiceToHistory = (service: { address: string; status: 'Finalizado' | 'Cancelado' }) => {
     const newServiceHistoryItem: ServiceHistoryItem = {
       ...service,
       id: `S${serviceHistory.length + 1}`,

@@ -9,6 +9,7 @@ import { MobileFrame } from '@/components/ui/mobile-frame';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
+import { Badge } from '@/components/ui/badge';
 
 export default function HistoryPage() {
   const { serviceHistory } = useDriver();
@@ -34,7 +35,12 @@ export default function HistoryPage() {
                   serviceHistory.map((service) => (
                     <Card key={service.id} className="shadow-sm">
                       <CardContent className="p-4">
-                        <p className="font-semibold text-sm">{service.address}</p>
+                        <div className="flex justify-between items-start">
+                          <p className="font-semibold text-sm pr-2">{service.address}</p>
+                          <Badge variant={service.status === 'Finalizado' ? 'secondary' : 'destructive'} className="whitespace-nowrap">
+                            {service.status}
+                          </Badge>
+                        </div>
                         <div className="flex items-center text-xs text-muted-foreground pt-2">
                           <Clock className="mr-1.5 h-3 w-3" />
                           <span>

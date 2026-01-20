@@ -133,7 +133,7 @@ export default function DashboardPage() {
 
   const handleFinishTrip = () => {
     if (serviceRequest) {
-      addServiceToHistory({ address: serviceRequest.address });
+      addServiceToHistory({ address: serviceRequest.address, status: 'Finalizado' });
     }
     addTransaction({ amount: -SERVICE_FEE, description: 'Cobro por servicio' });
     toast({
@@ -163,6 +163,9 @@ export default function DashboardPage() {
   };
 
   const handleCancelAfterWait = () => {
+    if (serviceRequest) {
+      addServiceToHistory({ address: serviceRequest.address, status: 'Cancelado' });
+    }
     toast({
         variant: "destructive",
         title: "Viaje cancelado",
