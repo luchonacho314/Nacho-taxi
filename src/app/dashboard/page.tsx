@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from 'react';
-import { MapPin, Power, LogOut, Moon, Sun } from 'lucide-react';
+import { MapPin, Power, LogOut, Moon, Sun, Menu, User, Wallet, History, MessageSquare } from 'lucide-react';
 import Image from 'next/image';
 
 import { Button } from '@/components/ui/button';
@@ -16,8 +16,15 @@ import {
 } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { MobileFrame } from '@/components/ui/mobile-frame';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 const ZONES = ['Norte', 'Sur', 'Este', 'Oeste', 'Centro'];
 
@@ -31,17 +38,20 @@ export default function DashboardPage() {
 
   const handleTurnoChange = (checked: boolean) => {
     setIsTurnoActive(checked);
-    if (!checked) {
+    if (checked && selectedZone) {
+      setTurnoPosition(6);
+    } else {
       setTurnoPosition(null);
     }
   };
-
-  useEffect(() => {
-    if (isTurnoActive && selectedZone) {
-      // Simulate getting a new position when going online or changing zones
-      setTurnoPosition(6);
+  
+  const handleZoneChange = (zone: string) => {
+    setSelectedZone(zone);
+    if(isTurnoActive) {
+        // Simulate getting a new position when changing zones while online
+        setTurnoPosition(6);
     }
-  }, [isTurnoActive, selectedZone]);
+  }
 
   const simulateDispatch = () => {
     setTurnoPosition(prev => (prev && prev > 1 ? prev - 1 : 1));
@@ -60,16 +70,41 @@ export default function DashboardPage() {
                 {isDark ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
                 <span className="sr-only">Toggle theme</span>
               </Button>
-              <Avatar>
-                <AvatarImage src="https://picsum.photos/seed/user/40/40" data-ai-hint="person face" />
-                <AvatarFallback>TD</AvatarFallback>
-              </Avatar>
-              <Button variant="outline" size="icon" asChild>
-                <a href="/login">
-                  <LogOut className="h-5 w-5" />
-                  <span className="sr-only">Cerrar Sesión</span>
-                </a>
-              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon">
+                    <Menu className="h-5 w-5" />
+                    <span className="sr-only">Abrir menú</span>
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuLabel>Mi Cuenta</DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem>
+                    <User className="mr-2 h-4 w-4" />
+                    <span>Perfil</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem>
+                    <Wallet className="mr-2 h-4 w-4" />
+                    <span>Billetera</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem>
+                    <History className="mr-2 h-4 w-4" />
+                    <span>Historial</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem>
+                    <MessageSquare className="mr-2 h-4 w-4" />
+                    <span>Mensajes</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem asChild>
+                    <a href="/login">
+                      <LogOut className="mr-2 h-4 w-4" />
+                      <span>Cerrar Sesión</span>
+                    </a>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           </header>
 
@@ -113,7 +148,7 @@ export default function DashboardPage() {
                     <MapPin className="text-muted-foreground" />
                     <span>Seleccionar Zona</span>
                   </Label>
-                  <Select onValueChange={setSelectedZone} value={selectedZone}>
+                  <Select onValueChange={handleZoneChange} value={selectedZone}>
                     <SelectTrigger id="zone-select" className="w-full">
                       <SelectValue placeholder="Elige una zona..." />
                     </SelectTrigger>
@@ -125,11 +160,6 @@ export default function DashboardPage() {
                       ))}
                     </SelectContent>
                   </Select>
-                  {!selectedZone && !isTurnoActive && (
-                    <p className="text-xs text-muted-foreground pt-1 px-1">
-                      Debes seleccionar una zona para poder activar un turno.
-                    </p>
-                  )}
                 </div>
 
                 <div className="flex items-center justify-between rounded-lg bg-accent p-4 text-accent-foreground">
@@ -141,7 +171,6 @@ export default function DashboardPage() {
                     id="turno-switch"
                     checked={isTurnoActive}
                     onCheckedChange={handleTurnoChange}
-                    disabled={!selectedZone}
                     aria-label="Activar o desactivar turno"
                   />
                 </div>
