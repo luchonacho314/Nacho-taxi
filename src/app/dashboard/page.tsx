@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from 'react';
-import { MapPin, Power, LogOut, Moon, Sun, Menu, User, Wallet, History, MessageSquare } from 'lucide-react';
+import { MapPin, LogOut, Moon, Sun, Menu, User, Wallet, History, MessageSquare } from 'lucide-react';
 import Image from 'next/image';
 
 import { Button } from '@/components/ui/button';
@@ -62,13 +62,19 @@ export default function DashboardPage() {
     <div className="flex min-h-screen w-full items-center justify-center bg-zinc-100 dark:bg-zinc-950 p-4">
       <MobileFrame>
         <div className="flex h-full w-full flex-col">
-          <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center gap-4 border-b bg-card px-4">
-            <nav className="flex-1">
+          <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between border-b bg-card px-4">
+            <div>
               <div className="inline-block rounded-full border-2 border-double border-foreground px-3 py-1">
                 <h1 className="text-lg font-semibold font-headline leading-none">{vehiclePlate}</h1>
               </div>
-            </nav>
+            </div>
             <div className="flex items-center gap-4">
+              <Switch
+                id="turno-switch"
+                checked={isTurnoActive}
+                onCheckedChange={handleTurnoChange}
+                aria-label="Activar o desactivar turno"
+              />
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" size="icon">
@@ -164,19 +170,6 @@ export default function DashboardPage() {
                       ))}
                     </SelectContent>
                   </Select>
-                </div>
-
-                <div className="flex items-center justify-between rounded-lg bg-accent p-4 text-accent-foreground">
-                  <Label htmlFor="turno-switch" className="flex items-center gap-2 text-base font-medium">
-                    <Power />
-                    <span>{isTurnoActive ? 'En Línea' : 'Fuera de Línea'}</span>
-                  </Label>
-                  <Switch
-                    id="turno-switch"
-                    checked={isTurnoActive}
-                    onCheckedChange={handleTurnoChange}
-                    aria-label="Activar o desactivar turno"
-                  />
                 </div>
                 
                 {isTurnoActive && turnoPosition !== null && (
