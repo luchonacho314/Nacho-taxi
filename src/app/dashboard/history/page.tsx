@@ -1,5 +1,6 @@
 "use client";
 
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Clock } from 'lucide-react';
 import { useDriver } from '@/context/DriverContext';
@@ -13,6 +14,11 @@ import { Badge } from '@/components/ui/badge';
 
 export default function HistoryPage() {
   const { serviceHistory } = useDriver();
+  const [isClient, setIsClient] = useState(false);
+
+  useEffect(() => {
+    setIsClient(true);
+  }, []);
 
   return (
     <div className="flex min-h-screen w-full items-center justify-center bg-zinc-100 dark:bg-zinc-950 p-4">
@@ -44,7 +50,7 @@ export default function HistoryPage() {
                         <div className="flex items-center text-xs text-muted-foreground pt-2">
                           <Clock className="mr-1.5 h-3 w-3" />
                           <span>
-                            {format(new Date(service.date), "eeee, dd 'de' MMMM 'de' yyyy ' - ' hh:mm a", { locale: es })}
+                            {isClient ? format(new Date(service.date), "eeee, dd 'de' MMMM 'de' yyyy ' - ' hh:mm a", { locale: es }) : ''}
                           </span>
                         </div>
                       </CardContent>
