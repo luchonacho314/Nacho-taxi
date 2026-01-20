@@ -1,0 +1,110 @@
+"use client";
+
+import { useState } from 'react';
+import { MapPin, Power, LogOut, Moon, Sun } from 'lucide-react';
+import Image from 'next/image';
+
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Separator } from '@/components/ui/separator';
+import { Switch } from '@/components/ui/switch';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+
+const ZONES = ['Norte', 'Sur', 'Este', 'Oeste', 'Centro'];
+
+export default function DashboardPage() {
+  const [isTurnoActive, setIsTurnoActive] = useState(false);
+  const [selectedZone, setSelectedZone] = useState<string | undefined>(undefined);
+  
+  // A simple mock for theme toggling UI, not implementing the logic
+  const [isDark, setIsDark] = useState(false); 
+
+  return (
+    <div className="flex min-h-screen w-full flex-col bg-background">
+      <header className="sticky top-0 z-10 flex h-16 items-center gap-4 border-b bg-card px-4 md:px-6">
+        <nav className="flex-1">
+          <h1 className="text-lg font-semibold font-headline">Panel de Conductor</h1>
+        </nav>
+        <div className="flex items-center gap-4">
+          <Button variant="ghost" size="icon" onClick={() => setIsDark(!isDark)}>
+            {isDark ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
+            <span className="sr-only">Toggle theme</span>
+          </Button>
+          <Avatar>
+            <AvatarImage src="https://picsum.photos/seed/user/40/40" data-ai-hint="person face" />
+            <AvatarFallback>TD</AvatarFallback>
+          </Avatar>
+          <Button variant="outline" size="icon" asChild>
+            <a href="/login">
+              <LogOut className="h-5 w-5" />
+              <span className="sr-only">Cerrar Sesión</span>
+            </a>
+          </Button>
+        </div>
+      </header>
+
+      <main className="flex flex-1 flex-col items-center justify-center gap-4 p-4 md:gap-8 md:p-8">
+        <Card className="w-full max-w-md shadow-lg">
+          <CardHeader>
+            <CardTitle className="text-xl font-headline">Control de Turno</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-6">
+            <div className="flex items-center justify-between rounded-lg border p-4">
+              <div className="flex items-center space-x-3">
+                <span className="relative flex h-3 w-3">
+                  {isTurnoActive && <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>}
+                  <span className={`relative inline-flex rounded-full h-3 w-3 ${isTurnoActive ? 'bg-primary' : 'bg-muted-foreground'}`}></span>
+                </span>
+                <p className="font-medium">Estado del turno</p>
+              </div>
+              <p className={`font-semibold ${isTurnoActive ? 'text-primary' : 'text-foreground'}`}>{isTurnoActive ? 'Activo' : 'Inactivo'}</p>
+            </div>
+            
+            <Separator />
+            
+            <div className="grid gap-2">
+              <Label htmlFor="zone-select" className="flex items-center gap-2 text-base">
+                <MapPin className="text-muted-foreground" />
+                <span>Seleccionar Zona</span>
+              </Label>
+              <Select onValueChange={setSelectedZone} disabled={isTurnoActive}>
+                <SelectTrigger id="zone-select" className="w-full">
+                  <SelectValue placeholder="Elige una zona..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {ZONES.map((zone) => (
+                    <SelectItem key={zone} value={zone}>
+                      Zona {zone}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex items-center justify-between rounded-lg bg-accent p-4 text-accent-foreground">
+              <Label htmlFor="turno-switch" className="flex items-center gap-2 text-base font-medium">
+                <Power />
+                <span>{isTurnoActive ? 'Turno en curso' : 'Activar Turno'}</span>
+              </Label>
+              <Switch
+                id="turno-switch"
+                checked={isTurnoActive}
+                onCheckedChange={setIsTurnoActive}
+                disabled={!selectedZone}
+                aria-label="Activar o desactivar turno"
+              />
+            </div>
+          </CardContent>
+        </Card>
+      </main>
+    </div>
+  );
+}
