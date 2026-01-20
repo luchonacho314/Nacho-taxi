@@ -40,6 +40,8 @@ interface DriverContextType {
   vehiclePlate: string;
   serviceHistory: ServiceHistoryItem[];
   addServiceToHistory: (service: { address: string; status: 'Finalizado' | 'Cancelado' }) => void;
+  serviceRequest: { address: string } | null;
+  setServiceRequest: (service: { address: string } | null) => void;
 }
 
 const DriverContext = createContext<DriverContextType | undefined>(undefined);
@@ -47,6 +49,7 @@ const DriverContext = createContext<DriverContextType | undefined>(undefined);
 export function DriverProvider({ children }: { children: ReactNode }) {
   const [transactions, setTransactions] = useState<Transaction[]>(initialTransactions);
   const [serviceHistory, setServiceHistory] = useState<ServiceHistoryItem[]>(initialServiceHistory);
+  const [serviceRequest, setServiceRequest] = useState<{ address: string } | null>(null);
   const balance = calculateBalance(transactions);
   const vehiclePlate = 'ABC-123';
 
@@ -68,7 +71,7 @@ export function DriverProvider({ children }: { children: ReactNode }) {
     setServiceHistory(prev => [newServiceHistoryItem, ...prev]);
   };
 
-  const value = { balance, transactions, addTransaction, vehiclePlate, serviceHistory, addServiceToHistory };
+  const value = { balance, transactions, addTransaction, vehiclePlate, serviceHistory, addServiceToHistory, serviceRequest, setServiceRequest };
 
   return (
     <DriverContext.Provider value={value}>

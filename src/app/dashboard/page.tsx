@@ -41,14 +41,13 @@ const ZONES = ['Norte', 'Sur', 'Este', 'Oeste', 'Centro'];
 const SERVICE_FEE = 1500;
 
 export default function DashboardPage() {
-  const { balance, addTransaction, vehiclePlate, addServiceToHistory } = useDriver();
+  const { balance, addTransaction, vehiclePlate, addServiceToHistory, serviceRequest, setServiceRequest } = useDriver();
   const { toast } = useToast();
   
   const [isTurnoActive, setIsTurnoActive] = useState(false);
   const [selectedZone, setSelectedZone] = useState<string | undefined>(undefined);
   const [turnoPosition, setTurnoPosition] = useState<number | null>(null);
   const [isDark, setIsDark] = useState(false); 
-  const [serviceRequest, setServiceRequest] = useState<{ address: string } | null>(null);
   const [serviceStage, setServiceStage] = useState<'request' | 'accepted' | 'arrived' | 'started' | null>(null);
   const [waitTime, setWaitTime] = useState(300); // 5 minutes = 300 seconds
   const [isTimerRunning, setIsTimerRunning] = useState(false);
@@ -65,7 +64,7 @@ export default function DashboardPage() {
       }, 2000); // 2 second delay to simulate dispatch
       return () => clearTimeout(timer);
     }
-  }, [turnoPosition, serviceRequest]);
+  }, [turnoPosition, serviceRequest, setServiceRequest]);
 
   useEffect(() => {
     let timer: NodeJS.Timeout;
@@ -300,9 +299,11 @@ export default function DashboardPage() {
                       <span>Historial</span>
                     </Link>
                   </DropdownMenuItem>
-                  <DropdownMenuItem>
-                    <MessageSquare className="mr-2 h-4 w-4" />
-                    <span>Mensajes</span>
+                  <DropdownMenuItem asChild>
+                    <Link href="/dashboard/messages">
+                      <MessageSquare className="mr-2 h-4 w-4" />
+                      <span>Mensajes</span>
+                    </Link>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onClick={() => setIsDark(!isDark)}>
