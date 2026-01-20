@@ -200,7 +200,7 @@ export default function DashboardPage() {
           description: "Conduce al destino final. Finaliza el viaje al llegar.",
           content: (
              <div className="flex justify-center pt-4">
-                <Button onClick={handleFinishTrip} size="lg" className="h-14 text-lg font-bold bg-destructive hover:bg-destructive/90">
+                <Button onClick={handleFinishTrip} variant="outline" size="lg" className="h-14 text-lg font-bold border-2 border-foreground">
                   Finalizar Viaje
                 </Button>
              </div>
