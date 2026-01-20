@@ -27,6 +27,15 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+    AlertDialog,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 const ZONES = ['Norte', 'Sur', 'Este', 'Oeste', 'Centro'];
 const SERVICE_FEE = 1500;
@@ -44,6 +53,7 @@ export default function DashboardPage() {
   const [waitTime, setWaitTime] = useState(300); // 5 minutes = 300 seconds
   const [isTimerRunning, setIsTimerRunning] = useState(false);
   const [showCancelOption, setShowCancelOption] = useState(false);
+  const [showInsufficientBalanceDialog, setShowInsufficientBalanceDialog] = useState(false);
 
 
   useEffect(() => {
@@ -74,11 +84,7 @@ export default function DashboardPage() {
   const handleTurnoChange = (checked: boolean) => {
     if (checked) {
       if (balance < SERVICE_FEE) {
-        toast({
-          variant: "destructive",
-          title: "Saldo Insuficiente",
-          description: "Debes recargar para poder recibir servicios.",
-        });
+        setShowInsufficientBalanceDialog(true);
         setIsTurnoActive(false);
         return;
       }
@@ -426,6 +432,24 @@ export default function DashboardPage() {
             )}
           </main>
         </div>
+        <AlertDialog open={showInsufficientBalanceDialog} onOpenChange={setShowInsufficientBalanceDialog}>
+            <AlertDialogContent>
+                <AlertDialogHeader>
+                <AlertDialogTitle>Saldo Insuficiente</AlertDialogTitle>
+                <AlertDialogDescription>
+                    Debes recargar para poder recibir servicios.
+                </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                    <AlertDialogCancel asChild>
+                        <Button variant="outline">Cerrar</Button>
+                    </AlertDialogCancel>
+                    <Button asChild>
+                        <Link href="/dashboard/wallet">Ir a Billetera</Link>
+                    </Button>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
       </MobileFrame>
     </div>
   );
