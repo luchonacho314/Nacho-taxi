@@ -282,7 +282,11 @@ export default function DashboardPage() {
                     </CardHeader>
                     <CardContent className="text-center space-y-6">
                        <div className="relative bg-secondary rounded-md p-4">
-                          <p className="text-lg font-bold pr-8">{serviceRequest.address}</p>
+                            {serviceStage === 'started' ? (
+                                <p className="text-base font-medium text-center">Recuérdale al usuario revisar sus objetos personales antes de abandonar el vehículo.</p>
+                            ) : (
+                                <p className="text-lg font-bold pr-8">{serviceRequest.address}</p>
+                            )}
                           {(serviceStage === 'accepted' || serviceStage === 'arrived') && (
                               <DropdownMenu>
                                   <DropdownMenuTrigger asChild>
