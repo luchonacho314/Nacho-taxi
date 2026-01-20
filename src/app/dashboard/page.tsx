@@ -69,10 +69,6 @@ export default function DashboardPage() {
               </div>
             </nav>
             <div className="flex items-center gap-4">
-              <Button variant="ghost" size="icon" onClick={() => setIsDark(!isDark)}>
-                {isDark ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
-                <span className="sr-only">Toggle theme</span>
-              </Button>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" size="icon">
@@ -98,6 +94,11 @@ export default function DashboardPage() {
                   <DropdownMenuItem>
                     <MessageSquare className="mr-2 h-4 w-4" />
                     <span>Mensajes</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => setIsDark(!isDark)}>
+                    {isDark ? <Sun className="mr-2 h-4 w-4" /> : <Moon className="mr-2 h-4 w-4" />}
+                    <span>{isDark ? 'Modo Claro' : 'Modo Oscuro'}</span>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem asChild>
