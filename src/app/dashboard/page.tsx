@@ -34,12 +34,15 @@ export default function DashboardPage() {
   const [vehiclePlate, setVehiclePlate] = useState('ABC-123');
   const [isDark, setIsDark] = useState(false); 
   const [serviceRequest, setServiceRequest] = useState<{ address: string } | null>(null);
+  const [serviceStage, setServiceStage] = useState<'request' | 'accepted' | 'arrived' | 'started' | null>(null);
+
 
   useEffect(() => {
     if (turnoPosition === 1 && !serviceRequest) {
       // Simulate receiving a service request after a short delay
       const timer = setTimeout(() => {
         setServiceRequest({ address: "Carrera 45 # 26-85, Edificio Sudameris, Medellín" });
+        setServiceStage('request');
       }, 2000); // 2 second delay to simulate dispatch
       return () => clearTimeout(timer);
     }
@@ -52,6 +55,7 @@ export default function DashboardPage() {
     } else {
       setTurnoPosition(null);
       setServiceRequest(null);
+      setServiceStage(null);
     }
   };
   
@@ -68,9 +72,22 @@ export default function DashboardPage() {
   };
 
   const handleAcceptService = () => {
-    alert("Servicio Aceptado. En una app real, se mostraría la ruta.");
+    setServiceStage('accepted');
+  };
+
+  const handleArrived = () => {
+    setServiceStage('arrived');
+  };
+
+  const handleStartTrip = () => {
+    setServiceStage('started');
+  };
+
+  const handleFinishTrip = () => {
+    alert("Servicio Finalizado.");
     setServiceRequest(null);
-    setIsTurnoActive(false); // Go offline after accepting
+    setServiceStage(null);
+    setIsTurnoActive(false); // Go offline after finishing
     setTurnoPosition(null);
     setSelectedZone(undefined);
   };
@@ -78,8 +95,72 @@ export default function DashboardPage() {
   const handleRejectService = () => {
     alert("Servicio Rechazado. Volverás al final de la cola.");
     setServiceRequest(null);
+    setServiceStage(null);
     setTurnoPosition(6); // Go to the back of the queue
   };
+
+  const getServiceCardContent = () => {
+    if (!serviceRequest || !serviceStage) return null;
+
+    switch (serviceStage) {
+      case 'request':
+        return {
+          title: "¡Nuevo Servicio!",
+          description: "Has sido despachado a la siguiente dirección:",
+          content: (
+            <div className="flex justify-around items-center pt-4">
+              <Button onClick={handleRejectService} variant="outline" size="icon" className="w-16 h-16 rounded-full border-2 border-destructive text-destructive hover:bg-destructive hover:text-destructive-foreground">
+                <X className="h-8 w-8" />
+                <span className="sr-only">Rechazar</span>
+              </Button>
+              <Button onClick={handleAcceptService} size="lg" className="h-14 text-lg font-bold">
+                Aceptar
+              </Button>
+            </div>
+          )
+        };
+      case 'accepted':
+        return {
+          title: "Servicio Aceptado",
+          description: "En camino al punto de recogida. Presiona al llegar.",
+          content: (
+             <div className="flex justify-center pt-4">
+                <Button onClick={handleArrived} size="lg" className="h-14 text-lg font-bold">
+                  Llegué al Punto
+                </Button>
+             </div>
+          )
+        };
+      case 'arrived':
+        return {
+          title: "Has Llegado",
+          description: "Esperando al pasajero. Inicia el viaje cuando aborde.",
+          content: (
+            <div className="flex justify-center pt-4">
+                <Button onClick={handleStartTrip} size="lg" className="h-14 text-lg font-bold">
+                  Iniciar Viaje
+                </Button>
+             </div>
+          )
+        };
+      case 'started':
+        return {
+          title: "Viaje en Curso",
+          description: "Conduce al destino final. Finaliza el viaje al llegar.",
+          content: (
+             <div className="flex justify-center pt-4">
+                <Button onClick={handleFinishTrip} size="lg" className="h-14 text-lg font-bold bg-destructive hover:bg-destructive/90">
+                  Finalizar Viaje
+                </Button>
+             </div>
+          )
+        };
+      default:
+        return null;
+    }
+  };
+
+  const serviceCardContent = getServiceCardContent();
 
   return (
     <div className="flex min-h-screen w-full items-center justify-center bg-zinc-100 dark:bg-zinc-950 p-4">
@@ -142,23 +223,15 @@ export default function DashboardPage() {
           </header>
 
           <main className="flex-1 overflow-y-auto p-4">
-            {serviceRequest ? (
+            {serviceRequest && serviceCardContent ? (
                 <Card className="w-full shadow-2xl border-primary border-2 animate-in fade-in zoom-in-95">
                     <CardHeader className="text-center">
-                        <CardTitle className="text-2xl font-headline text-primary">¡Nuevo Servicio!</CardTitle>
-                        <CardDescription>Has sido despachado a la siguiente dirección:</CardDescription>
+                        <CardTitle className="text-2xl font-headline text-primary">{serviceCardContent.title}</CardTitle>
+                        <CardDescription>{serviceCardContent.description}</CardDescription>
                     </CardHeader>
                     <CardContent className="text-center space-y-6">
                         <p className="text-lg font-bold p-4 bg-secondary rounded-md">{serviceRequest.address}</p>
-                        <div className="flex justify-around items-center pt-4">
-                            <Button onClick={handleRejectService} variant="outline" size="icon" className="w-16 h-16 rounded-full border-2 border-destructive text-destructive hover:bg-destructive hover:text-destructive-foreground">
-                                <X className="h-8 w-8" />
-                                <span className="sr-only">Rechazar</span>
-                            </Button>
-                            <Button onClick={handleAcceptService} size="lg" className="h-14 text-lg font-bold">
-                                Aceptar
-                            </Button>
-                        </div>
+                        {serviceCardContent.content}
                     </CardContent>
                 </Card>
             ) : (
