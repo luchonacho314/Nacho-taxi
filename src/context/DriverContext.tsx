@@ -9,12 +9,23 @@ export type Transaction = {
   amount: number; // positive for income, negative for expense
 };
 
+export type ServiceHistoryItem = {
+  id: string;
+  address: string;
+  date: string;
+};
+
 // Mock data
 const initialTransactions: Transaction[] = [
   { id: 'T1', date: '2024-07-15', description: 'Recarga vía PSE', amount: 20000 },
   { id: 'T2', date: '2024-07-14', description: 'Cobro por servicio', amount: -1500 },
   { id: 'T3', date: '2024-07-12', description: 'Cobro por servicio', amount: -1500 },
   { id: 'T4', date: '2024-07-10', description: 'Recarga Tarjeta de Crédito', amount: 15000 },
+];
+
+const initialServiceHistory: ServiceHistoryItem[] = [
+    { id: 'S1', address: 'Carrera 45 # 26-85, Edificio Sudameris, Medellín', date: '2024-07-16T15:30:00.000Z'},
+    { id: 'S2', address: 'Calle 10 # 43A-30, El Poblado, Medellín', date: '2024-07-15T20:00:00.000Z'},
 ];
 
 const calculateBalance = (transactions: Transaction[]): number => {
@@ -26,12 +37,15 @@ interface DriverContextType {
   transactions: Transaction[];
   addTransaction: (transaction: Omit<Transaction, 'id' | 'date'>) => void;
   vehiclePlate: string;
+  serviceHistory: ServiceHistoryItem[];
+  addServiceToHistory: (service: { address: string }) => void;
 }
 
 const DriverContext = createContext<DriverContextType | undefined>(undefined);
 
 export function DriverProvider({ children }: { children: ReactNode }) {
   const [transactions, setTransactions] = useState<Transaction[]>(initialTransactions);
+  const [serviceHistory, setServiceHistory] = useState<ServiceHistoryItem[]>(initialServiceHistory);
   const balance = calculateBalance(transactions);
   const vehiclePlate = 'ABC-123';
 
@@ -44,7 +58,16 @@ export function DriverProvider({ children }: { children: ReactNode }) {
     setTransactions(prev => [newTransaction, ...prev]);
   }
 
-  const value = { balance, transactions, addTransaction, vehiclePlate };
+  const addServiceToHistory = (service: { address: string }) => {
+    const newServiceHistoryItem: ServiceHistoryItem = {
+      ...service,
+      id: `S${serviceHistory.length + 1}`,
+      date: new Date().toISOString(),
+    };
+    setServiceHistory(prev => [newServiceHistoryItem, ...prev]);
+  };
+
+  const value = { balance, transactions, addTransaction, vehiclePlate, serviceHistory, addServiceToHistory };
 
   return (
     <DriverContext.Provider value={value}>

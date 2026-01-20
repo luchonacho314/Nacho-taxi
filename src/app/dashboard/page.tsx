@@ -41,7 +41,7 @@ const ZONES = ['Norte', 'Sur', 'Este', 'Oeste', 'Centro'];
 const SERVICE_FEE = 1500;
 
 export default function DashboardPage() {
-  const { balance, addTransaction, vehiclePlate } = useDriver();
+  const { balance, addTransaction, vehiclePlate, addServiceToHistory } = useDriver();
   const { toast } = useToast();
   
   const [isTurnoActive, setIsTurnoActive] = useState(false);
@@ -132,6 +132,9 @@ export default function DashboardPage() {
   };
 
   const handleFinishTrip = () => {
+    if (serviceRequest) {
+      addServiceToHistory({ address: serviceRequest.address });
+    }
     addTransaction({ amount: -SERVICE_FEE, description: 'Cobro por servicio' });
     toast({
         title: "Servicio Finalizado",
@@ -288,9 +291,11 @@ export default function DashboardPage() {
                       <span>Billetera</span>
                     </Link>
                   </DropdownMenuItem>
-                  <DropdownMenuItem>
-                    <History className="mr-2 h-4 w-4" />
-                    <span>Historial</span>
+                  <DropdownMenuItem asChild>
+                    <Link href="/dashboard/history">
+                      <History className="mr-2 h-4 w-4" />
+                      <span>Historial</span>
+                    </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem>
                     <MessageSquare className="mr-2 h-4 w-4" />
