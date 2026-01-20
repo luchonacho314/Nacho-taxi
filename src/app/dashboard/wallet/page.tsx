@@ -1,8 +1,7 @@
 "use client";
 
-import { useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Wallet, TrendingUp, PlusCircle } from 'lucide-react';
+import { ArrowLeft, TrendingUp, PlusCircle } from 'lucide-react';
 import { useDriver } from '@/context/DriverContext';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -18,33 +17,11 @@ import {
   DialogTrigger,
   DialogClose,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 
 
 export default function WalletPage() {
-  const { balance, transactions, addTransaction } = useDriver();
-  const [rechargeAmount, setRechargeAmount] = useState<number | ''>('');
-  const { toast } = useToast();
-
-  const handleRecharge = () => {
-    if (typeof rechargeAmount === 'number' && rechargeAmount > 0) {
-      addTransaction({ amount: rechargeAmount, description: 'Recarga (Simulada)' });
-      toast({
-        title: 'Recarga Exitosa',
-        description: `Has recargado ${new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', minimumFractionDigits: 0 }).format(rechargeAmount)}.`,
-      });
-      setRechargeAmount(''); // Reset input
-    } else {
-      toast({
-        variant: 'destructive',
-        title: 'Monto inválido',
-        description: 'Por favor, introduce un monto válido para recargar.',
-      });
-    }
-  };
+  const { balance, transactions } = useDriver();
 
   return (
     <div className="flex min-h-screen w-full items-center justify-center bg-zinc-100 dark:bg-zinc-950 p-4">
@@ -78,29 +55,18 @@ export default function WalletPage() {
                   </DialogTrigger>
                   <DialogContent className="sm:max-w-[425px]">
                     <DialogHeader>
-                      <DialogTitle>Recargar Saldo</DialogTitle>
+                      <DialogTitle>Instrucciones de Recarga</DialogTitle>
                       <DialogDescription>
-                        Introduce el monto que deseas recargar en tu billetera.
+                        Para recargar debes realizar una transferencia o consignación a la siguiente cuenta:
                       </DialogDescription>
                     </DialogHeader>
-                    <div className="grid gap-4 py-4">
-                      <div className="grid grid-cols-4 items-center gap-4">
-                        <Label htmlFor="amount" className="text-right">
-                          Monto
-                        </Label>
-                        <Input
-                          id="amount"
-                          type="number"
-                          placeholder="$ 20,000"
-                          value={rechargeAmount}
-                          onChange={(e) => setRechargeAmount(e.target.value === '' ? '' : parseInt(e.target.value, 10))}
-                          className="col-span-3"
-                        />
-                      </div>
+                    <div className="py-4 my-4 text-center bg-muted/50 rounded-md">
+                        <p className="text-sm font-medium text-muted-foreground">NEQUI</p>
+                        <p className="font-bold text-lg tracking-widest">3146852477</p>
                     </div>
                     <DialogFooter>
                       <DialogClose asChild>
-                        <Button type="button" onClick={handleRecharge}>Confirmar Recarga</Button>
+                        <Button type="button">Cerrar</Button>
                       </DialogClose>
                     </DialogFooter>
                   </DialogContent>
