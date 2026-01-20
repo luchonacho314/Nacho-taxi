@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { MapPin, Power, LogOut, Moon, Sun } from 'lucide-react';
 import Image from 'next/image';
 
@@ -31,13 +31,17 @@ export default function DashboardPage() {
 
   const handleTurnoChange = (checked: boolean) => {
     setIsTurnoActive(checked);
-    if (checked) {
-      // Simulate getting a position in the queue
-      setTurnoPosition(6); 
-    } else {
+    if (!checked) {
       setTurnoPosition(null);
     }
   };
+
+  useEffect(() => {
+    if (isTurnoActive && selectedZone) {
+      // Simulate getting a new position when going online or changing zones
+      setTurnoPosition(6);
+    }
+  }, [isTurnoActive, selectedZone]);
 
   const simulateDispatch = () => {
     setTurnoPosition(prev => (prev && prev > 1 ? prev - 1 : 1));
@@ -109,7 +113,7 @@ export default function DashboardPage() {
                     <MapPin className="text-muted-foreground" />
                     <span>Seleccionar Zona</span>
                   </Label>
-                  <Select onValueChange={setSelectedZone} value={selectedZone} disabled={isTurnoActive}>
+                  <Select onValueChange={setSelectedZone} value={selectedZone}>
                     <SelectTrigger id="zone-select" className="w-full">
                       <SelectValue placeholder="Elige una zona..." />
                     </SelectTrigger>
@@ -131,7 +135,7 @@ export default function DashboardPage() {
                 <div className="flex items-center justify-between rounded-lg bg-accent p-4 text-accent-foreground">
                   <Label htmlFor="turno-switch" className="flex items-center gap-2 text-base font-medium">
                     <Power />
-                    <span>{isTurnoActive ? 'Turno en curso' : 'Activar Turno'}</span>
+                    <span>{isTurnoActive ? 'En Línea' : 'Fuera de Línea'}</span>
                   </Label>
                   <Switch
                     id="turno-switch"
