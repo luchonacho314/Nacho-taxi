@@ -104,6 +104,11 @@ export default function DashboardPage() {
                   ))}
                 </SelectContent>
               </Select>
+              {!selectedZone && !isTurnoActive && (
+                <p className="text-xs text-muted-foreground pt-1 px-1">
+                  Debes seleccionar una zona para poder activar un turno.
+                </p>
+              )}
             </div>
 
             <div className="flex items-center justify-between rounded-lg bg-accent p-4 text-accent-foreground">
