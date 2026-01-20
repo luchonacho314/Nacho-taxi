@@ -5,6 +5,7 @@ import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { useRouter } from "next/navigation";
 import { CarTaxiFront } from "lucide-react";
+import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -89,6 +90,12 @@ export function LoginForm() {
             </Button>
           </form>
         </Form>
+        <p className="mt-6 text-center text-sm text-muted-foreground">
+          ¿No tienes una cuenta?{' '}
+          <Link href="/register" className="font-semibold text-primary hover:underline">
+            Crear cuenta
+          </Link>
+        </p>
       </CardContent>
     </Card>
   );
