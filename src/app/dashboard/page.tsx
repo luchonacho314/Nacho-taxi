@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from 'react';
-import { MapPin, LogOut, Moon, Sun, Menu, User, Wallet, History, MessageSquare, Check, X } from 'lucide-react';
+import { MapPin, LogOut, Moon, Sun, Menu, User, Wallet, History, MessageSquare, Check, X, Navigation } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -230,7 +230,28 @@ export default function DashboardPage() {
                         <CardDescription>{serviceCardContent.description}</CardDescription>
                     </CardHeader>
                     <CardContent className="text-center space-y-6">
-                        <p className="text-lg font-bold p-4 bg-secondary rounded-md">{serviceRequest.address}</p>
+                       <div className="relative bg-secondary rounded-md p-4">
+                          <p className="text-lg font-bold pr-8">{serviceRequest.address}</p>
+                          {(serviceStage === 'accepted' || serviceStage === 'arrived') && (
+                              <DropdownMenu>
+                                  <DropdownMenuTrigger asChild>
+                                      <Button variant="ghost" size="icon" className="absolute top-1/2 right-1 -translate-y-1/2 h-8 w-8">
+                                          <Navigation className="h-5 w-5 text-primary" />
+                                          <span className="sr-only">Navegar</span>
+                                      </Button>
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align="end">
+                                      <DropdownMenuLabel>Abrir mapa en</DropdownMenuLabel>
+                                      <DropdownMenuItem onClick={() => window.open(`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(serviceRequest.address)}`, '_blank')}>
+                                          Google Maps
+                                      </DropdownMenuItem>
+                                      <DropdownMenuItem onClick={() => window.open(`https://waze.com/ul?q=${encodeURIComponent(serviceRequest.address)}`, '_blank')}>
+                                          Waze
+                                      </DropdownMenuItem>
+                                  </DropdownMenuContent>
+                              </DropdownMenu>
+                          )}
+                      </div>
                         {serviceCardContent.content}
                     </CardContent>
                 </Card>
