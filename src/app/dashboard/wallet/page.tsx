@@ -7,16 +7,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { MobileFrame } from '@/components/ui/mobile-frame';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-  DialogTrigger,
-  DialogClose,
-} from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 
 
@@ -45,33 +35,24 @@ export default function WalletPage() {
                   {new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', minimumFractionDigits: 0 }).format(balance)}
                 </CardTitle>
               </CardHeader>
-              <CardContent>
-                <Dialog>
-                  <DialogTrigger asChild>
-                    <Button className="w-full">
-                      <PlusCircle className="mr-2" />
-                      Recargar Saldo
-                    </Button>
-                  </DialogTrigger>
-                  <DialogContent className="sm:max-w-[425px]">
-                    <DialogHeader>
-                      <DialogTitle>Instrucciones de Recarga</DialogTitle>
-                      <DialogDescription>
+            </Card>
+
+            <Card>
+                <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                        <PlusCircle className="h-5 w-5" />
+                        Instrucciones de Recarga
+                    </CardTitle>
+                    <CardDescription>
                         Para recargar debes realizar una transferencia o consignación a la siguiente cuenta:
-                      </DialogDescription>
-                    </DialogHeader>
-                    <div className="py-4 my-4 text-center bg-muted/50 rounded-md">
+                    </CardDescription>
+                </CardHeader>
+                <CardContent>
+                    <div className="py-4 text-center bg-muted rounded-md">
                         <p className="text-sm font-medium text-muted-foreground">NEQUI</p>
                         <p className="font-bold text-lg tracking-widest">3146852477</p>
                     </div>
-                    <DialogFooter>
-                      <DialogClose asChild>
-                        <Button type="button">Cerrar</Button>
-                      </DialogClose>
-                    </DialogFooter>
-                  </DialogContent>
-                </Dialog>
-              </CardContent>
+                </CardContent>
             </Card>
 
             <Card>
