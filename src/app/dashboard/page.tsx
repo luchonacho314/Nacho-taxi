@@ -141,7 +141,8 @@ export default function DashboardPage() {
     
     setServiceRequest(null);
     setServiceStage(null);
-    setTurnoPosition(6); // Go to the back of the queue
+    setTurnoPosition(null);
+    setSelectedZone(undefined);
     setIsTimerRunning(false);
     setShowCancelOption(false);
   };
