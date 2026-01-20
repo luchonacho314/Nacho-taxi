@@ -80,9 +80,16 @@ export default function DashboardPage() {
                 </span>
                 <p className="font-medium">{isTurnoActive && turnoPosition !== null ? "Posición en Cola" : "Estado del turno"}</p>
               </div>
-              <p className={`font-semibold ${isTurnoActive ? 'text-primary' : 'text-foreground'}`}>
-                {isTurnoActive && turnoPosition !== null ? `Turno ${turnoPosition}` : 'Inactivo'}
-              </p>
+              <div>
+                {isTurnoActive && turnoPosition !== null ? (
+                    <div className={`flex items-baseline gap-2 font-semibold ${isTurnoActive ? 'text-primary' : 'text-foreground'}`}>
+                        <span className="text-2xl font-headline">Turno</span>
+                        <span className="text-6xl font-bold font-headline">{turnoPosition}</span>
+                    </div>
+                ) : (
+                    <p className={`font-semibold text-lg text-foreground`}>Inactivo</p>
+                )}
+              </div>
             </div>
             
             <Separator />
