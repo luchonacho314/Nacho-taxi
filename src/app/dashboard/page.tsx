@@ -81,7 +81,14 @@ export default function DashboardPage() {
                       {isTurnoActive && <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>}
                       <span className={`relative inline-flex rounded-full h-3 w-3 ${isTurnoActive ? 'bg-primary' : 'bg-muted-foreground'}`}></span>
                     </span>
-                    <p className="font-medium">{isTurnoActive && selectedZone ? `Zona ${selectedZone}` : "Estado del turno"}</p>
+                    {isTurnoActive && selectedZone ? (
+                      <div className="flex flex-col font-medium leading-tight">
+                        <span>Zona</span>
+                        <span className="text-base font-bold">{selectedZone}</span>
+                      </div>
+                    ) : (
+                      <p className="font-medium">Estado del turno</p>
+                    )}
                   </div>
                   <div>
                     {isTurnoActive && turnoPosition !== null ? (
