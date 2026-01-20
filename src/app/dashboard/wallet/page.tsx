@@ -1,17 +1,29 @@
 "use client";
 
 import Link from 'next/link';
-import { ArrowLeft, TrendingUp, PlusCircle } from 'lucide-react';
+import { ArrowLeft, TrendingUp, PlusCircle, Copy } from 'lucide-react';
 import { useDriver } from '@/context/DriverContext';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { MobileFrame } from '@/components/ui/mobile-frame';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
+import { useToast } from '@/hooks/use-toast';
 
 
 export default function WalletPage() {
   const { balance, transactions } = useDriver();
+  const { toast } = useToast();
+
+  const accountNumber = '3146852477';
+
+  const handleCopy = () => {
+    navigator.clipboard.writeText(accountNumber);
+    toast({
+      title: 'Número Copiado',
+      description: 'El número de cuenta ha sido copiado al portapapeles.',
+    });
+  };
 
   return (
     <div className="flex min-h-screen w-full items-center justify-center bg-zinc-100 dark:bg-zinc-950 p-4">
@@ -48,9 +60,18 @@ export default function WalletPage() {
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
-                    <div className="py-4 text-center bg-muted rounded-md">
+                    <div className="relative py-4 text-center bg-muted rounded-md">
                         <p className="text-sm font-medium text-muted-foreground">NEQUI</p>
-                        <p className="font-bold text-lg tracking-widest">3146852477</p>
+                        <p className="font-bold text-lg tracking-widest">{accountNumber}</p>
+                         <Button
+                            variant="ghost"
+                            size="icon"
+                            className="absolute top-1/2 right-2 -translate-y-1/2 h-8 w-8"
+                            onClick={handleCopy}
+                        >
+                            <Copy className="h-5 w-5 text-muted-foreground" />
+                            <span className="sr-only">Copiar número</span>
+                        </Button>
                     </div>
                 </CardContent>
             </Card>
