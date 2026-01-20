@@ -47,7 +47,7 @@ export default function DashboardPage() {
   const [isTurnoActive, setIsTurnoActive] = useState(false);
   const [selectedZone, setSelectedZone] = useState<string | undefined>(undefined);
   const [turnoPosition, setTurnoPosition] = useState<number | null>(null);
-  const [serviceStage, setServiceStage] = useState<'request' | 'accepted' | 'arrived' | 'started' | null>(null);
+  const [serviceStage, setServiceStage] = useState<'request' | 'accepted' | 'arrived' | 'started' | 'ignored' | null>(null);
   const [waitTime, setWaitTime] = useState(300); // 5 minutes = 300 seconds
   const [isTimerRunning, setIsTimerRunning] = useState(false);
   const [showCancelOption, setShowCancelOption] = useState(false);
@@ -77,6 +77,34 @@ export default function DashboardPage() {
     }
     return () => clearTimeout(timer);
   }, [isTimerRunning, waitTime]);
+
+  useEffect(() => {
+    let timeoutId: NodeJS.Timeout | undefined;
+
+    if (serviceStage === 'request') {
+      timeoutId = setTimeout(() => {
+        // If still in 'request' stage after 10 seconds
+        setServiceStage('ignored');
+        
+        setTimeout(() => {
+          toast({
+            title: "Servicio Ignorado",
+            description: "No aceptaste a tiempo. Volverás al final de la cola.",
+            variant: "destructive"
+          });
+          setServiceRequest(null);
+          setServiceStage(null);
+          setTurnoPosition(6);
+        }, 2000); // Display 'ignored' message for 2 seconds
+      }, 10000); // 10 seconds
+    }
+
+    return () => {
+      if (timeoutId) {
+        clearTimeout(timeoutId);
+      }
+    };
+  }, [serviceStage, setServiceRequest, setTurnoPosition, toast]);
 
 
   const handleTurnoChange = (checked: boolean) => {
@@ -141,6 +169,7 @@ export default function DashboardPage() {
     
     setServiceRequest(null);
     setServiceStage(null);
+    setIsTurnoActive(true);
     setTurnoPosition(null);
     setSelectedZone(undefined);
     setIsTimerRunning(false);
@@ -196,6 +225,12 @@ export default function DashboardPage() {
               </Button>
             </div>
           )
+        };
+      case 'ignored':
+        return {
+          title: "Servicio Ignorado",
+          description: "No aceptaste el servicio a tiempo.",
+          content: null,
         };
       case 'accepted':
         return {
@@ -386,7 +421,7 @@ export default function DashboardPage() {
                                 <span className="text-2xl font-headline">TURNO</span>
                                 <span className="text-6xl font-bold font-headline leading-none">{turnoPosition}</span>
                             </div>
-                        ) : isTurnoActive ? null : (
+                        ) : isTurnoActive && !selectedZone ? null : (
                             <p className={`font-semibold text-lg text-foreground`}>Inactivo</p>
                         )}
                     </div>
