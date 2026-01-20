@@ -32,6 +32,7 @@ export default function DashboardPage() {
   const [isTurnoActive, setIsTurnoActive] = useState(false);
   const [selectedZone, setSelectedZone] = useState<string | undefined>(undefined);
   const [turnoPosition, setTurnoPosition] = useState<number | null>(null);
+  const [vehiclePlate, setVehiclePlate] = useState('ABC-123');
   
   // A simple mock for theme toggling UI, not implementing the logic
   const [isDark, setIsDark] = useState(false); 
@@ -63,7 +64,7 @@ export default function DashboardPage() {
         <div className="flex h-full w-full flex-col">
           <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center gap-4 border-b bg-card px-4">
             <nav className="flex-1">
-              <h1 className="text-lg font-semibold font-headline">Panel de Conductor</h1>
+              <h1 className="text-lg font-semibold font-headline">{vehiclePlate}</h1>
             </nav>
             <div className="flex items-center gap-4">
               <Button variant="ghost" size="icon" onClick={() => setIsDark(!isDark)}>
