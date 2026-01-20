@@ -370,10 +370,12 @@ export default function DashboardPage() {
                         <span className={`relative inline-flex rounded-full h-3 w-3 ${isTurnoActive ? 'bg-primary' : 'bg-muted-foreground'}`}></span>
                         </span>
                         {isTurnoActive && selectedZone ? (
-                        <div className="flex flex-col font-medium leading-tight">
-                            <span>Zona</span>
-                            <span className="text-base font-bold">{selectedZone}</span>
-                        </div>
+                          <div className="flex flex-col font-medium leading-tight">
+                              <span>Zona</span>
+                              <span className="text-base font-bold">{selectedZone}</span>
+                          </div>
+                        ) : isTurnoActive ? (
+                          <p className="font-medium">Elegir zona</p>
                         ) : (
                           <p className="font-medium">Fuera de línea</p>
                         )}
@@ -384,7 +386,7 @@ export default function DashboardPage() {
                                 <span className="text-2xl font-headline">TURNO</span>
                                 <span className="text-6xl font-bold font-headline leading-none">{turnoPosition}</span>
                             </div>
-                        ) : (
+                        ) : isTurnoActive ? null : (
                             <p className={`font-semibold text-lg text-foreground`}>Inactivo</p>
                         )}
                     </div>
@@ -461,5 +463,3 @@ export default function DashboardPage() {
     </div>
   );
 }
-
-    
