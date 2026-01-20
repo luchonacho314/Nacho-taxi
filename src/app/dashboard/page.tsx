@@ -1,11 +1,10 @@
 "use client";
 
 import { useState, useEffect } from 'react';
-import { MapPin, LogOut, Moon, Sun, Menu, User, Wallet, History, MessageSquare } from 'lucide-react';
-import Image from 'next/image';
+import { MapPin, LogOut, Moon, Sun, Menu, User, Wallet, History, MessageSquare, Check, X } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import {
   Select,
@@ -33,9 +32,18 @@ export default function DashboardPage() {
   const [selectedZone, setSelectedZone] = useState<string | undefined>(undefined);
   const [turnoPosition, setTurnoPosition] = useState<number | null>(null);
   const [vehiclePlate, setVehiclePlate] = useState('ABC-123');
-  
-  // A simple mock for theme toggling UI, not implementing the logic
   const [isDark, setIsDark] = useState(false); 
+  const [serviceRequest, setServiceRequest] = useState<{ address: string } | null>(null);
+
+  useEffect(() => {
+    if (turnoPosition === 1 && !serviceRequest) {
+      // Simulate receiving a service request after a short delay
+      const timer = setTimeout(() => {
+        setServiceRequest({ address: "Carrera 45 # 26-85, Edificio Sudameris, Medellín" });
+      }, 2000); // 2 second delay to simulate dispatch
+      return () => clearTimeout(timer);
+    }
+  }, [turnoPosition, serviceRequest]);
 
   const handleTurnoChange = (checked: boolean) => {
     setIsTurnoActive(checked);
@@ -43,6 +51,7 @@ export default function DashboardPage() {
       setTurnoPosition(6);
     } else {
       setTurnoPosition(null);
+      setServiceRequest(null);
     }
   };
   
@@ -56,6 +65,20 @@ export default function DashboardPage() {
 
   const simulateDispatch = () => {
     setTurnoPosition(prev => (prev && prev > 1 ? prev - 1 : 1));
+  };
+
+  const handleAcceptService = () => {
+    alert("Servicio Aceptado. En una app real, se mostraría la ruta.");
+    setServiceRequest(null);
+    setIsTurnoActive(false); // Go offline after accepting
+    setTurnoPosition(null);
+    setSelectedZone(undefined);
+  };
+
+  const handleRejectService = () => {
+    alert("Servicio Rechazado. Volverás al final de la cola.");
+    setServiceRequest(null);
+    setTurnoPosition(6); // Go to the back of the queue
   };
 
   return (
@@ -119,84 +142,105 @@ export default function DashboardPage() {
           </header>
 
           <main className="flex-1 overflow-y-auto p-4">
-            <Card className="w-full border-none shadow-none">
-              <CardHeader className="px-0">
-                <CardTitle className="text-xl font-headline">Control de Turno</CardTitle>
-              </CardHeader>
-              <CardContent className="grid gap-6 px-0">
-                <div className="flex items-center justify-between rounded-lg border p-4">
-                  <div className="flex items-center space-x-3">
-                    <span className="relative flex h-3 w-3">
-                      {isTurnoActive && <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>}
-                      <span className={`relative inline-flex rounded-full h-3 w-3 ${isTurnoActive ? 'bg-primary' : 'bg-muted-foreground'}`}></span>
-                    </span>
-                    {isTurnoActive && selectedZone ? (
-                      <div className="flex flex-col font-medium leading-tight">
-                        <span>Zona</span>
-                        <span className="text-base font-bold">{selectedZone}</span>
-                      </div>
-                    ) : (
-                      <p className="font-medium">Estado del turno</p>
-                    )}
-                  </div>
-                  <div>
-                    {isTurnoActive && turnoPosition !== null ? (
-                        <div className={`flex flex-col items-center font-semibold border-double border-4 border-foreground rounded-lg p-2 ${isTurnoActive ? 'text-primary' : 'text-foreground'}`}>
-                            <span className="text-2xl font-headline">TURNO</span>
-                            <span className="text-6xl font-bold font-headline leading-none">{turnoPosition}</span>
+            {serviceRequest ? (
+                <Card className="w-full shadow-2xl border-primary border-2 animate-in fade-in zoom-in-95">
+                    <CardHeader className="text-center">
+                        <CardTitle className="text-2xl font-headline text-primary">¡Nuevo Servicio!</CardTitle>
+                        <CardDescription>Has sido despachado a la siguiente dirección:</CardDescription>
+                    </CardHeader>
+                    <CardContent className="text-center space-y-6">
+                        <p className="text-lg font-bold p-4 bg-secondary rounded-md">{serviceRequest.address}</p>
+                        <div className="flex justify-around items-center pt-4">
+                            <Button onClick={handleRejectService} variant="outline" size="icon" className="w-16 h-16 rounded-full border-2 border-destructive text-destructive hover:bg-destructive hover:text-destructive-foreground">
+                                <X className="h-8 w-8" />
+                                <span className="sr-only">Rechazar</span>
+                            </Button>
+                            <Button onClick={handleAcceptService} size="lg" className="h-14 text-lg font-bold">
+                                Aceptar
+                            </Button>
                         </div>
-                    ) : (
-                        <p className={`font-semibold text-lg text-foreground`}>Inactivo</p>
-                    )}
-                  </div>
-                </div>
-                
-                <Separator />
-                
-                <div className="grid gap-2">
-                  <Label htmlFor="zone-select" className="flex items-center gap-2 text-base">
-                    <MapPin className="text-muted-foreground" />
-                    <span>Seleccionar Zona</span>
-                  </Label>
-                  <Select onValueChange={handleZoneChange} value={selectedZone}>
-                    <SelectTrigger id="zone-select" className="w-full">
-                      <SelectValue placeholder="Elige una zona..." />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {ZONES.map((zone) => (
-                        <SelectItem key={zone} value={zone}>
-                          Zona {zone}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                
-                {isTurnoActive && turnoPosition !== null && (
-                  <>
-                    <Separator />
-                    <div className="space-y-2 text-center">
-                      <p className="text-sm text-muted-foreground">
-                        {turnoPosition === 1
-                          ? "¡Es tu turno! Prepárate."
-                          : `Hay ${turnoPosition - 1} conductores delante de ti.`}
-                      </p>
-                      <Button
-                        onClick={simulateDispatch}
-                        disabled={turnoPosition === 1}
-                        variant="secondary"
-                        className="w-full"
-                      >
-                        Simular Avance de Turno
-                      </Button>
-                      <p className="text-xs text-muted-foreground pt-1">
-                        En la app real, esto se actualiza automáticamente.
-                      </p>
+                    </CardContent>
+                </Card>
+            ) : (
+                <Card className="w-full border-none shadow-none">
+                <CardHeader className="px-0">
+                    <CardTitle className="text-xl font-headline">Control de Turno</CardTitle>
+                </CardHeader>
+                <CardContent className="grid gap-6 px-0">
+                    <div className="flex items-center justify-between rounded-lg border p-4">
+                    <div className="flex items-center space-x-3">
+                        <span className="relative flex h-3 w-3">
+                        {isTurnoActive && <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>}
+                        <span className={`relative inline-flex rounded-full h-3 w-3 ${isTurnoActive ? 'bg-primary' : 'bg-muted-foreground'}`}></span>
+                        </span>
+                        {isTurnoActive && selectedZone ? (
+                        <div className="flex flex-col font-medium leading-tight">
+                            <span>Zona</span>
+                            <span className="text-base font-bold">{selectedZone}</span>
+                        </div>
+                        ) : (
+                          <p className="font-medium">Fuera de línea</p>
+                        )}
                     </div>
-                  </>
-                )}
-              </CardContent>
-            </Card>
+                    <div>
+                        {isTurnoActive && turnoPosition !== null ? (
+                            <div className={`flex flex-col items-center font-semibold border-double border-4 border-foreground rounded-lg p-2 ${isTurnoActive ? 'text-primary' : 'text-foreground'}`}>
+                                <span className="text-2xl font-headline">TURNO</span>
+                                <span className="text-6xl font-bold font-headline leading-none">{turnoPosition}</span>
+                            </div>
+                        ) : (
+                            <p className={`font-semibold text-lg text-foreground`}>Inactivo</p>
+                        )}
+                    </div>
+                    </div>
+                    
+                    <Separator />
+                    
+                    <div className="grid gap-2">
+                    <Label htmlFor="zone-select" className="flex items-center gap-2 text-base">
+                        <MapPin className="text-muted-foreground" />
+                        <span>Seleccionar Zona</span>
+                    </Label>
+                    <Select onValueChange={handleZoneChange} value={selectedZone}>
+                        <SelectTrigger id="zone-select" className="w-full">
+                        <SelectValue placeholder="Elige una zona..." />
+                        </SelectTrigger>
+                        <SelectContent>
+                        {ZONES.map((zone) => (
+                            <SelectItem key={zone} value={zone}>
+                            Zona {zone}
+                            </SelectItem>
+                        ))}
+                        </SelectContent>
+                    </Select>
+                    </div>
+                    
+                    {isTurnoActive && turnoPosition !== null && (
+                    <>
+                        <Separator />
+                        <div className="space-y-2 text-center">
+                        <p className="text-sm text-muted-foreground">
+                            {turnoPosition === 1
+                            ? "Estás de primero. Esperando despacho..."
+                            : `Hay ${turnoPosition - 1} conductores delante de ti.`}
+                        </p>
+                        <Button
+                            onClick={simulateDispatch}
+                            disabled={turnoPosition === 1}
+                            variant="secondary"
+                            className="w-full"
+                        >
+                            Simular Avance de Turno
+                        </Button>
+                        <p className="text-xs text-muted-foreground pt-1">
+                            En la app real, esto se actualiza automáticamente.
+                        </p>
+                        </div>
+                    </>
+                    )}
+                </CardContent>
+                </Card>
+            )}
           </main>
         </div>
       </MobileFrame>
