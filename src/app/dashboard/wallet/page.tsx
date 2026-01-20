@@ -56,7 +56,7 @@ export default function WalletPage() {
                         Instrucciones de Recarga
                     </CardTitle>
                     <CardDescription>
-                        Para recargar debes realizar una transferencia o consignación a la siguiente cuenta:
+                        Para recargar, realiza una transferencia a la siguiente cuenta y envía el comprobante a nuestro WhatsApp para que actualicemos tu saldo.
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
