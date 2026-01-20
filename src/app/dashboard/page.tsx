@@ -141,9 +141,7 @@ export default function DashboardPage() {
     
     setServiceRequest(null);
     setServiceStage(null);
-    setIsTurnoActive(false); // Go offline after finishing
-    setTurnoPosition(null);
-    setSelectedZone(undefined);
+    setTurnoPosition(6); // Go to the back of the queue
     setIsTimerRunning(false);
     setShowCancelOption(false);
   };
@@ -462,3 +460,5 @@ export default function DashboardPage() {
     </div>
   );
 }
+
+    
