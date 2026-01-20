@@ -26,6 +26,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
+import { Separator } from "@/components/ui/separator";
 
 const formSchema = z.object({
   email: z.string().email({ message: "Por favor, introduce un correo electrónico válido." }),
@@ -33,7 +34,49 @@ const formSchema = z.object({
   role: z.enum(["conductor", "admin", "negocio"], {
     required_error: "Debes seleccionar un tipo de cuenta.",
   }),
+  fullName: z.string().optional(),
+  mobileNumber: z.string().optional(),
+  nationalId: z.string().optional(),
+  vehiclePlate: z.string().optional(),
+  businessName: z.string().optional(),
+  address: z.string().optional(),
+  contactNumber: z.string().optional(),
+}).superRefine((data, ctx) => {
+    if (data.role === 'conductor') {
+        if (!data.fullName) {
+            ctx.addIssue({ code: z.ZodIssueCode.custom, message: "El nombre completo es obligatorio.", path: ['fullName'] });
+        }
+        if (!data.nationalId) {
+            ctx.addIssue({ code: z.ZodIssueCode.custom, message: "La cédula es obligatoria.", path: ['nationalId'] });
+        }
+        if (!data.mobileNumber) {
+            ctx.addIssue({ code: z.ZodIssueCode.custom, message: "El número de móvil es obligatorio.", path: ['mobileNumber'] });
+        }
+        if (!data.vehiclePlate) {
+            ctx.addIssue({ code: z.ZodIssueCode.custom, message: "La placa del vehículo es obligatoria.", path: ['vehiclePlate'] });
+        }
+    }
+    if (data.role === 'negocio') {
+        if (!data.businessName) {
+            ctx.addIssue({ code: z.ZodIssueCode.custom, message: "El nombre del negocio es obligatorio.", path: ['businessName'] });
+        }
+        if (!data.address) {
+            ctx.addIssue({ code: z.ZodIssueCode.custom, message: "La dirección es obligatoria.", path: ['address'] });
+        }
+        if (!data.contactNumber) {
+            ctx.addIssue({ code: z.ZodIssueCode.custom, message: "El número de contacto es obligatorio.", path: ['contactNumber'] });
+        }
+    }
+    if (data.role === 'admin') {
+        if (!data.fullName) {
+            ctx.addIssue({ code: z.ZodIssueCode.custom, message: "El nombre completo es obligatorio.", path: ['fullName'] });
+        }
+        if (!data.mobileNumber) {
+            ctx.addIssue({ code: z.ZodIssueCode.custom, message: "El número de móvil es obligatorio.", path: ['mobileNumber'] });
+        }
+    }
 });
+
 
 export function RegisterForm() {
   const router = useRouter();
@@ -44,8 +87,17 @@ export function RegisterForm() {
     defaultValues: {
       email: "",
       password: "",
+      fullName: "",
+      nationalId: "",
+      mobileNumber: "",
+      vehiclePlate: "",
+      businessName: "",
+      address: "",
+      contactNumber: "",
     },
   });
+
+  const role = form.watch("role");
 
   function onSubmit(values: z.infer<typeof formSchema>) {
     // Mock registration
@@ -121,6 +173,123 @@ export function RegisterForm() {
                 </FormItem>
               )}
             />
+
+            {role && <Separator className="my-4" />}
+
+            {role === 'conductor' && (
+              <>
+                <FormField
+                  control={form.control}
+                  name="fullName"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Nombre completo</FormLabel>
+                      <FormControl><Input placeholder="John Doe" {...field} value={field.value ?? ''} /></FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="nationalId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Cédula</FormLabel>
+                      <FormControl><Input placeholder="123456789" {...field} value={field.value ?? ''} /></FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="mobileNumber"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Número de móvil</FormLabel>
+                      <FormControl><Input placeholder="3001234567" {...field} value={field.value ?? ''} /></FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="vehiclePlate"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Placa del vehículo</FormLabel>
+                      <FormControl><Input placeholder="ABC-123" {...field} value={field.value ?? ''} /></FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </>
+            )}
+
+            {role === 'negocio' && (
+              <>
+                <FormField
+                  control={form.control}
+                  name="businessName"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Nombre del Negocio</FormLabel>
+                      <FormControl><Input placeholder="Mi Negocio" {...field} value={field.value ?? ''} /></FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="address"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Dirección</FormLabel>
+                      <FormControl><Input placeholder="Calle 123 # 45-67" {...field} value={field.value ?? ''} /></FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="contactNumber"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Número de contacto</FormLabel>
+                      <FormControl><Input placeholder="3001234567" {...field} value={field.value ?? ''} /></FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </>
+            )}
+
+            {role === 'admin' && (
+              <>
+                <FormField
+                  control={form.control}
+                  name="fullName"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Nombre completo</FormLabel>
+                      <FormControl><Input placeholder="John Doe" {...field} value={field.value ?? ''} /></FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="mobileNumber"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Número de móvil</FormLabel>
+                      <FormControl><Input placeholder="3001234567" {...field} value={field.value ?? ''} /></FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </>
+            )}
+            
             <Button type="submit" className="w-full !mt-6 text-lg font-semibold py-6">
               Crear Cuenta
             </Button>
