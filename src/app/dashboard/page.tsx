@@ -23,9 +23,24 @@ const ZONES = ['Norte', 'Sur', 'Este', 'Oeste', 'Centro'];
 export default function DashboardPage() {
   const [isTurnoActive, setIsTurnoActive] = useState(false);
   const [selectedZone, setSelectedZone] = useState<string | undefined>(undefined);
+  const [turnoPosition, setTurnoPosition] = useState<number | null>(null);
   
   // A simple mock for theme toggling UI, not implementing the logic
   const [isDark, setIsDark] = useState(false); 
+
+  const handleTurnoChange = (checked: boolean) => {
+    setIsTurnoActive(checked);
+    if (checked) {
+      // Simulate getting a position in the queue
+      setTurnoPosition(6); 
+    } else {
+      setTurnoPosition(null);
+    }
+  };
+
+  const simulateDispatch = () => {
+    setTurnoPosition(prev => (prev && prev > 1 ? prev - 1 : 1));
+  };
 
   return (
     <div className="flex min-h-screen w-full flex-col bg-background">
@@ -63,9 +78,11 @@ export default function DashboardPage() {
                   {isTurnoActive && <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>}
                   <span className={`relative inline-flex rounded-full h-3 w-3 ${isTurnoActive ? 'bg-primary' : 'bg-muted-foreground'}`}></span>
                 </span>
-                <p className="font-medium">Estado del turno</p>
+                <p className="font-medium">{isTurnoActive && turnoPosition !== null ? "Posición en Cola" : "Estado del turno"}</p>
               </div>
-              <p className={`font-semibold ${isTurnoActive ? 'text-primary' : 'text-foreground'}`}>{isTurnoActive ? 'Activo' : 'Inactivo'}</p>
+              <p className={`font-semibold ${isTurnoActive ? 'text-primary' : 'text-foreground'}`}>
+                {isTurnoActive && turnoPosition !== null ? `Turno ${turnoPosition}` : 'Inactivo'}
+              </p>
             </div>
             
             <Separator />
@@ -75,7 +92,7 @@ export default function DashboardPage() {
                 <MapPin className="text-muted-foreground" />
                 <span>Seleccionar Zona</span>
               </Label>
-              <Select onValueChange={setSelectedZone} disabled={isTurnoActive}>
+              <Select onValueChange={setSelectedZone} value={selectedZone} disabled={isTurnoActive}>
                 <SelectTrigger id="zone-select" className="w-full">
                   <SelectValue placeholder="Elige una zona..." />
                 </SelectTrigger>
@@ -97,11 +114,35 @@ export default function DashboardPage() {
               <Switch
                 id="turno-switch"
                 checked={isTurnoActive}
-                onCheckedChange={setIsTurnoActive}
+                onCheckedChange={handleTurnoChange}
                 disabled={!selectedZone}
                 aria-label="Activar o desactivar turno"
               />
             </div>
+            
+            {isTurnoActive && turnoPosition !== null && (
+              <>
+                <Separator />
+                <div className="space-y-2 text-center">
+                  <p className="text-sm text-muted-foreground">
+                    {turnoPosition === 1
+                      ? "¡Es tu turno! Prepárate."
+                      : `Hay ${turnoPosition - 1} conductores delante de ti.`}
+                  </p>
+                  <Button
+                    onClick={simulateDispatch}
+                    disabled={turnoPosition === 1}
+                    variant="secondary"
+                    className="w-full"
+                  >
+                    Simular Avance de Turno
+                  </Button>
+                  <p className="text-xs text-muted-foreground pt-1">
+                    En la app real, esto se actualiza automáticamente.
+                  </p>
+                </div>
+              </>
+            )}
           </CardContent>
         </Card>
       </main>
