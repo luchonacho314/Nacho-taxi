@@ -1,0 +1,178 @@
+/**
+ * @file firestore.rules
+ * @description Security rules for a taxi dispatch application for businesses.
+ *
+ * ## Core Philosophy
+ * This ruleset enforces a strict ownership and collaboration model. There are two main user roles: Businesses and Taxi Drivers.
+ * - **Businesses** have full control over their own profile and the taxi requests they create.
+ * - **Taxi Drivers** have full control over their own profile. They can view and update taxi requests they have been assigned to, or claim unassigned requests.
+ * - All other access is denied by default to ensure data privacy and prevent unauthorized actions.
+ *
+ * ## Data Structure
+ * The data is organized to reflect ownership clearly:
+ * - `/businesses/{businessId}`: Stores a business's profile. The document ID matches the business's authentication UID.
+ * - `/taxi_drivers/{taxiDriverId}`: Stores a driver's profile. The document ID matches the driver's authentication UID.
+ * - `/businesses/{businessId}/taxi_requests/{requestId}`: Nests all taxi requests under the business that created them, providing a clear and secure data boundary.
+ *
+ * ## Key Security Decisions
+ * - **No Public Enumeration**: Listing all businesses or all taxi drivers is explicitly disallowed to protect user privacy.
+ * - **Scoped Access**: A user can only access data within their own document tree (`/businesses/{their_uid}`) or documents they are explicitly linked to (a driver assigned to a request).
+ * - **Driver Collaboration Model**: A taxi driver gains access to a `TaxiRequest` document in one of two ways:
+ *   1. By being assigned (their UID is in the `driverId` field), which grants read and update access.
+ *   2. By "claiming" an unassigned request (updating a request where `driverId` is null to contain their UID).
+ * - **Default Deny**: Any operation not explicitly permitted is denied.
+ *
+ * ## Denormalization for Authorization
+ * To create simpler and more performant rules, we use denormalization:
+ * - The `TaxiRequest` document contains a `businessId` field. This avoids needing a `get()` call to the parent document to verify ownership, which is more secure and efficient.
+ * - The `TaxiRequest` document also contains a `driverId` field, which is the key to granting a driver access without needing to check other collections.
+ */
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // -------------------------------------------------------------------------
+    // Helper Functions
+    // -------------------------------------------------------------------------
+
+    /**
+     * Returns true if the user is authenticated.
+     */
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    /**
+     * Returns true if the authenticated user's UID matches the provided userId.
+     * This is the core function for enforcing data ownership.
+     */
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    /**
+     * Returns true if the document being operated on already exists.
+     * CRITICAL for safe update and delete operations.
+     */
+    function isExistingDocument() {
+      return resource != null;
+    }
+
+    /**
+     * Returns true if the user is the owner of the business profile.
+     * Alias for isOwner for semantic clarity in business-related rules.
+     */
+    function isBusinessOwner(businessId) {
+      return isOwner(businessId);
+    }
+    
+    /**
+     * Returns true if the user is the assigned driver for the request.
+     * Checks the existing document's driverId field.
+     */
+    function isAssignedDriver() {
+      return isSignedIn() && isExistingDocument() && resource.data.driverId == request.auth.uid;
+    }
+    
+    /**
+     * Returns true if a driver is claiming a previously unassigned request.
+     * This is an update operation where the driver sets themselves as the driver.
+     */
+    function isClaimingRequest() {
+        return isSignedIn() && isExistingDocument() && resource.data.driverId == null && request.resource.data.driverId == request.auth.uid;
+    }
+
+    /**
+     * Validates that the business profile's internal ID matches the document ID on creation.
+     */
+    function hasValidBusinessProfileDataOnCreate(businessId) {
+      return request.resource.data.id == businessId;
+    }
+
+    /**
+     * Ensures critical relational IDs in a business profile are not changed on update.
+     */
+    function isBusinessProfileImmutableOnUpdate() {
+      return request.resource.data.id == resource.data.id;
+    }
+
+    /**
+     * Validates that the driver profile's internal ID matches the document ID on creation.
+     */
+    function hasValidDriverProfileDataOnCreate(driverId) {
+      return request.resource.data.id == driverId;
+    }
+
+    /**
+     * Ensures critical relational IDs in a driver profile are not changed on update.
+     */
+    function isDriverProfileImmutableOnUpdate() {
+      return request.resource.data.id == resource.data.id;
+    }
+
+    /**
+     * Validates that a new taxi request correctly links back to its parent business.
+     */
+    function hasValidTaxiRequestDataOnCreate(businessId) {
+      return request.resource.data.businessId == businessId;
+    }
+
+    /**
+     * Ensures critical relational IDs in a taxi request are not changed on update.
+     */
+    function isTaxiRequestImmutableOnUpdate() {
+      return request.resource.data.businessId == resource.data.businessId;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    /**
+     * @description Rules for business profiles.
+     * @path /businesses/{businessId}
+     * @allow (create) An authenticated user creating their own business profile with matching UID.
+     * @deny (get) A user trying to read another business's profile.
+     * @principle Restricts access to a user's own data tree and prevents user enumeration.
+     */
+    match /businesses/{businessId} {
+      allow get: if isOwner(businessId);
+      allow list: if false;
+      allow create: if isOwner(businessId) && hasValidBusinessProfileDataOnCreate(businessId);
+      allow update: if isOwner(businessId) && isExistingDocument() && isBusinessProfileImmutableOnUpdate();
+      allow delete: if isOwner(businessId) && isExistingDocument();
+    }
+
+    /**
+     * @description Rules for taxi driver profiles.
+     * @path /taxi_drivers/{taxiDriverId}
+     * @allow (update) An authenticated driver updating their own profile document.
+     * @deny (list) Any user trying to list all taxi drivers in the system.
+     * @principle Restricts access to a user's own data tree and prevents user enumeration.
+     */
+    match /taxi_drivers/{taxiDriverId} {
+      allow get: if isOwner(taxiDriverId);
+      allow list: if false;
+      allow create: if isOwner(taxiDriverId) && hasValidDriverProfileDataOnCreate(taxiDriverId);
+      allow update: if isOwner(taxiDriverId) && isExistingDocument() && isDriverProfileImmutableOnUpdate();
+      allow delete: if isOwner(taxiDriverId) && isExistingDocument();
+    }
+    
+    /**
+     * @description Rules for taxi requests, which are subcollections of businesses.
+     * @path /businesses/{businessId}/taxi_requests/{taxiRequestId}
+     * @allow (create) The business owner creating a new taxi request under their own profile.
+     * @allow (get) The business owner OR the driver assigned to the request reading it.
+     * @allow (update) A driver claiming an unassigned request by setting their driverId.
+     * @deny (delete) A driver trying to delete a request they are assigned to.
+     * @principle Enforces document ownership for the business and grants specific, limited access to collaborators (drivers).
+     */
+    match /businesses/{businessId}/taxi_requests/{taxiRequestId} {
+      allow get: if isBusinessOwner(businessId) || isAssignedDriver();
+      allow list: if isBusinessOwner(businessId);
+      allow create: if isBusinessOwner(businessId) && hasValidTaxiRequestDataOnCreate(businessId);
+      allow update: if isExistingDocument() && isTaxiRequestImmutableOnUpdate() && (isBusinessOwner(businessId) || isAssignedDriver() || isClaimingRequest());
+      allow delete: if isBusinessOwner(businessId) && isExistingDocument();
+    }
+  }
+}
