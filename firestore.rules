@@ -32,18 +32,18 @@ service cloud.firestore {
     }
 
     match /businesses/{businessId} {
-      allow get: if isOwner(businessId) || isAdmin();
+      allow get: if isOwner(businessId);
       allow delete: if isOwner(businessId);
       allow create: if isOwner(businessId) && request.resource.data.id == businessId;
       allow update: if isOwner(businessId) && request.resource.data.id == resource.data.id;
     }
     // Admin can list all businesses
     match /businesses {
-      allow list: if isAdmin();
+      allow read: if isAdmin();
     }
 
     match /taxi_drivers/{taxiDriverId} {
-      allow get: if isOwner(taxiDriverId) || isAdmin();
+      allow get: if isOwner(taxiDriverId);
       allow delete: if isOwner(taxiDriverId);
       allow create: if isOwner(taxiDriverId) && request.resource.data.id == taxiDriverId;
       allow update: if isOwner(taxiDriverId) && request.resource.data.id == resource.data.id;
@@ -58,7 +58,7 @@ service cloud.firestore {
     }
     // Admin can list all drivers
     match /taxi_drivers {
-        allow list: if isAdmin();
+        allow read: if isAdmin();
     }
     
     // Rules for the taxi_requests collection
