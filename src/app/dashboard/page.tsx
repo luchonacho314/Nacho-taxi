@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { MapPin, LogOut, Moon, Sun, Menu, User, Wallet, History, MessageSquare, Check, X, Navigation } from 'lucide-react';
 import { useDriver } from '@/context/DriverContext';
@@ -64,7 +64,26 @@ export default function DashboardPage() {
   const [showCancelDialog, setShowCancelDialog] = useState(false);
   const [cancellationReason, setCancellationReason] = useState<string>("");
   const [cancellationType, setCancellationType] = useState<'reject' | 'cancelAfterWait' | null>(null);
+  
+  const audioRef = useRef<HTMLAudioElement>(null);
 
+  // Request notification permissions on component mount
+  useEffect(() => {
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      if (Notification.permission !== "granted" && Notification.permission !== "denied") {
+        Notification.requestPermission();
+      }
+    }
+  }, []);
+
+  const showNotification = () => {
+    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === "granted") {
+      new Notification("¡Nuevo Servicio!", {
+        body: "Tienes una nueva solicitud de viaje.",
+        vibrate: [200, 100, 200],
+      });
+    }
+  };
 
   useEffect(() => {
     if (turnoPosition === 1 && !serviceRequest) {
@@ -72,6 +91,10 @@ export default function DashboardPage() {
       const timer = setTimeout(() => {
         setServiceRequest({ address: "Carrera 45 # 26-85, Edificio Sudameris, Medellín" });
         setServiceStage('request');
+        
+        // Play sound and show notification
+        audioRef.current?.play().catch(error => console.error("Error al reproducir sonido:", error));
+        showNotification();
       }, 2000); // 2 second delay to simulate dispatch
       return () => clearTimeout(timer);
     }
@@ -96,6 +119,10 @@ export default function DashboardPage() {
     if (serviceStage === 'request') {
       timeoutId = setTimeout(() => {
         // If still in 'request' stage after 10 seconds
+        audioRef.current?.pause();
+        if (audioRef.current) {
+          audioRef.current.currentTime = 0;
+        }
         setServiceStage('ignored');
         
         setTimeout(() => {
@@ -153,6 +180,10 @@ export default function DashboardPage() {
   };
 
   const handleAcceptService = () => {
+    audioRef.current?.pause();
+    if (audioRef.current) {
+      audioRef.current.currentTime = 0;
+    }
     setServiceStage('accepted');
   };
 
@@ -189,6 +220,10 @@ export default function DashboardPage() {
   };
   
   const handleRejectService = () => {
+    audioRef.current?.pause();
+    if (audioRef.current) {
+      audioRef.current.currentTime = 0;
+    }
     toast({
         title: "Servicio Rechazado",
         description: "Volverás al final de la cola.",
@@ -217,11 +252,11 @@ export default function DashboardPage() {
     toast({
       variant: 'destructive',
       title: 'Viaje cancelado',
-      description: `Motivo: ${cancellationReason}. El viaje se ha cancelado por tiempo de espera excedido.`,
+      description: `Motivo: ${cancellationReason}.`,
     });
     setServiceRequest(null);
     setServiceStage(null);
-    setIsTurnoActive(false); // Go offline
+    setIsTurnoActive(true); 
     setTurnoPosition(null);
     setSelectedZone(undefined);
 
@@ -560,8 +595,7 @@ export default function DashboardPage() {
           </AlertDialog>
         </div>
       </MobileFrame>
+      <audio ref={audioRef} src="https://actions.google.com/sounds/v1/alarms/alarm_clock.ogg" preload="auto" loop />
     </div>
   );
 }
-
-    
