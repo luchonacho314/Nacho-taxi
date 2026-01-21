@@ -25,34 +25,20 @@ service cloud.firestore {
     
     // ADMINS
     match /admins/{adminId} {
-      // Admins can read/write their own doc.
       allow read, write: if isOwner(adminId);
     }
     
     // BUSINESSES
-    match /businesses {
-        // Admins can list all businesses
-        allow list: if isAdmin();
-    }
     match /businesses/{businessId} {
-      // Admins or the owner can get the document.
-      allow get: if isAdmin() || isOwner(businessId);
-      // Only the owner can write.
+      allow read: if isAdmin() || isOwner(businessId);
       allow write: if isOwner(businessId);
     }
     
     // TAXI DRIVERS
-     match /taxi_drivers {
-        // Admins can list all drivers
-        allow list: if isAdmin();
-    }
     match /taxi_drivers/{taxiDriverId} {
-      // Admins or the owner can get the document.
-      allow get: if isAdmin() || isOwner(taxiDriverId);
-      // Only the owner can write.
+      allow read: if isAdmin() || isOwner(taxiDriverId);
       allow write: if isOwner(taxiDriverId);
 
-      // Subcollections can only be accessed by the driver who owns them.
       match /transactions/{transactionId} {
         allow read, create: if isOwner(taxiDriverId);
       }
@@ -61,10 +47,9 @@ service cloud.firestore {
       }
     }
     
-    // TAXI REQUESTS
+    // TAXI REQUESTS (Single Document Access)
     match /taxi_requests/{taxiRequestId} {
       function isRequestBusinessOwner() {
-        // On create, resource is null. On update, it exists.
         return (resource != null && resource.data.businessId == request.auth.uid) ||
                (request.resource != null && request.resource.data.businessId == request.auth.uid);
       }
@@ -74,7 +59,6 @@ service cloud.firestore {
       }
 
       function isClaimingRequest() {
-        // Driver is assigning themselves to an unassigned request
         return isDriver() && resource.data.driverId == null && request.resource.data.driverId == request.auth.uid;
       }
       
@@ -82,33 +66,27 @@ service cloud.firestore {
           return isRequestBusinessOwner() || isAssignedDriver();
       }
 
-      // Admins and participants can get any request.
-      allow get: if isAdmin() || isParticipant();
-      // Any driver can GET a pending request to see details.
-      allow get: if isDriver() && resource.data.status == 'pending';
-
+      allow read: if isAdmin() || isParticipant() || (isDriver() && resource.data.status == 'pending');
       allow create: if isBusiness() && isRequestBusinessOwner();
-
-      // The business owner can update. The assigned driver can update. A driver can claim (update).
       allow update: if isParticipant() || isClaimingRequest();
-      
       allow delete: if isRequestBusinessOwner();
 
-      // Chat messages
       match /messages/{messageId} {
         allow read, create: if isAdmin() || isParticipant();
       }
     }
     
+    // TAXI REQUESTS (Collection List Access - THE FIX)
     match /taxi_requests {
-        // Admin can list all requests without any query constraints.
-        allow list: if isAdmin();
-        
-        // A driver can list requests, but ONLY if the query is for 'pending' status.
-        allow list: if isDriver() && request.query.where[0][2] == 'pending';
-
-        // A business can list requests, but ONLY if the query is for their own businessId.
-        allow list: if isBusiness() && request.query.where[0][2] == request.auth.uid;
+        // This single rule handles all list requests for the collection.
+        // It prevents rule conflicts by checking the user's role before checking query constraints.
+        allow list: if 
+            // Admins can list without constraints.
+            (isAdmin()) ||
+            // Businesses can only list requests where the businessId matches their UID.
+            (isBusiness() && request.query.where[0][0] == 'businessId' && request.query.where[0][2] == request.auth.uid) ||
+            // Drivers can only list requests where the status is 'pending'.
+            (isDriver() && request.query.where[0][0] == 'status' && request.query.where[0][2] == 'pending');
     }
   }
 }
