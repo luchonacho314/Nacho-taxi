@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { useUser } from '@/firebase';
 
 export type Transaction = {
   id: string;
@@ -33,28 +34,36 @@ const calculateBalance = (transactions: Transaction[]): number => {
     return transactions.reduce((acc, t) => acc + t.amount, 0);
 }
 
-interface DriverContextType {
+interface AppContextType {
   balance: number;
   transactions: Transaction[];
   addTransaction: (transaction: Omit<Transaction, 'id' | 'date'>) => void;
   vehiclePlate: string;
   serviceHistory: ServiceHistoryItem[];
   addServiceToHistory: (service: { address: string; status: 'Finalizado' | 'Cancelado' }) => void;
-  serviceRequest: { address: string } | null;
-  setServiceRequest: (service: { address: string } | null) => void;
+  serviceRequest: any | null; // Can be a taxi request from Firestore
+  setServiceRequest: (service: any | null) => void;
   isDarkMode: boolean;
   toggleDarkMode: () => void;
+  driverData: any | null; // To store driver-specific data from Firestore
+  businessData: any | null; // To store business-specific data from Firestore
+  setDriverData: (data: any | null) => void;
+  setBusinessData: (data: any | null) => void;
 }
 
-const DriverContext = createContext<DriverContextType | undefined>(undefined);
+const AppContext = createContext<AppContextType | undefined>(undefined);
 
 export function DriverProvider({ children }: { children: ReactNode }) {
+  const { user } = useUser();
   const [transactions, setTransactions] = useState<Transaction[]>(initialTransactions);
   const [serviceHistory, setServiceHistory] = useState<ServiceHistoryItem[]>(initialServiceHistory);
-  const [serviceRequest, setServiceRequest] = useState<{ address: string } | null>(null);
+  const [serviceRequest, setServiceRequest] = useState<any | null>(null);
   const [isDarkMode, setIsDarkMode] = useState(false);
+  const [driverData, setDriverData] = useState(null);
+  const [businessData, setBusinessData] = useState(null);
+  
   const balance = calculateBalance(transactions);
-  const vehiclePlate = 'ABC-123';
+  const vehiclePlate = driverData?.licensePlate || 'ABC-123';
 
   useEffect(() => {
     if (isDarkMode) {
@@ -86,17 +95,32 @@ export function DriverProvider({ children }: { children: ReactNode }) {
     setServiceHistory(prev => [newServiceHistoryItem, ...prev]);
   };
 
-  const value = { balance, transactions, addTransaction, vehiclePlate, serviceHistory, addServiceToHistory, serviceRequest, setServiceRequest, isDarkMode, toggleDarkMode };
+  const value = { 
+    balance, 
+    transactions, 
+    addTransaction, 
+    vehiclePlate, 
+    serviceHistory, 
+    addServiceToHistory, 
+    serviceRequest, 
+    setServiceRequest, 
+    isDarkMode, 
+    toggleDarkMode,
+    driverData,
+    businessData,
+    setDriverData,
+    setBusinessData,
+  };
 
   return (
-    <DriverContext.Provider value={value}>
+    <AppContext.Provider value={value}>
       {children}
-    </DriverContext.Provider>
+    </AppContext.Provider>
   );
 }
 
 export function useDriver() {
-  const context = useContext(DriverContext);
+  const context = useContext(AppContext);
   if (context === undefined) {
     throw new Error('useDriver must be used within a DriverProvider');
   }

@@ -6,39 +6,15 @@
       "type": "object",
       "description": "Represents a business or porteria (concierge) that can request taxi services.",
       "properties": {
-        "id": {
-          "type": "string",
-          "description": "Unique identifier for the Business entity."
-        },
-        "name": {
-          "type": "string",
-          "description": "Name of the business or porteria."
-        },
-        "address": {
-          "type": "string",
-          "description": "Address of the business or porteria."
-        },
-        "contactName": {
-          "type": "string",
-          "description": "Name of the contact person at the business or porteria."
-        },
-        "contactPhone": {
-          "type": "string",
-          "description": "Phone number of the contact person at the business or porteria."
-        },
-        "email": {
-          "type": "string",
-          "description": "Email address of the business or porteria for communication purposes.",
-          "format": "email"
-        }
+        "id": { "type": "string", "description": "Unique identifier for the Business entity." },
+        "name": { "type": "string", "description": "Name of the business or porteria." },
+        "address": { "type": "string", "description": "Address of the business or porteria." },
+        "contactName": { "type": "string", "description": "Name of the contact person at the business or porteria." },
+        "contactPhone": { "type": "string", "description": "Phone number of the contact person at the business or porteria." },
+        "email": { "type": "string", "description": "Email address of the business or porteria for communication purposes.", "format": "email" },
+        "zone": { "type": "string", "description": "The zone where the business is located." }
       },
-      "required": [
-        "id",
-        "name",
-        "address",
-        "contactPhone",
-        "email"
-      ]
+      "required": ["id", "name", "address", "contactPhone", "email", "zone"]
     },
     "TaxiRequest": {
       "$schema": "http://json-schema.org/draft-07/schema#",
@@ -46,44 +22,19 @@
       "type": "object",
       "description": "Represents a request for a taxi service made by a business or porteria.",
       "properties": {
-        "id": {
-          "type": "string",
-          "description": "Unique identifier for the TaxiRequest entity."
-        },
-        "businessId": {
-          "type": "string",
-          "description": "Reference to the Business that made the request. (Relationship: Business 1:N TaxiRequest)"
-        },
-        "requestTime": {
-          "type": "string",
-          "description": "Date and time when the taxi request was made.",
-          "format": "date-time"
-        },
-        "pickupLocation": {
-          "type": "string",
-          "description": "The pickup location for the taxi."
-        },
-        "destination": {
-          "type": "string",
-          "description": "The destination for the taxi."
-        },
-        "status": {
-          "type": "string",
-          "description": "The current status of the taxi request (e.g., pending, accepted, in transit, completed, cancelled)."
-        },
-        "driverId": {
-          "type": "string",
-          "description": "Reference to the TaxiDriver assigned to the request. Can be null if the request is not yet accepted. (Relationship: TaxiDriver 1:N TaxiRequest)"
-        }
+        "id": { "type": "string", "description": "Unique identifier for the TaxiRequest entity." },
+        "businessId": { "type": "string", "description": "Reference to the Business that made the request." },
+        "businessName": { "type": "string", "description": "Denormalized name of the business that made the request." },
+        "requestTime": { "type": "string", "format": "date-time", "description": "Date and time when the taxi request was made." },
+        "pickupLocation": { "type": "string", "description": "The pickup location for the taxi." },
+        "destination": { "type": "string", "description": "The destination for the taxi." },
+        "notes": { "type": "string", "description": "Optional notes for the driver." },
+        "status": { "type": "string", "description": "The current status of the taxi request (e.g., pending, accepted, in transit, completed, cancelled)." },
+        "driverId": { "type": "string", "description": "Reference to the TaxiDriver assigned to the request. Can be null if the request is not yet accepted." },
+        "driverName": { "type": "string", "description": "Denormalized name of the assigned taxi driver." },
+        "zone": { "type": "string", "description": "The zone of the pickup location." }
       },
-      "required": [
-        "id",
-        "businessId",
-        "requestTime",
-        "pickupLocation",
-        "destination",
-        "status"
-      ]
+      "required": ["id", "businessId", "requestTime", "pickupLocation", "destination", "status", "zone", "businessName"]
     },
     "TaxiDriver": {
       "$schema": "http://json-schema.org/draft-07/schema#",
@@ -91,36 +42,16 @@
       "type": "object",
       "description": "Represents a taxi driver who can accept taxi requests.",
       "properties": {
-        "id": {
-          "type": "string",
-          "description": "Unique identifier for the TaxiDriver entity."
-        },
-        "name": {
-          "type": "string",
-          "description": "Name of the taxi driver."
-        },
-        "vehicle": {
-          "type": "string",
-          "description": "Vehicle model of the taxi driver."
-        },
-        "licensePlate": {
-          "type": "string",
-          "description": "License plate number of the taxi."
-        },
-        "currentLocation": {
-          "type": "string",
-          "description": "Current geographic location (e.g., coordinates) of the taxi driver."
-        },
-        "available": {
-          "type": "boolean",
-          "description": "Indicates if the taxi driver is currently available to accept requests."
-        }
+        "id": { "type": "string", "description": "Unique identifier for the TaxiDriver entity." },
+        "name": { "type": "string", "description": "Name of the taxi driver." },
+        "email": { "type": "string", "format": "email" },
+        "vehicle": { "type": "string", "description": "Vehicle model of the taxi driver." },
+        "licensePlate": { "type": "string", "description": "License plate number of the taxi." },
+        "currentLocation": { "type": "string", "description": "Current geographic location (e.g., coordinates) of the taxi driver." },
+        "available": { "type": "boolean", "description": "Indicates if the taxi driver is currently available to accept requests." },
+        "zone": { "type": "string", "description": "The current zone the driver is working in." }
       },
-      "required": [
-        "id",
-        "name",
-        "licensePlate"
-      ]
+      "required": ["id", "name", "licensePlate", "email"]
     }
   },
   "auth": {
@@ -135,55 +66,27 @@
         "path": "/businesses/{businessId}",
         "definition": {
           "entityName": "Business",
-          "schema": {
-            "$ref": "#/backend/entities/Business"
-          },
-          "description": "Stores business (porteria) profiles.  `businessId` is the Firebase Authentication UID. No denormalization is required as access is based on direct UID matching.",
-          "params": [
-            {
-              "name": "businessId",
-              "description": "The unique identifier of the business, corresponding to the Firebase Authentication UID."
-            }
-          ]
-        }
-      },
-      {
-        "path": "/businesses/{businessId}/taxi_requests/{taxiRequestId}",
-        "definition": {
-          "entityName": "TaxiRequest",
-          "schema": {
-            "$ref": "#/backend/entities/TaxiRequest"
-          },
-          "description": "Stores taxi requests made by businesses. Includes denormalized `businessId` for authorization independence.",
-          "params": [
-            {
-              "name": "businessId",
-              "description": "The unique identifier of the business that created the taxi request."
-            },
-            {
-              "name": "taxiRequestId",
-              "description": "The unique identifier of the taxi request."
-            }
-          ]
+          "schema": { "$ref": "#/backend/entities/Business" },
+          "description": "Stores business (porteria) profiles.  `businessId` is the Firebase Authentication UID."
         }
       },
       {
         "path": "/taxi_drivers/{taxiDriverId}",
         "definition": {
           "entityName": "TaxiDriver",
-          "schema": {
-            "$ref": "#/backend/entities/TaxiDriver"
-          },
-          "description": "Stores taxi driver profiles.",
-          "params": [
-            {
-              "name": "taxiDriverId",
-              "description": "The unique identifier of the taxi driver."
-            }
-          ]
+          "schema": { "$ref": "#/backend/entities/TaxiDriver" },
+          "description": "Stores taxi driver profiles."
+        }
+      },
+      {
+        "path": "/taxi_requests/{taxiRequestId}",
+        "definition": {
+          "entityName": "TaxiRequest",
+          "schema": { "$ref": "#/backend/entities/TaxiRequest" },
+          "description": "Stores all taxi requests from all businesses. This centralized collection is for efficient querying by drivers."
         }
       }
     ],
-    "reasoning": "This Firestore data structure is designed to support the taxi dispatch application for businesses (porterias). It prioritizes authorization independence and clear security rules by denormalizing data and segregating collections based on access patterns.\n\n*   **Businesses:** Business profiles are stored in the `/businesses` collection. This allows easy management of business information.\n*   **Taxi Drivers:** Taxi driver profiles are stored in the `/taxi_drivers` collection.\n*   **Taxi Requests:** Taxi requests initiated by businesses are stored in a subcollection `/businesses/{businessId}/taxi_requests`. This structure establishes a clear ownership relationship. The `businessId` is denormalized into the `TaxiRequest` document, making security rules independent of parent document reads.\n\n\nThis structure achieves **Authorization Independence** by denormalizing the `businessId` into the `taxi_requests` documents.  This avoids the need for `get()` calls in security rules to verify business ownership, crucial for atomic operations and scalability.\n\nThis structure supports the required **QAPs**:\n*   **List TaxiRequests:** Rules can efficiently filter `list` operations based on the `businessId` and the requesting user's authentication, preventing unauthorized access to other businesses' taxi requests.\n*   **Secure Data Access:** Security rules can easily enforce that only authenticated users associated with a specific business can access taxi requests for that business. Taxi drivers can only access taxi requests which they \"accepted\"."
+    "reasoning": "The Firestore structure has been flattened to support efficient, real-time querying. Instead of nesting taxi requests under each business, a single root-level `/taxi_requests` collection is used. This is crucial for drivers, who need to query for available jobs across all businesses within their operational zone, without performing complex and slow cross-collection scans. Data can be denormalized (e.g., `businessName`, `zone`) into the `TaxiRequest` documents at creation time to make these queries possible and to ensure security rules can be applied effectively without requiring extra database reads. Business-specific requests can still be queried efficiently from this central collection using a `where('businessId', '==', uid)` clause."
   }
 }

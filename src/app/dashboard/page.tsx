@@ -2,44 +2,24 @@
 
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { MapPin, LogOut, Moon, Sun, Menu, User, Wallet, History, MessageSquare, Check, X, Navigation } from 'lucide-react';
+import { MapPin, LogOut, Moon, Sun, Menu, User, Wallet, History, MessageSquare, Check, X, Navigation, Loader2 } from 'lucide-react';
 import { useDriver } from '@/context/DriverContext';
 import { useToast } from "@/hooks/use-toast";
+import { useUser, useFirestore, useDoc, useCollection, useMemoFirebase, updateDocumentNonBlocking } from '@/firebase';
+import { collection, doc, query, where, orderBy, limit } from 'firebase/firestore';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
 import { MobileFrame } from '@/components/ui/mobile-frame';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/components/ui/alert-dialog";
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 
-const ZONES = ['Norte', 'Sur', 'Este', 'Oeste', 'Centro'];
+const ZONES = ['Norte', 'Sur', 'Este', 'Oeste', 'Centro', 'Laureles'];
 const SERVICE_FEE = 1500;
 const CANCELLATION_REASONS = [
   "Usuario no encontrado",
@@ -50,8 +30,10 @@ const CANCELLATION_REASONS = [
 ];
 
 export default function DashboardPage() {
-  const { balance, addTransaction, vehiclePlate, addServiceToHistory, serviceRequest, setServiceRequest, isDarkMode, toggleDarkMode } = useDriver();
+  const { balance, addTransaction, vehiclePlate, addServiceToHistory, serviceRequest, setServiceRequest, isDarkMode, toggleDarkMode, driverData, setDriverData } = useDriver();
   const { toast } = useToast();
+  const { user, isUserLoading } = useUser();
+  const firestore = useFirestore();
   
   const [isTurnoActive, setIsTurnoActive] = useState(false);
   const [selectedZone, setSelectedZone] = useState<string | undefined>(undefined);
@@ -63,9 +45,45 @@ export default function DashboardPage() {
   const [showInsufficientBalanceDialog, setShowInsufficientBalanceDialog] = useState(false);
   const [showCancelDialog, setShowCancelDialog] = useState(false);
   const [cancellationReason, setCancellationReason] = useState<string>("");
-  const [cancellationType, setCancellationType] = useState<'reject' | 'cancelAfterWait' | null>(null);
   
   const audioRef = useRef<HTMLAudioElement>(null);
+
+  // Fetch driver data
+  const driverDocRef = useMemoFirebase(() => user ? doc(firestore, 'taxi_drivers', user.uid) : null, [firestore, user]);
+  const { data: firestoreDriverData } = useDoc(driverDocRef);
+
+  useEffect(() => {
+    if (firestoreDriverData) {
+      setDriverData(firestoreDriverData);
+    }
+  }, [firestoreDriverData, setDriverData]);
+  
+  // Query for pending taxi requests in the selected zone
+  const pendingRequestQuery = useMemoFirebase(() => {
+    if (isTurnoActive && selectedZone && turnoPosition === 1 && !serviceRequest) {
+      return query(
+        collection(firestore, 'taxi_requests'), 
+        where('zone', '==', selectedZone), 
+        where('status', '==', 'pending'),
+        orderBy('requestTime', 'asc'),
+        limit(1)
+      );
+    }
+    return null;
+  }, [firestore, isTurnoActive, selectedZone, turnoPosition, serviceRequest]);
+
+  const { data: pendingRequests } = useCollection(pendingRequestQuery);
+
+  // Effect to handle incoming new service request
+  useEffect(() => {
+    if (pendingRequests && pendingRequests.length > 0 && !serviceRequest) {
+      setServiceRequest(pendingRequests[0]);
+      setServiceStage('request');
+      audioRef.current?.play().catch(error => console.error("Error al reproducir sonido:", error));
+      showNotification();
+    }
+  }, [pendingRequests, serviceRequest, setServiceRequest]);
+
 
   // Request notification permissions on component mount
   useEffect(() => {
@@ -86,21 +104,6 @@ export default function DashboardPage() {
   };
 
   useEffect(() => {
-    if (turnoPosition === 1 && !serviceRequest) {
-      // Simulate receiving a service request after a short delay
-      const timer = setTimeout(() => {
-        setServiceRequest({ address: "Carrera 45 # 26-85, Edificio Sudameris, Medellín" });
-        setServiceStage('request');
-        
-        // Play sound and show notification
-        audioRef.current?.play().catch(error => console.error("Error al reproducir sonido:", error));
-        showNotification();
-      }, 2000); // 2 second delay to simulate dispatch
-      return () => clearTimeout(timer);
-    }
-  }, [turnoPosition, serviceRequest, setServiceRequest]);
-
-  useEffect(() => {
     let timer: NodeJS.Timeout;
     if (isTimerRunning && waitTime > 0) {
       timer = setTimeout(() => {
@@ -115,35 +118,15 @@ export default function DashboardPage() {
 
   useEffect(() => {
     let timeoutId: NodeJS.Timeout | undefined;
-
     if (serviceStage === 'request') {
       timeoutId = setTimeout(() => {
-        // If still in 'request' stage after 10 seconds
-        audioRef.current?.pause();
-        if (audioRef.current) {
-          audioRef.current.currentTime = 0;
+        if (serviceRequest && serviceRequest.status === 'pending') {
+            handleRejectService('No aceptaste a tiempo. Volverás al final de la cola.');
         }
-        setServiceStage('ignored');
-        
-        setTimeout(() => {
-          toast({
-            title: "Servicio Ignorado",
-            description: "No aceptaste a tiempo. Volverás al final de la cola.",
-            variant: "destructive"
-          });
-          setServiceRequest(null);
-          setServiceStage(null);
-          setTurnoPosition(6);
-        }, 2000); // Display 'ignored' message for 2 seconds
       }, 10000); // 10 seconds
     }
-
-    return () => {
-      if (timeoutId) {
-        clearTimeout(timeoutId);
-      }
-    };
-  }, [serviceStage, setServiceRequest, setTurnoPosition, toast]);
+    return () => clearTimeout(timeoutId);
+  }, [serviceStage, serviceRequest]);
 
 
   const handleTurnoChange = (checked: boolean) => {
@@ -164,13 +147,13 @@ export default function DashboardPage() {
       setServiceStage(null);
       setIsTimerRunning(false);
       setShowCancelOption(false);
+      setSelectedZone(undefined);
     }
   };
   
   const handleZoneChange = (zone: string) => {
     setSelectedZone(zone);
     if(isTurnoActive) {
-        // Simulate getting a new position when changing zones while online
         setTurnoPosition(6);
     }
   }
@@ -181,13 +164,23 @@ export default function DashboardPage() {
 
   const handleAcceptService = () => {
     audioRef.current?.pause();
-    if (audioRef.current) {
-      audioRef.current.currentTime = 0;
-    }
+    if (audioRef.current) audioRef.current.currentTime = 0;
+    
+    if (!serviceRequest || !user) return;
+    
+    const requestDocRef = doc(firestore, 'taxi_requests', serviceRequest.id);
+    updateDocumentNonBlocking(requestDocRef, {
+        status: 'accepted',
+        driverId: user.uid,
+        driverName: driverData?.name || 'Conductor',
+    });
     setServiceStage('accepted');
   };
 
   const handleArrived = () => {
+    if (!serviceRequest) return;
+    const requestDocRef = doc(firestore, 'taxi_requests', serviceRequest.id);
+    updateDocumentNonBlocking(requestDocRef, { status: 'arrived' });
     setServiceStage('arrived');
     setWaitTime(300); // Reset timer
     setIsTimerRunning(true);
@@ -195,6 +188,9 @@ export default function DashboardPage() {
   };
 
   const handleStartTrip = () => {
+    if (!serviceRequest) return;
+    const requestDocRef = doc(firestore, 'taxi_requests', serviceRequest.id);
+    updateDocumentNonBlocking(requestDocRef, { status: 'started' });
     setServiceStage('started');
     setIsTimerRunning(false);
     setShowCancelOption(false);
@@ -202,7 +198,9 @@ export default function DashboardPage() {
 
   const handleFinishTrip = () => {
     if (serviceRequest) {
-      addServiceToHistory({ address: serviceRequest.address, status: 'Finalizado' });
+      addServiceToHistory({ address: serviceRequest.destination, status: 'Finalizado' });
+      const requestDocRef = doc(firestore, 'taxi_requests', serviceRequest.id);
+      updateDocumentNonBlocking(requestDocRef, { status: 'completed' });
     }
     addTransaction({ amount: -SERVICE_FEE, description: 'Cobro por servicio' });
     toast({
@@ -219,21 +217,24 @@ export default function DashboardPage() {
     setShowCancelOption(false);
   };
   
-  const handleRejectService = () => {
+  const handleRejectService = (rejectionMessage = "Volverás al final de la cola.") => {
     audioRef.current?.pause();
-    if (audioRef.current) {
-      audioRef.current.currentTime = 0;
-    }
+    if (audioRef.current) audioRef.current.currentTime = 0;
+    
     toast({
         title: "Servicio Rechazado",
-        description: "Volverás al final de la cola.",
+        description: rejectionMessage,
     });
+    
     if (serviceRequest) {
-        addServiceToHistory({ address: serviceRequest.address, status: 'Cancelado' });
+        addServiceToHistory({ address: serviceRequest.destination, status: 'Cancelado' });
+        // Instead of deleting or updating, we just leave it for another driver
+        // The current driver will just ignore it
     }
+
     setServiceRequest(null);
     setServiceStage(null);
-    setTurnoPosition(6);
+    setTurnoPosition(6); // Go to end of queue
   };
 
   const handleConfirmCancellation = () => {
@@ -247,7 +248,9 @@ export default function DashboardPage() {
     }
 
     if (serviceRequest) {
-      addServiceToHistory({ address: serviceRequest.address, status: 'Cancelado' });
+      addServiceToHistory({ address: serviceRequest.destination, status: 'Cancelado' });
+      const requestDocRef = doc(firestore, 'taxi_requests', serviceRequest.id);
+      updateDocumentNonBlocking(requestDocRef, { status: 'cancelled' });
     }
     toast({
       variant: 'destructive',
@@ -260,10 +263,8 @@ export default function DashboardPage() {
     setTurnoPosition(null);
     setSelectedZone(undefined);
 
-    // Reset all cancellation-related state
     setShowCancelDialog(false);
     setCancellationReason('');
-    setCancellationType(null);
     setIsTimerRunning(false);
     setShowCancelOption(false);
   };
@@ -275,46 +276,25 @@ export default function DashboardPage() {
       case 'request':
         return {
           title: "¡Nuevo Servicio!",
-          description: "Has sido despachado a la siguiente dirección:",
+          description: "Tienes una nueva solicitud de viaje:",
           content: (
             <div className="flex justify-around items-center pt-4">
-              <Button 
-                onClick={handleRejectService}
-                variant="outline" 
-                size="icon" 
-                className="w-16 h-16 rounded-full border-2 border-destructive text-destructive hover:bg-destructive hover:text-destructive-foreground"
-              >
+              <Button onClick={() => handleRejectService()} variant="outline" size="icon" className="w-16 h-16 rounded-full border-2 border-destructive text-destructive hover:bg-destructive hover:text-destructive-foreground">
                 <X className="h-8 w-8" />
-                <span className="sr-only">Rechazar</span>
               </Button>
-              <Button onClick={handleAcceptService} size="lg" className="h-14 text-lg font-bold">
-                Aceptar
-              </Button>
+              <Button onClick={handleAcceptService} size="lg" className="h-14 text-lg font-bold">Aceptar</Button>
             </div>
           )
-        };
-      case 'ignored':
-        return {
-          title: "Servicio Ignorado",
-          description: "No aceptaste el servicio a tiempo.",
-          content: null,
         };
       case 'accepted':
         return {
           title: "Servicio Aceptado",
           description: "En camino al punto de recogida. Presiona al llegar.",
-          content: (
-             <div className="flex justify-center pt-4">
-                <Button onClick={handleArrived} size="lg" className="h-14 text-lg font-bold">
-                  Llegué al Punto
-                </Button>
-             </div>
-          )
+          content: (<div className="flex justify-center pt-4"><Button onClick={handleArrived} size="lg" className="h-14 text-lg font-bold">Llegué al Punto</Button></div>)
         };
       case 'arrived':
         const minutes = String(Math.floor(waitTime / 60)).padStart(2, '0');
         const seconds = String(waitTime % 60).padStart(2, '0');
-
         return {
           title: "Has Llegado",
           description: "Esperando al pasajero. Inicia el viaje cuando aborde.",
@@ -324,21 +304,8 @@ export default function DashboardPage() {
                 <p className="text-sm text-muted-foreground">Tiempo de espera</p>
                 <p className="text-5xl font-bold font-mono tracking-tighter">{`${minutes}:${seconds}`}</p>
               </div>
-              <Button onClick={handleStartTrip} size="lg" className="h-14 text-lg font-bold w-full">
-                Iniciar Viaje
-              </Button>
-              {showCancelOption && (
-                <Button 
-                  onClick={() => {
-                    setCancellationType('cancelAfterWait');
-                    setShowCancelDialog(true);
-                  }} 
-                  variant="destructive" 
-                  className="w-full"
-                >
-                  Cancelar Viaje
-                </Button>
-              )}
+              <Button onClick={handleStartTrip} size="lg" className="h-14 text-lg font-bold w-full">Iniciar Viaje</Button>
+              {showCancelOption && <Button onClick={() => setShowCancelDialog(true)} variant="destructive" className="w-full">Cancelar Viaje</Button>}
             </div>
           )
         };
@@ -346,20 +313,21 @@ export default function DashboardPage() {
         return {
           title: "Viaje en Curso",
           description: "Conduce al destino final. Finaliza el viaje al llegar.",
-          content: (
-             <div className="flex justify-center pt-4">
-                <Button onClick={handleFinishTrip} variant="outline" size="lg" className="h-14 text-lg font-bold border-2 border-foreground">
-                  Finalizar Viaje
-                </Button>
-             </div>
-          )
+          content: (<div className="flex justify-center pt-4"><Button onClick={handleFinishTrip} variant="outline" size="lg" className="h-14 text-lg font-bold border-2 border-foreground">Finalizar Viaje</Button></div>)
         };
-      default:
-        return null;
+      default: return null;
     }
   };
 
   const serviceCardContent = getServiceCardContent();
+  
+  if (isUserLoading) {
+      return (
+          <div className="flex min-h-screen w-full items-center justify-center bg-zinc-100 dark:bg-zinc-950 p-4">
+              <MobileFrame><div className="flex h-full w-full items-center justify-center"><Loader2 className="h-8 w-8 animate-spin" /></div></MobileFrame>
+          </div>
+      )
+  }
 
   return (
     <div className="flex min-h-screen w-full items-center justify-center bg-zinc-100 dark:bg-zinc-950 p-4">
@@ -372,58 +340,20 @@ export default function DashboardPage() {
               </div>
             </div>
             <div className="flex items-center gap-4">
-              <Switch
-                id="turno-switch"
-                checked={isTurnoActive}
-                onCheckedChange={handleTurnoChange}
-                aria-label="Activar o desactivar turno"
-              />
+              <Switch id="turno-switch" checked={isTurnoActive} onCheckedChange={handleTurnoChange} aria-label="Activar o desactivar turno" />
               <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon">
-                    <Menu className="h-5 w-5" />
-                    <span className="sr-only">Abrir menú</span>
-                  </Button>
-                </DropdownMenuTrigger>
+                <DropdownMenuTrigger asChild><Button variant="ghost" size="icon"><Menu className="h-5 w-5" /><span className="sr-only">Abrir menú</span></Button></DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuLabel>Mi Cuenta</DropdownMenuLabel>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem asChild>
-                    <Link href="/dashboard/profile">
-                      <User className="mr-2 h-4 w-4" />
-                      <span>Perfil</span>
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <Link href="/dashboard/wallet">
-                      <Wallet className="mr-2 h-4 w-4" />
-                      <span>Billetera</span>
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <Link href="/dashboard/history">
-                      <History className="mr-2 h-4 w-4" />
-                      <span>Historial</span>
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <Link href="/dashboard/messages">
-                      <MessageSquare className="mr-2 h-4 w-4" />
-                      <span>Mensajes</span>
-                    </Link>
-                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild><Link href="/dashboard/profile"><User className="mr-2 h-4 w-4" /><span>Perfil</span></Link></DropdownMenuItem>
+                  <DropdownMenuItem asChild><Link href="/dashboard/wallet"><Wallet className="mr-2 h-4 w-4" /><span>Billetera</span></Link></DropdownMenuItem>
+                  <DropdownMenuItem asChild><Link href="/dashboard/history"><History className="mr-2 h-4 w-4" /><span>Historial</span></Link></DropdownMenuItem>
+                  <DropdownMenuItem asChild><Link href="/dashboard/messages"><MessageSquare className="mr-2 h-4 w-4" /><span>Mensajes</span></Link></DropdownMenuItem>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={toggleDarkMode}>
-                    {isDarkMode ? <Sun className="mr-2 h-4 w-4" /> : <Moon className="mr-2 h-4 w-4" />}
-                    <span>{isDarkMode ? 'Modo Claro' : 'Modo Oscuro'}</span>
-                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={toggleDarkMode}>{isDarkMode ? <Sun className="mr-2 h-4 w-4" /> : <Moon className="mr-2 h-4 w-4" />}<span>{isDarkMode ? 'Modo Claro' : 'Modo Oscuro'}</span></DropdownMenuItem>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem asChild>
-                    <a href="/login">
-                      <LogOut className="mr-2 h-4 w-4" />
-                      <span>Cerrar Sesión</span>
-                    </a>
-                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild><a href="/login"><LogOut className="mr-2 h-4 w-4" /><span>Cerrar Sesión</span></a></DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
@@ -436,29 +366,30 @@ export default function DashboardPage() {
                         <CardTitle className="text-2xl font-headline text-primary">{serviceCardContent.title}</CardTitle>
                         <CardDescription>{serviceCardContent.description}</CardDescription>
                     </CardHeader>
-                    <CardContent className="text-center space-y-6">
-                       <div className="relative bg-secondary rounded-md p-4">
+                    <CardContent className="text-center space-y-4">
+                       <div className="relative bg-secondary rounded-md p-4 space-y-2">
+                           {serviceStage === 'request' && (
+                            <>
+                              <Label className="text-xs text-muted-foreground">Recoger en</Label>
+                              <p className="text-base font-bold pr-8">{serviceRequest.pickupLocation}</p>
+                              <Label className="text-xs text-muted-foreground">Destino</Label>
+                              <p className="text-base font-bold pr-8">{serviceRequest.destination}</p>
+                            </>
+                           )}
                             {serviceStage === 'started' ? (
                                 <p className="text-base font-medium text-center">Recuérdale al usuario revisar sus objetos personales antes de abandonar el vehículo.</p>
-                            ) : (
-                                <p className="text-lg font-bold pr-8">{serviceRequest.address}</p>
+                            ) : serviceStage !== 'request' && (
+                                <p className="text-lg font-bold pr-8">{serviceRequest.destination}</p>
                             )}
                           {(serviceStage === 'accepted' || serviceStage === 'arrived') && (
                               <DropdownMenu>
                                   <DropdownMenuTrigger asChild>
-                                      <Button variant="ghost" size="icon" className="absolute top-1/2 right-1 -translate-y-1/2 h-8 w-8">
-                                          <Navigation className="h-5 w-5 text-primary" />
-                                          <span className="sr-only">Navegar</span>
-                                      </Button>
+                                      <Button variant="ghost" size="icon" className="absolute top-1/2 right-1 -translate-y-1/2 h-8 w-8"><Navigation className="h-5 w-5 text-primary" /><span className="sr-only">Navegar</span></Button>
                                   </DropdownMenuTrigger>
                                   <DropdownMenuContent align="end">
                                       <DropdownMenuLabel>Abrir mapa en</DropdownMenuLabel>
-                                      <DropdownMenuItem onClick={() => window.open(`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(serviceRequest.address)}`, '_blank')}>
-                                          Google Maps
-                                      </DropdownMenuItem>
-                                      <DropdownMenuItem onClick={() => window.open(`https://waze.com/ul?q=${encodeURIComponent(serviceRequest.address)}`, '_blank')}>
-                                          Waze
-                                      </DropdownMenuItem>
+                                      <DropdownMenuItem onClick={() => window.open(`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(serviceRequest.destination)}`, '_blank')}>Google Maps</DropdownMenuItem>
+                                      <DropdownMenuItem onClick={() => window.open(`https://waze.com/ul?q=${encodeURIComponent(serviceRequest.destination)}`, '_blank')}>Waze</DropdownMenuItem>
                                   </DropdownMenuContent>
                               </DropdownMenu>
                           )}
@@ -473,52 +404,41 @@ export default function DashboardPage() {
                 </CardHeader>
                 <CardContent className="grid gap-6 px-0">
                     <div className="flex items-center justify-between rounded-lg border p-4">
-                    <div className="flex items-center space-x-3">
-                        <span className="relative flex h-3 w-3">
-                        {isTurnoActive && <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>}
-                        <span className={`relative inline-flex rounded-full h-3 w-3 ${isTurnoActive ? 'bg-primary' : 'bg-muted-foreground'}`}></span>
-                        </span>
-                        {isTurnoActive && selectedZone ? (
-                          <div className="flex flex-col font-medium leading-tight">
-                              <span>Zona</span>
-                              <span className="text-base font-bold">{selectedZone}</span>
-                          </div>
-                        ) : isTurnoActive ? (
-                          <p className="font-medium">Elegir zona</p>
-                        ) : (
-                          <p className="font-medium">Fuera de línea</p>
-                        )}
-                    </div>
-                    <div>
-                        {isTurnoActive && turnoPosition !== null ? (
-                            <div className={`flex flex-col items-center font-semibold border-double border-4 border-foreground rounded-lg p-2 ${isTurnoActive ? 'text-primary' : 'text-foreground'}`}>
-                                <span className="text-2xl font-headline">TURNO</span>
-                                <span className="text-6xl font-bold font-headline leading-none">{turnoPosition}</span>
+                        <div className="flex items-center space-x-3">
+                            <span className="relative flex h-3 w-3">
+                            {isTurnoActive && <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>}
+                            <span className={`relative inline-flex rounded-full h-3 w-3 ${isTurnoActive ? 'bg-primary' : 'bg-muted-foreground'}`}></span>
+                            </span>
+                            {isTurnoActive && selectedZone ? (
+                            <div className="flex flex-col font-medium leading-tight">
+                                <span>Zona</span>
+                                <span className="text-base font-bold">{selectedZone}</span>
                             </div>
-                        ) : isTurnoActive && !selectedZone ? null : (
-                            <p className={`font-semibold text-lg text-foreground`}>Inactivo</p>
-                        )}
-                    </div>
+                            ) : isTurnoActive ? (
+                            <p className="font-medium">Elegir zona</p>
+                            ) : (
+                            <p className="font-medium">Fuera de línea</p>
+                            )}
+                        </div>
+                        <div>
+                            {isTurnoActive && turnoPosition !== null ? (
+                                <div className={`flex flex-col items-center font-semibold border-double border-4 border-foreground rounded-lg p-2 ${isTurnoActive ? 'text-primary' : 'text-foreground'}`}>
+                                    <span className="text-2xl font-headline">TURNO</span>
+                                    <span className="text-6xl font-bold font-headline leading-none">{turnoPosition}</span>
+                                </div>
+                            ) : isTurnoActive && !selectedZone ? null : (
+                                <p className={`font-semibold text-lg text-foreground`}>Inactivo</p>
+                            )}
+                        </div>
                     </div>
                     
                     <Separator />
                     
                     <div className="grid gap-2">
-                    <Label htmlFor="zone-select" className="flex items-center gap-2 text-base">
-                        <MapPin className="text-muted-foreground" />
-                        <span>Seleccionar Zona</span>
-                    </Label>
+                    <Label htmlFor="zone-select" className="flex items-center gap-2 text-base"><MapPin className="text-muted-foreground" /><span>Seleccionar Zona</span></Label>
                     <Select onValueChange={handleZoneChange} value={selectedZone} disabled={!isTurnoActive}>
-                        <SelectTrigger id="zone-select" className="w-full">
-                        <SelectValue placeholder="Elige una zona..." />
-                        </SelectTrigger>
-                        <SelectContent>
-                        {ZONES.map((zone) => (
-                            <SelectItem key={zone} value={zone}>
-                            Zona {zone}
-                            </SelectItem>
-                        ))}
-                        </SelectContent>
+                        <SelectTrigger id="zone-select" className="w-full"><SelectValue placeholder="Elige una zona..." /></SelectTrigger>
+                        <SelectContent>{ZONES.map((zone) => (<SelectItem key={zone} value={zone}>Zona {zone}</SelectItem>))}</SelectContent>
                     </Select>
                     </div>
                     
@@ -531,17 +451,8 @@ export default function DashboardPage() {
                             ? "Estás de primero. Esperando despacho..."
                             : `Hay ${turnoPosition - 1} conductores delante de ti.`}
                         </p>
-                        <Button
-                            onClick={simulateDispatch}
-                            disabled={turnoPosition === 1}
-                            variant="secondary"
-                            className="w-full"
-                        >
-                            Simular Avance de Turno
-                        </Button>
-                        <p className="text-xs text-muted-foreground pt-1">
-                            En la app real, esto se actualiza automáticamente.
-                        </p>
+                        <Button onClick={simulateDispatch} disabled={turnoPosition === 1} variant="secondary" className="w-full">Simular Avance de Turno</Button>
+                        <p className="text-xs text-muted-foreground pt-1">En la app real, esto se actualiza automáticamente.</p>
                         </div>
                     </>
                     )}
@@ -549,50 +460,35 @@ export default function DashboardPage() {
                 </Card>
             )}
           </main>
-          <AlertDialog open={showInsufficientBalanceDialog} onOpenChange={setShowInsufficientBalanceDialog}>
-              <AlertDialogContent>
-                  <AlertDialogHeader>
-                  <AlertDialogTitle>Saldo Insuficiente</AlertDialogTitle>
-                  <AlertDialogDescription>
-                      Debes recargar para poder recibir servicios.
-                  </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                      <AlertDialogCancel asChild>
-                          <Button variant="outline">Cerrar</Button>
-                      </AlertDialogCancel>
-                      <Button asChild>
-                          <Link href="/dashboard/wallet">Ir a Billetera</Link>
-                      </Button>
-                  </AlertDialogFooter>
-              </AlertDialogContent>
-          </AlertDialog>
-  
-          <AlertDialog open={showCancelDialog} onOpenChange={setShowCancelDialog}>
-              <AlertDialogContent>
-                  <AlertDialogHeader>
-                  <AlertDialogTitle>Confirmar Cancelación</AlertDialogTitle>
-                  <AlertDialogDescription>
-                      Por favor, selecciona el motivo de la cancelación. Esta acción se registrará en tu historial.
-                  </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <RadioGroup value={cancellationReason} onValueChange={setCancellationReason} className="space-y-2 py-2">
-                      {CANCELLATION_REASONS.map((reason) => (
-                          <div key={reason} className="flex items-center space-x-2">
-                              <RadioGroupItem value={reason} id={reason} />
-                              <Label htmlFor={reason} className="font-normal">{reason}</Label>
-                          </div>
-                      ))}
-                  </RadioGroup>
-                  <AlertDialogFooter>
-                      <AlertDialogCancel onClick={() => {
-                          setCancellationType(null);
-                          setCancellationReason('');
-                      }}>Volver</AlertDialogCancel>
-                      <AlertDialogAction onClick={handleConfirmCancellation}>Confirmar</AlertDialogAction>
-                  </AlertDialogFooter>
-              </AlertDialogContent>
-          </AlertDialog>
+          <div className="absolute inset-0 z-50">
+            <AlertDialog open={showInsufficientBalanceDialog} onOpenChange={setShowInsufficientBalanceDialog}>
+                <AlertDialogContent>
+                    <AlertDialogHeader><AlertDialogTitle>Saldo Insuficiente</AlertDialogTitle><AlertDialogDescription>Debes recargar para poder recibir servicios.</AlertDialogDescription></AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel asChild><Button variant="outline">Cerrar</Button></AlertDialogCancel>
+                        <Button asChild><Link href="/dashboard/wallet">Ir a Billetera</Link></Button>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+    
+            <AlertDialog open={showCancelDialog} onOpenChange={setShowCancelDialog}>
+                <AlertDialogContent>
+                    <AlertDialogHeader><AlertDialogTitle>Confirmar Cancelación</AlertDialogTitle><AlertDialogDescription>Por favor, selecciona el motivo de la cancelación. Esta acción se registrará en tu historial.</AlertDialogDescription></AlertDialogHeader>
+                    <RadioGroup value={cancellationReason} onValueChange={setCancellationReason} className="space-y-2 py-2">
+                        {CANCELLATION_REASONS.map((reason) => (
+                            <div key={reason} className="flex items-center space-x-2">
+                                <RadioGroupItem value={reason} id={reason} />
+                                <Label htmlFor={reason} className="font-normal">{reason}</Label>
+                            </div>
+                        ))}
+                    </RadioGroup>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel onClick={() => setCancellationReason('')}>Volver</AlertDialogCancel>
+                        <AlertDialogAction onClick={handleConfirmCancellation}>Confirmar</AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+          </div>
         </div>
       </MobileFrame>
       <audio ref={audioRef} src="https://actions.google.com/sounds/v1/alarms/alarm_clock.ogg" preload="auto" loop />
