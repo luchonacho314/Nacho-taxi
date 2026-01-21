@@ -28,6 +28,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { useToast } from "@/hooks/use-toast";
 import { Separator } from "@/components/ui/separator";
 
+const ZONES = ['Norte', 'Sur', 'Este', 'Oeste', 'Centro', 'Laureles'];
+
 const formSchema = z.object({
   email: z.string().email({ message: "Por favor, introduce un correo electrónico válido." }),
   password: z.string().min(6, { message: "La contraseña debe tener al menos 6 caracteres." }),
@@ -40,6 +42,7 @@ const formSchema = z.object({
   vehiclePlate: z.string().optional(),
   businessName: z.string().optional(),
   address: z.string().optional(),
+  zone: z.string().optional(),
   contactNumber: z.string().optional(),
 }).superRefine((data, ctx) => {
     if (data.role === 'conductor') {
@@ -62,6 +65,9 @@ const formSchema = z.object({
         }
         if (!data.address) {
             ctx.addIssue({ code: z.ZodIssueCode.custom, message: "La dirección es obligatoria.", path: ['address'] });
+        }
+        if (!data.zone) {
+            ctx.addIssue({ code: z.ZodIssueCode.custom, message: "La zona es obligatoria.", path: ['zone'] });
         }
         if (!data.contactNumber) {
             ctx.addIssue({ code: z.ZodIssueCode.custom, message: "El número de contacto es obligatorio.", path: ['contactNumber'] });
@@ -93,6 +99,7 @@ export function RegisterForm() {
       vehiclePlate: "",
       businessName: "",
       address: "",
+      zone: "",
       contactNumber: "",
     },
   });
@@ -245,6 +252,30 @@ export function RegisterForm() {
                     <FormItem>
                       <FormLabel>Dirección</FormLabel>
                       <FormControl><Input placeholder="Calle 123 # 45-67" {...field} value={field.value ?? ''} /></FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="zone"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Zona del Negocio</FormLabel>
+                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Selecciona una zona" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {ZONES.map((zone) => (
+                            <SelectItem key={zone} value={zone}>
+                              Zona {zone}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                       <FormMessage />
                     </FormItem>
                   )}
