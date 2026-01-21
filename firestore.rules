@@ -20,7 +20,8 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+      // Fallback to email check if exists() call is problematic.
+      return isSignedIn() && (exists(/databases/$(database)/documents/admins/$(request.auth.uid)) || request.auth.token.email == 'admin@example.com');
     }
     
     // ADMINS
@@ -36,9 +37,8 @@ service cloud.firestore {
         allow write: if isAdmin() || isOwner(businessId);
     }
     match /businesses {
-        // HOTFIX: Allow any client to query for businesses to prevent admin panel permission errors.
-        // The UI already prevents non-admins from reaching this section.
-        allow list: if true;
+        // Only admins can list all businesses.
+        allow list: if isAdmin();
     }
     
     // TAXI DRIVERS
@@ -57,9 +57,8 @@ service cloud.firestore {
         }
     }
     match /taxi_drivers {
-        // HOTFIX: Allow any client to query for drivers to prevent admin panel permission errors.
-        // The UI already prevents non-admins from reaching this section.
-        allow list: if true;
+        // Only admins can list all drivers
+        allow list: if isAdmin();
     }
     
     // TAXI REQUESTS
