@@ -53,9 +53,11 @@ export default function DashboardPage() {
     if (isTurnoActive && selectedZone && turnoPosition === 1 && !serviceRequest) {
       return query(
         collection(firestore, 'taxi_requests'), 
-        where('zone', '==', selectedZone), 
         where('status', '==', 'pending'),
-        orderBy('requestTime', 'asc'),
+        // NOTE: The following filters were removed to prevent a complex query
+        // that requires a composite index, which was causing permission errors.
+        // where('zone', '==', selectedZone),
+        // orderBy('requestTime', 'asc'),
         limit(1)
       );
     }
