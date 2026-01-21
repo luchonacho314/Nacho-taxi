@@ -187,6 +187,19 @@ export default function DashboardPage() {
     setIsTimerRunning(false);
     setShowCancelOption(false);
   };
+  
+  const handleRejectService = () => {
+    toast({
+        title: "Servicio Rechazado",
+        description: "Volverás al final de la cola.",
+    });
+    if (serviceRequest) {
+        addServiceToHistory({ address: serviceRequest.address, status: 'Cancelado' });
+    }
+    setServiceRequest(null);
+    setServiceStage(null);
+    setTurnoPosition(6);
+  };
 
   const handleConfirmCancellation = () => {
     if (!cancellationReason) {
@@ -198,32 +211,19 @@ export default function DashboardPage() {
       return;
     }
 
-    if (cancellationType === 'reject') {
-      toast({
-        title: 'Servicio Rechazado',
-        description: `Motivo: ${cancellationReason}. Volverás al final de la cola.`,
-      });
-      if (serviceRequest) {
-        addServiceToHistory({ address: serviceRequest.address, status: 'Cancelado' });
-      }
-      setServiceRequest(null);
-      setServiceStage(null);
-      setTurnoPosition(6); // Go to the back of the queue
-    } else if (cancellationType === 'cancelAfterWait') {
-      if (serviceRequest) {
-        addServiceToHistory({ address: serviceRequest.address, status: 'Cancelado' });
-      }
-      toast({
-        variant: 'destructive',
-        title: 'Viaje cancelado',
-        description: `Motivo: ${cancellationReason}. El viaje se ha cancelado por tiempo de espera excedido.`,
-      });
-      setServiceRequest(null);
-      setServiceStage(null);
-      setIsTurnoActive(false); // Go offline
-      setTurnoPosition(null);
-      setSelectedZone(undefined);
+    if (serviceRequest) {
+      addServiceToHistory({ address: serviceRequest.address, status: 'Cancelado' });
     }
+    toast({
+      variant: 'destructive',
+      title: 'Viaje cancelado',
+      description: `Motivo: ${cancellationReason}. El viaje se ha cancelado por tiempo de espera excedido.`,
+    });
+    setServiceRequest(null);
+    setServiceStage(null);
+    setIsTurnoActive(false); // Go offline
+    setTurnoPosition(null);
+    setSelectedZone(undefined);
 
     // Reset all cancellation-related state
     setShowCancelDialog(false);
@@ -244,10 +244,7 @@ export default function DashboardPage() {
           content: (
             <div className="flex justify-around items-center pt-4">
               <Button 
-                onClick={() => {
-                  setCancellationType('reject');
-                  setShowCancelDialog(true);
-                }} 
+                onClick={handleRejectService}
                 variant="outline" 
                 size="icon" 
                 className="w-16 h-16 rounded-full border-2 border-destructive text-destructive hover:bg-destructive hover:text-destructive-foreground"
@@ -566,3 +563,5 @@ export default function DashboardPage() {
     </div>
   );
 }
+
+    
