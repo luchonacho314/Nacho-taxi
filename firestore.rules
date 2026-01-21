@@ -57,6 +57,16 @@ service cloud.firestore {
         return isDriver() && isExistingDocument() && resource.data.driverId == null && request.resource.data.driverId == request.auth.uid;
       }
       
+      function isRequestParticipant() {
+        let requestDoc = get(/databases/$(database)/documents/taxi_requests/$(taxiRequestId));
+        return (isSignedIn() && request.auth.uid == requestDoc.data.businessId) || 
+               (isSignedIn() && request.auth.uid == requestDoc.data.driverId);
+      }
+
+      match /messages/{messageId} {
+        allow read, create: if isRequestParticipant();
+      }
+
       allow create: if isBusiness() && isRequestOwner();
 
       // Business can read its own requests. Drivers can read requests they are assigned to.

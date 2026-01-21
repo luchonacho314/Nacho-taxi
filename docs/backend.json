@@ -79,6 +79,19 @@
         "destination": { "type": "string", "description": "The destination." }
       },
       "required": ["taxiRequestId", "status", "completionTime", "destination"]
+    },
+    "ChatMessage": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "ChatMessage",
+      "type": "object",
+      "description": "Represents a single message in a chat between a driver and a business.",
+      "properties": {
+        "text": { "type": "string", "description": "The content of the message." },
+        "senderId": { "type": "string", "description": "The UID of the user who sent the message." },
+        "senderType": { "type": "string", "enum": ["driver", "business"], "description": "The role of the sender." },
+        "timestamp": { "type": "string", "format": "date-time", "description": "The time the message was sent." }
+      },
+      "required": ["text", "senderId", "senderType", "timestamp"]
     }
   },
   "auth": {
@@ -128,8 +141,16 @@
           "schema": { "$ref": "#/backend/entities/TaxiRequest" },
           "description": "Stores all taxi requests from all businesses. This centralized collection is for efficient querying by drivers."
         }
+      },
+      {
+        "path": "/taxi_requests/{taxiRequestId}/messages/{messageId}",
+        "definition": {
+          "entityName": "ChatMessage",
+          "schema": { "$ref": "#/backend/entities/ChatMessage" },
+          "description": "Stores chat messages for a specific taxi request."
+        }
       }
     ],
-    "reasoning": "The Firestore structure has been flattened to support efficient, real-time querying. Instead of nesting taxi requests under each business, a single root-level `/taxi_requests` collection is used. This is crucial for drivers, who need to query for available jobs across all businesses within their operational zone, without performing complex and slow cross-collection scans. Data can be denormalized (e.g., `businessName`, `zone`) into the `TaxiRequest` documents at creation time to make these queries possible and to ensure security rules can be applied effectively without requiring extra database reads. Business-specific requests can still be queried efficiently from this central collection using a `where('businessId', '==', uid)` clause. Driver-specific sub-collections for `transactions` and `service_history` are used to keep data organized and secure on a per-driver basis."
+    "reasoning": "The Firestore structure has been flattened to support efficient, real-time querying. Instead of nesting taxi requests under each business, a single root-level `/taxi_requests` collection is used. This is crucial for drivers, who need to query for available jobs across all businesses within their operational zone, without performing complex and slow cross-collection scans. Data can be denormalized (e.g., `businessName`, `zone`) into the `TaxiRequest` documents at creation time to make these queries possible and to ensure security rules can be applied effectively without requiring extra database reads. Business-specific requests can still be queried efficiently from this central collection using a `where('businessId', '==', uid)` clause. Driver-specific sub-collections for `transactions` and `service_history` are used to keep data organized and secure on a per-driver basis. A `messages` sub-collection is added to each `taxi_request` to facilitate real-time chat between the business and the assigned driver."
   }
 }
