@@ -6,10 +6,10 @@ import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { collection, doc, query, where, serverTimestamp, orderBy } from 'firebase/firestore';
+import { collection, query, where, serverTimestamp, orderBy } from 'firebase/firestore';
 import { Building, Clock, LogOut, Moon, Sun, Menu, User, CarTaxiFront, Plus, Loader2, MessageSquare } from 'lucide-react';
 
-import { useUser, useFirestore, useDoc, useCollection, useMemoFirebase, addDocumentNonBlocking } from '@/firebase';
+import { useUser, useFirestore, useCollection, useMemoFirebase, addDocumentNonBlocking } from '@/firebase';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { MobileFrame } from '@/components/ui/mobile-frame';
@@ -17,7 +17,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
-import { useDriver } from "@/context/DriverContext"; // Re-using for theme toggle
+import { useDriver } from "@/context/DriverContext";
 import { Badge } from "@/components/ui/badge";
 import { Form, FormControl, FormField, FormItem, FormMessage } from "@/components/ui/form";
 import { useToast } from "@/hooks/use-toast";
@@ -55,17 +55,12 @@ const getStatusText = (status: string) => {
 }
 
 export default function BusinessDashboardPage() {
-    const { isDarkMode, toggleDarkMode } = useDriver(); // Re-using for theme toggle
+    const { isDarkMode, toggleDarkMode, businessData } = useDriver();
     const { user, isUserLoading } = useUser();
     const firestore = useFirestore();
     const { toast } = useToast();
     const [chattingServiceId, setChattingServiceId] = useState<string | null>(null);
     const [selectedService, setSelectedService] = useState<any | null>(null);
-
-
-    // Fetch business data
-    const businessDocRef = useMemoFirebase(() => user ? doc(firestore, 'businesses', user.uid) : null, [firestore, user]);
-    const { data: businessData } = useDoc(businessDocRef);
 
     // Fetch taxi requests for this business
     const taxiRequestsQuery = useMemoFirebase(() => user ? query(collection(firestore, 'taxi_requests'), where('businessId', '==', user.uid), orderBy('requestTime', 'desc')) : null, [firestore, user]);

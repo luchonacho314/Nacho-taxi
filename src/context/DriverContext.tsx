@@ -1,8 +1,8 @@
 "use client";
 
 import { createContext, useContext, useState, useEffect, ReactNode, useCallback, useMemo } from 'react';
-import { useUser, useFirestore, useCollection, useMemoFirebase, addDocumentNonBlocking } from '@/firebase';
-import { collection, query, orderBy, serverTimestamp } from 'firebase/firestore';
+import { useUser, useFirestore, useCollection, useMemoFirebase, addDocumentNonBlocking, useDoc } from '@/firebase';
+import { collection, query, orderBy, serverTimestamp, doc } from 'firebase/firestore';
 
 export type Transaction = {
   id: string;
@@ -38,8 +38,6 @@ interface AppContextType {
   toggleDarkMode: () => void;
   driverData: any | null; // To store driver-specific data from Firestore
   businessData: any | null; // To store business-specific data from Firestore
-  setDriverData: (data: any | null) => void;
-  setBusinessData: (data: any | null) => void;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -50,8 +48,13 @@ export function DriverProvider({ children }: { children: ReactNode }) {
 
   const [serviceRequest, setServiceRequest] = useState<any | null>(null);
   const [isDarkMode, setIsDarkMode] = useState(false);
-  const [driverData, setDriverData] = useState(null);
-  const [businessData, setBusinessData] = useState(null);
+
+  // Fetch driver and business data within the context
+  const driverDocRef = useMemoFirebase(() => user ? doc(firestore, 'taxi_drivers', user.uid) : null, [firestore, user]);
+  const { data: driverData } = useDoc(driverDocRef);
+
+  const businessDocRef = useMemoFirebase(() => user ? doc(firestore, 'businesses', user.uid) : null, [firestore, user]);
+  const { data: businessData } = useDoc(businessDocRef);
   
   // Fetch transactions from Firestore
   const transactionsQuery = useMemoFirebase(() => 
@@ -118,8 +121,6 @@ export function DriverProvider({ children }: { children: ReactNode }) {
     toggleDarkMode,
     driverData,
     businessData,
-    setDriverData,
-    setBusinessData,
   }), [
     balance,
     transactions,

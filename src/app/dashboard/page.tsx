@@ -30,7 +30,7 @@ const CANCELLATION_REASONS = [
 ];
 
 export default function DashboardPage() {
-  const { balance, addTransaction, vehiclePlate, addServiceToHistory, serviceRequest, setServiceRequest, isDarkMode, toggleDarkMode, driverData, setDriverData } = useDriver();
+  const { balance, addTransaction, vehiclePlate, addServiceToHistory, serviceRequest, setServiceRequest, isDarkMode, toggleDarkMode, driverData } = useDriver();
   const { toast } = useToast();
   const { user, isUserLoading } = useUser();
   const firestore = useFirestore();
@@ -48,16 +48,6 @@ export default function DashboardPage() {
   
   const audioRef = useRef<HTMLAudioElement>(null);
 
-  // Fetch driver data
-  const driverDocRef = useMemoFirebase(() => user ? doc(firestore, 'taxi_drivers', user.uid) : null, [firestore, user]);
-  const { data: firestoreDriverData } = useDoc(driverDocRef);
-
-  useEffect(() => {
-    if (firestoreDriverData) {
-      setDriverData(firestoreDriverData);
-    }
-  }, [firestoreDriverData, setDriverData]);
-  
   // Query for pending taxi requests in the selected zone
   const pendingRequestQuery = useMemoFirebase(() => {
     if (isTurnoActive && selectedZone && turnoPosition === 1 && !serviceRequest) {
