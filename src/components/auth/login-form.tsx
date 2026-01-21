@@ -6,6 +6,8 @@ import * as z from "zod";
 import { useRouter } from "next/navigation";
 import { CarTaxiFront } from "lucide-react";
 import Link from "next/link";
+import { signInWithEmailAndPassword } from 'firebase/auth';
+import { initializeFirebase } from '@/firebase';
 
 import { Button } from "@/components/ui/button";
 import {
@@ -29,6 +31,7 @@ const formSchema = z.object({
 export function LoginForm() {
   const router = useRouter();
   const { toast } = useToast();
+  const { auth } = initializeFirebase();
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -38,18 +41,27 @@ export function LoginForm() {
     },
   });
 
-  function onSubmit(values: z.infer<typeof formSchema>) {
-    // Mock authentication
-    console.log("Login attempt with:", values);
-    toast({
-      title: "Inicio de sesión exitoso",
-      description: "Bienvenido de nuevo.",
-    });
-    
-    if (values.email.startsWith('porteria')) {
-        router.push("/business/dashboard");
-    } else {
-        router.push("/dashboard");
+  async function onSubmit(values: z.infer<typeof formSchema>) {
+    try {
+      await signInWithEmailAndPassword(auth, values.email, values.password);
+      toast({
+        title: "Inicio de sesión exitoso",
+        description: "Bienvenido de nuevo.",
+      });
+
+      // Temporary redirection logic until role-based routing is implemented
+      if (values.email.startsWith('porteria')) {
+          router.push("/business/dashboard");
+      } else {
+          router.push("/dashboard");
+      }
+    } catch (error: any) {
+      console.error("Login error:", error);
+      toast({
+        variant: "destructive",
+        title: "Error de inicio de sesión",
+        description: "Las credenciales son inválidas. Por favor, inténtalo de nuevo.",
+      });
     }
   }
 

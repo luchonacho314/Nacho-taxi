@@ -6,6 +6,9 @@ import * as z from "zod";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, CarTaxiFront } from "lucide-react";
+import { createUserWithEmailAndPassword } from 'firebase/auth';
+import { doc } from 'firebase/firestore';
+import { initializeFirebase, setDocumentNonBlocking } from '@/firebase';
 
 import { Button } from "@/components/ui/button";
 import {
@@ -87,6 +90,7 @@ const formSchema = z.object({
 export function RegisterForm() {
   const router = useRouter();
   const { toast } = useToast();
+  const { auth, firestore } = initializeFirebase();
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -106,14 +110,63 @@ export function RegisterForm() {
 
   const role = form.watch("role");
 
-  function onSubmit(values: z.infer<typeof formSchema>) {
-    // Mock registration
-    console.log("Registration attempt with:", values);
-    toast({
-      title: "Cuenta creada con éxito",
-      description: "Ahora puedes iniciar sesión.",
-    });
-    router.push("/login");
+  async function onSubmit(values: z.infer<typeof formSchema>) {
+    try {
+      const userCredential = await createUserWithEmailAndPassword(auth, values.email, values.password);
+      const user = userCredential.user;
+
+      if (values.role === 'conductor') {
+        const driverDocRef = doc(firestore, `taxi_drivers/${user.uid}`);
+        const driverData = {
+          id: user.uid,
+          name: values.fullName,
+          licensePlate: values.vehiclePlate,
+          email: values.email,
+          // Default values
+          available: false,
+          currentLocation: "",
+          vehicle: "",
+          // Non-schema fields from form
+          mobileNumber: values.mobileNumber,
+          nationalId: values.nationalId,
+          role: 'conductor',
+        };
+        setDocumentNonBlocking(driverDocRef, driverData, {});
+      } else if (values.role === 'negocio') {
+        const businessDocRef = doc(firestore, `businesses/${user.uid}`);
+        const businessData = {
+            id: user.uid,
+            name: values.businessName,
+            address: values.address,
+            contactPhone: values.contactNumber,
+            email: values.email,
+            // Use business name if contact name is not provided
+            contactName: values.businessName, 
+            // Non-schema fields from form
+            zone: values.zone,
+            role: 'negocio',
+        };
+        setDocumentNonBlocking(businessDocRef, businessData, {});
+      }
+      
+      toast({
+        title: "Cuenta creada con éxito",
+        description: "Ahora puedes iniciar sesión.",
+      });
+      router.push("/login");
+
+    } catch (error: any) {
+      let errorMessage = "Ocurrió un error al crear la cuenta.";
+      if (error.code === 'auth/email-already-in-use') {
+        errorMessage = "Este correo electrónico ya está en uso.";
+      }
+      console.error("Registration error:", error);
+      toast({
+        variant: "destructive",
+        title: "Error de registro",
+        description: errorMessage,
+      });
+    }
   }
 
   return (
