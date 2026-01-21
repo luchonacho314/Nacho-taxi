@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, ReactNode, useCallback, useMemo } from 'react';
 import { useUser, useFirestore, useCollection, useMemoFirebase, addDocumentNonBlocking } from '@/firebase';
 import { collection, query, orderBy, serverTimestamp } from 'firebase/firestore';
 
@@ -78,20 +78,20 @@ export function DriverProvider({ children }: { children: ReactNode }) {
     }
   }, [isDarkMode]);
 
-  const toggleDarkMode = () => {
+  const toggleDarkMode = useCallback(() => {
     setIsDarkMode(prev => !prev);
-  };
+  }, []);
 
-  const addTransaction = (transaction: Omit<Transaction, 'id' | 'date'>) => {
+  const addTransaction = useCallback((transaction: Omit<Transaction, 'id' | 'date'>) => {
     if (!user) return;
     const transactionsColRef = collection(firestore, 'taxi_drivers', user.uid, 'transactions');
     addDocumentNonBlocking(transactionsColRef, {
         ...transaction,
         date: serverTimestamp(),
     });
-  }
+  }, [user, firestore]);
 
-  const addServiceToHistory = (service: any, status: 'Finalizado' | 'Cancelado') => {
+  const addServiceToHistory = useCallback((service: any, status: 'Finalizado' | 'Cancelado') => {
     if (!user || !service) return;
     const historyColRef = collection(firestore, 'taxi_drivers', user.uid, 'service_history');
     addDocumentNonBlocking(historyColRef, {
@@ -101,9 +101,9 @@ export function DriverProvider({ children }: { children: ReactNode }) {
       pickupLocation: service.pickupLocation,
       destination: service.destination,
     });
-  };
+  }, [user, firestore]);
 
-  const value = { 
+  const value = useMemo(() => ({
     balance, 
     transactions, 
     isLoadingTransactions,
@@ -120,7 +120,21 @@ export function DriverProvider({ children }: { children: ReactNode }) {
     businessData,
     setDriverData,
     setBusinessData,
-  };
+  }), [
+    balance,
+    transactions,
+    isLoadingTransactions,
+    addTransaction,
+    vehiclePlate,
+    serviceHistory,
+    isLoadingHistory,
+    addServiceToHistory,
+    serviceRequest,
+    isDarkMode,
+    toggleDarkMode,
+    driverData,
+    businessData,
+  ]);
 
   return (
     <AppContext.Provider value={value}>
