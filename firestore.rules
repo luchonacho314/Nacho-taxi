@@ -2,6 +2,7 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // HELPER FUNCTIONS
     function isSignedIn() {
       return request.auth != null;
     }
@@ -10,98 +11,104 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
-    function isExistingDocument() {
-      // resource is null on create
-      return resource != null;
-    }
-    
     function isDriver() {
       return isSignedIn() && exists(/databases/$(database)/documents/taxi_drivers/$(request.auth.uid));
     }
-    
+
     function isBusiness() {
       return isSignedIn() && exists(/databases/$(database)/documents/businesses/$(request.auth.uid));
     }
-    
+
     function isAdmin() {
-      // In a real app, this should check for a custom claim, but for this app, checking a document is sufficient.
       return isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
-
+    
+    // ADMINS
     match /admins/{adminId} {
+      // Admins can create their own doc and read it.
       allow read, create: if isOwner(adminId);
     }
 
+    // BUSINESSES
     match /businesses/{businessId} {
-      allow get: if isOwner(businessId) || isAdmin();
+      // Admins can get any business doc. Owners can get their own.
+      allow get: if isAdmin() || isOwner(businessId);
+      // Owners can create, update, delete their own doc.
       allow create: if isOwner(businessId) && request.resource.data.id == businessId;
       allow update: if isOwner(businessId) && request.resource.data.id == resource.data.id;
       allow delete: if isOwner(businessId);
     }
     match /businesses {
+      // Only admins can list all businesses.
       allow list: if isAdmin();
     }
 
+    // TAXI DRIVERS
     match /taxi_drivers/{taxiDriverId} {
-      allow get: if isOwner(taxiDriverId) || isAdmin();
+      // Admins can get any driver doc. Owners can get their own.
+      allow get: if isAdmin() || isOwner(taxiDriverId);
+      // Owners can create, update, delete their own doc.
       allow create: if isOwner(taxiDriverId) && request.resource.data.id == taxiDriverId;
       allow update: if isOwner(taxiDriverId) && request.resource.data.id == resource.data.id;
       allow delete: if isOwner(taxiDriverId);
 
+      // Subcollections can only be accessed by the driver who owns them.
       match /transactions/{transactionId} {
         allow read, create: if isOwner(taxiDriverId);
       }
-
       match /service_history/{historyId} {
         allow read, create: if isOwner(taxiDriverId);
       }
     }
     match /taxi_drivers {
+        // Only admins can list all drivers.
         allow list: if isAdmin();
     }
     
+    // TAXI REQUESTS
     match /taxi_requests/{taxiRequestId} {
-      function isRequestOwner() {
-        return request.resource.data.businessId == request.auth.uid;
+      function isRequestBusinessOwner() {
+        return resource.data.businessId == request.auth.uid;
       }
       
       function isAssignedDriver() {
-        return isExistingDocument() && resource.data.driverId == request.auth.uid;
+        return resource.data.driverId == request.auth.uid;
       }
-      
+
       function isClaimingRequest() {
-        return isDriver() && 
-               isExistingDocument() && 
-               resource.data.driverId == null && 
-               request.resource.data.driverId == request.auth.uid;
+        // Driver is assigning themselves to an unassigned request
+        return isDriver() && resource.data.driverId == null && request.resource.data.driverId == request.auth.uid;
       }
       
-      function isRequestParticipant() {
-        return (isExistingDocument() && resource.data.businessId == request.auth.uid) || isAssignedDriver();
+      function isParticipant() {
+          return isRequestBusinessOwner() || isAssignedDriver();
       }
 
+      allow get: if isAdmin() || isParticipant();
+
+      // Any driver can GET a pending request to see details.
+      allow get: if isDriver() && resource.data.status == 'pending';
+
+      allow create: if isBusiness() && request.resource.data.businessId == request.auth.uid;
+
+      // The business owner can update. The assigned driver can update. A driver can claim (update).
+      allow update: if isParticipant() || isClaimingRequest();
+      
+      allow delete: if isRequestBusinessOwner();
+
+      // Chat messages
       match /messages/{messageId} {
-        allow read, create: if isRequestParticipant() || isAdmin();
+        allow read, create: if isAdmin() || isParticipant();
       }
-
-      allow create: if isBusiness() && isRequestOwner();
-
-      allow get: if isAdmin() || (isExistingDocument() && isOwner(resource.data.businessId)) || isAssignedDriver() || 
-                  (isDriver() && isExistingDocument() && resource.data.status == 'pending');
-      
-      allow update: if (isExistingDocument() && isOwner(resource.data.businessId)) || isAssignedDriver() || isClaimingRequest();
-      
-      allow delete: if isExistingDocument() && isOwner(resource.data.businessId);
     }
     
     match /taxi_requests {
-        // This rule allows admins to list all requests.
-        // It allows businesses to list ONLY their own requests by filtering by businessId.
-        // It allows drivers to list ONLY pending requests by filtering by status.
-        // It's crucial that the client-side queries include these exact filters for non-admin users.
-        allow list: if isAdmin() || 
-                     (isBusiness() && request.query.businessId == request.auth.uid) || 
-                     (isDriver() && request.query.status == 'pending');
+        // Admin can list all requests.
+        allow list: if isAdmin();
+        // A business can list only their own requests.
+        allow list: if isBusiness() && request.query.businessId == request.auth.uid;
+        // A driver can list only pending requests.
+        allow list: if isDriver() && request.query.status == 'pending';
     }
   }
 }

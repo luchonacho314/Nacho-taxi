@@ -45,6 +45,7 @@ export default function DashboardPage() {
   const [showInsufficientBalanceDialog, setShowInsufficientBalanceDialog] = useState(false);
   const [showCancelDialog, setShowCancelDialog] = useState(false);
   const [cancellationReason, setCancellationReason] = useState<string>("");
+  const [ignoredRequestIds, setIgnoredRequestIds] = useState<string[]>([]);
   
   const audioRef = useRef<HTMLAudioElement>(null);
 
@@ -54,10 +55,6 @@ export default function DashboardPage() {
       return query(
         collection(firestore, 'taxi_requests'), 
         where('status', '==', 'pending'),
-        // NOTE: The following filters were removed to prevent a complex query
-        // that requires a composite index, which was causing permission errors.
-        // where('zone', '==', selectedZone),
-        // orderBy('requestTime', 'asc'),
         limit(1)
       );
     }
@@ -68,13 +65,15 @@ export default function DashboardPage() {
 
   // Effect to handle incoming new service request
   useEffect(() => {
-    if (pendingRequests && pendingRequests.length > 0 && !serviceRequest) {
-      setServiceRequest(pendingRequests[0]);
+    const availableRequest = pendingRequests?.find(req => !ignoredRequestIds.includes(req.id));
+
+    if (availableRequest && !serviceRequest) {
+      setServiceRequest(availableRequest);
       setServiceStage('request');
       audioRef.current?.play().catch(error => console.error("Error al reproducir sonido:", error));
       showNotification();
     }
-  }, [pendingRequests, serviceRequest, setServiceRequest]);
+  }, [pendingRequests, serviceRequest, setServiceRequest, ignoredRequestIds]);
 
   // Real-time listener for the active service request (e.g., to detect cancellation)
   const activeServiceRequestRef = useMemoFirebase(() => {
@@ -253,8 +252,7 @@ export default function DashboardPage() {
     
     if (serviceRequest) {
         addServiceToHistory(serviceRequest, 'Cancelado');
-        // Instead of deleting or updating, we just leave it for another driver
-        // The current driver will just ignore it
+        setIgnoredRequestIds(ids => [...ids, serviceRequest.id]);
     }
 
     setServiceRequest(null);
