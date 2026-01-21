@@ -101,15 +101,5 @@ service cloud.firestore {
         allow read, create: if isAdmin() || isParticipant();
       }
     }
-    
-    // TAXI REQUESTS (Collection List Access) - FINAL FIX
-    match /taxi_requests {
-        // A single, unified rule for listing taxi_requests.
-        // This nested conditional structure prevents rule evaluation conflicts between different user roles.
-        allow list: if isAdmin() ? true :
-                    isBusiness() ? (request.query.where.size() > 0 && request.query.where[0][0] == 'businessId' && request.query.where[0][2] == request.auth.uid) :
-                    isDriver() ? (request.query.where.size() > 0 && request.query.where[0][0] == 'status' && request.query.where[0][2] == 'pending') :
-                    false;
-    }
   }
 }
