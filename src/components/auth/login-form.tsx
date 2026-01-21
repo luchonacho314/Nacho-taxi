@@ -49,7 +49,7 @@ export function LoginForm() {
       const userCredential = await signInWithEmailAndPassword(auth, values.email, values.password);
       const user = userCredential.user;
 
-      // Determine user role from Firestore
+      // Determine user role from Firestore by checking collections
       const adminDoc = await getDoc(doc(firestore, 'admins', user.uid));
       if (adminDoc.exists()) {
         router.push("/admin/dashboard");
@@ -68,7 +68,7 @@ export function LoginForm() {
           return;
       }
 
-      // Fallback if no document is found
+      // Fallback if no document is found in any role collection
       toast({
           variant: "destructive",
           title: "Error de rol",
@@ -77,10 +77,11 @@ export function LoginForm() {
       await auth.signOut();
 
     } catch (error: any) {
-      let errorMessage = "Las credenciales son inválidas. Por favor, inténtalo de nuevo.";
-      if (error.code !== 'auth/invalid-credential' && error.code !== 'auth/user-not-found' && error.code !== 'auth/wrong-password') {
+      let errorMessage = "Ocurrió un error inesperado. Por favor, inténtalo de nuevo.";
+      if (error.code === 'auth/invalid-credential' || error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password') {
+          errorMessage = "Las credenciales son inválidas. Por favor, inténtalo de nuevo.";
+      } else {
           console.error("Login Error:", error);
-          errorMessage = "Ocurrió un error inesperado. Por favor, inténtalo de nuevo."
       }
       
       toast({

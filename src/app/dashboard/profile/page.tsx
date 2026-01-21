@@ -1,53 +1,71 @@
-
 "use client";
 
-import { useState } from 'react';
-import { ArrowLeft, User, Car } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { ArrowLeft, User, Car, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { MobileFrame } from '@/components/ui/mobile-frame';
 import Link from 'next/link';
 import { Separator } from '@/components/ui/separator';
 import { Input } from '@/components/ui/input';
-
-// Mock data - replace with actual user data later
-const user = {
-  fullName: 'Juan Pérez',
-  email: 'juan.perez@example.com',
-  role: 'Conductor',
-  vehiclePlate: 'ABC-123',
-  nationalId: '123.456.789-0',
-  mobileNumber: '300 123 4567',
-};
+import { useDriver } from '@/context/DriverContext';
+import { useUser, useFirestore, updateDocumentNonBlocking } from '@/firebase';
+import { doc } from 'firebase/firestore';
+import { useToast } from '@/hooks/use-toast';
 
 const ProfileItem = ({ label, value }: { label: string; value: string }) => (
   <div className="flex justify-between items-center py-3">
     <p className="text-sm text-muted-foreground">{label}</p>
-    <p className="text-sm font-medium">{value}</p>
+    <p className="text-sm font-medium">{value || 'N/A'}</p>
   </div>
 );
 
 export default function ProfilePage() {
-  const [isEditing, setIsEditing] = useState(false);
-  const [editableMobileNumber, setEditableMobileNumber] = useState(user.mobileNumber);
-  const [displayMobileNumber, setDisplayMobileNumber] = useState(user.mobileNumber);
+  const { driverData } = useDriver();
+  const { user } = useUser();
+  const firestore = useFirestore();
+  const { toast } = useToast();
 
+  const [isEditing, setIsEditing] = useState(false);
+  const [editableMobileNumber, setEditableMobileNumber] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+
+  useEffect(() => {
+    if (driverData) {
+      setEditableMobileNumber(driverData.mobileNumber || '');
+    }
+  }, [driverData]);
 
   const handleSave = () => {
-    // In a real app, make an API call to save editableMobileNumber
-    setDisplayMobileNumber(editableMobileNumber);
+    if (!user || !firestore) return;
+    setIsSaving(true);
+    const driverDocRef = doc(firestore, 'taxi_drivers', user.uid);
+    updateDocumentNonBlocking(driverDocRef, { mobileNumber: editableMobileNumber });
+    toast({
+      title: 'Perfil actualizado',
+      description: 'Tu número de móvil ha sido guardado.',
+    });
+    setIsSaving(false);
     setIsEditing(false);
   };
 
   const handleCancel = () => {
-    // Reset the editable value to the last saved value
-    setEditableMobileNumber(displayMobileNumber);
+    if (driverData) {
+      setEditableMobileNumber(driverData.mobileNumber || '');
+    }
     setIsEditing(false);
   };
 
-  const handleEdit = () => {
-    setEditableMobileNumber(displayMobileNumber); // Start editing with the current displayed value
-    setIsEditing(true);
+  if (!driverData) {
+    return (
+      <div className="flex min-h-screen w-full items-center justify-center bg-zinc-100 dark:bg-zinc-950 p-4">
+        <MobileFrame>
+          <div className="flex h-full w-full items-center justify-center">
+            <Loader2 className="h-8 w-8 animate-spin" />
+          </div>
+        </MobileFrame>
+      </div>
+    );
   }
 
   return (
@@ -56,19 +74,20 @@ export default function ProfilePage() {
         <div className="flex h-full w-full flex-col">
           <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between border-b bg-card px-4">
             <Link href="/dashboard" passHref>
-              <Button variant="ghost" size="icon">
+              <Button variant="ghost" size="icon" aria-label="Volver al Dashboard">
                 <ArrowLeft className="h-5 w-5" />
-                <span className="sr-only">Volver al Dashboard</span>
               </Button>
             </Link>
             <h1 className="text-lg font-semibold">Mi Perfil</h1>
             {isEditing ? (
               <div className="flex items-center gap-2">
-                <Button variant="ghost" size="sm" onClick={handleCancel}>Cancelar</Button>
-                <Button size="sm" onClick={handleSave}>Guardar</Button>
+                <Button variant="ghost" size="sm" onClick={handleCancel} disabled={isSaving}>Cancelar</Button>
+                <Button size="sm" onClick={handleSave} disabled={isSaving}>
+                  {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Guardar'}
+                </Button>
               </div>
             ) : (
-              <Button variant="outline" size="sm" onClick={handleEdit}>Editar</Button>
+              <Button variant="outline" size="sm" onClick={() => setIsEditing(true)}>Editar</Button>
             )}
           </header>
           <main className="flex-1 overflow-y-auto p-4">
@@ -77,14 +96,14 @@ export default function ProfilePage() {
                 <div className="rounded-full bg-primary/10 p-4 mb-2">
                     <User className="h-12 w-12 text-primary" />
                 </div>
-                <CardTitle className="text-xl font-headline">{user.fullName}</CardTitle>
-                <p className="text-sm text-muted-foreground">{user.email}</p>
+                <CardTitle className="text-xl font-headline">{driverData.name}</CardTitle>
+                <p className="text-sm text-muted-foreground">{driverData.email}</p>
               </CardHeader>
               <CardContent className="px-4">
                 <Separator />
                 <div className="divide-y">
-                    <ProfileItem label="Tipo de Cuenta" value={user.role} />
-                    <ProfileItem label="Cédula" value={user.nationalId} />
+                    <ProfileItem label="Tipo de Cuenta" value="Conductor" />
+                    <ProfileItem label="Cédula" value={driverData.nationalId} />
                      {isEditing ? (
                        <div className="flex justify-between items-center py-2.5">
                          <p className="text-sm text-muted-foreground">Móvil</p>
@@ -92,10 +111,11 @@ export default function ProfilePage() {
                            className="h-9 w-auto max-w-[160px] text-sm font-medium text-right"
                            value={editableMobileNumber}
                            onChange={(e) => setEditableMobileNumber(e.target.value)}
+                           disabled={isSaving}
                          />
                        </div>
                     ) : (
-                      <ProfileItem label="Móvil" value={displayMobileNumber} />
+                      <ProfileItem label="Móvil" value={driverData.mobileNumber} />
                     )}
                 </div>
                  <div className="mt-4">
@@ -103,7 +123,7 @@ export default function ProfilePage() {
                         <Car className="h-5 w-5"/> Vehículo
                     </h3>
                     <div className="divide-y rounded-md border">
-                        <ProfileItem label="Placa" value={user.vehiclePlate} />
+                        <ProfileItem label="Placa" value={driverData.licensePlate} />
                     </div>
                  </div>
               </CardContent>
