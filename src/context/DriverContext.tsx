@@ -56,17 +56,17 @@ export function DriverProvider({ children }: { children: ReactNode }) {
   const businessDocRef = useMemoFirebase(() => user ? doc(firestore, 'businesses', user.uid) : null, [firestore, user]);
   const { data: businessData } = useDoc(businessDocRef);
   
-  // Fetch transactions from Firestore
+  // Fetch transactions from Firestore - ONLY if the user is a driver (driverData exists)
   const transactionsQuery = useMemoFirebase(() => 
-    user ? query(collection(firestore, 'taxi_drivers', user.uid, 'transactions'), orderBy('date', 'desc')) : null
-  , [firestore, user]);
+    user && driverData ? query(collection(firestore, 'taxi_drivers', user.uid, 'transactions'), orderBy('date', 'desc')) : null
+  , [firestore, user, driverData]);
   const { data: transactionsData, isLoading: isLoadingTransactions } = useCollection<Transaction>(transactionsQuery);
   const transactions = useMemo(() => transactionsData || [], [transactionsData]);
 
-  // Fetch service history from Firestore
+  // Fetch service history from Firestore - ONLY if the user is a driver (driverData exists)
   const historyQuery = useMemoFirebase(() =>
-    user ? query(collection(firestore, 'taxi_drivers', user.uid, 'service_history'), orderBy('completionTime', 'desc')) : null
-  , [firestore, user]);
+    user && driverData ? query(collection(firestore, 'taxi_drivers', user.uid, 'service_history'), orderBy('completionTime', 'desc')) : null
+  , [firestore, user, driverData]);
   const { data: serviceHistoryData, isLoading: isLoadingHistory } = useCollection<ServiceHistoryItem>(historyQuery);
   const serviceHistory = useMemo(() => serviceHistoryData || [], [serviceHistoryData]);
 
