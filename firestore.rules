@@ -25,31 +25,46 @@ service cloud.firestore {
     
     // ADMINS
     match /admins/{adminId} {
+      // Admins can read and write their own profile
       allow read, write: if isOwner(adminId);
     }
     
     // BUSINESSES
     match /businesses/{businessId} {
-      allow read: if isAdmin() || isOwner(businessId);
-      allow write: if isOwner(businessId);
+        // Admins and the business owner can get the document
+        allow get: if isAdmin() || isOwner(businessId);
+        // Only the business owner can write to their document
+        allow write: if isOwner(businessId);
+    }
+    match /businesses {
+        // Admins can list all businesses
+        allow list: if isAdmin();
     }
     
     // TAXI DRIVERS
     match /taxi_drivers/{taxiDriverId} {
-      allow read: if isAdmin() || isOwner(taxiDriverId);
-      allow write: if isOwner(taxiDriverId);
+        // Admins and the driver can get the document
+        allow get: if isAdmin() || isOwner(taxiDriverId);
+        // Only the driver can write to their document
+        allow write: if isOwner(taxiDriverId);
 
-      match /transactions/{transactionId} {
-        allow read, create: if isOwner(taxiDriverId);
-      }
-      match /service_history/{historyId} {
-        allow read, create: if isOwner(taxiDriverId);
-      }
+        // Subcollections can be read/created by the driver owner
+        match /transactions/{transactionId} {
+            allow read, create: if isOwner(taxiDriverId);
+        }
+        match /service_history/{historyId} {
+            allow read, create: if isOwner(taxiDriverId);
+        }
+    }
+    match /taxi_drivers {
+        // Admins can list all drivers
+        allow list: if isAdmin();
     }
     
     // TAXI REQUESTS (Single Document Access)
     match /taxi_requests/{taxiRequestId} {
       function isRequestBusinessOwner() {
+        // Check resource on read, request.resource on write
         return (resource != null && resource.data.businessId == request.auth.uid) ||
                (request.resource != null && request.resource.data.businessId == request.auth.uid);
       }
@@ -59,6 +74,7 @@ service cloud.firestore {
       }
 
       function isClaimingRequest() {
+        // On update, a driver can claim a pending request
         return isDriver() && resource.data.driverId == null && request.resource.data.driverId == request.auth.uid;
       }
       
@@ -66,27 +82,34 @@ service cloud.firestore {
           return isRequestBusinessOwner() || isAssignedDriver();
       }
 
+      // Admins can read any request
+      // Participants (business owner or assigned driver) can read
+      // Any driver can read a request if its status is 'pending'
       allow read: if isAdmin() || isParticipant() || (isDriver() && resource.data.status == 'pending');
+      
+      // Business can create requests for themselves
       allow create: if isBusiness() && isRequestBusinessOwner();
+      
+      // Participants or a driver claiming the request can update
       allow update: if isParticipant() || isClaimingRequest();
+      
+      // Only the business that created it can delete it
       allow delete: if isRequestBusinessOwner();
 
+      // Chat messages can be read/created by participants or admins
       match /messages/{messageId} {
         allow read, create: if isAdmin() || isParticipant();
       }
     }
     
-    // TAXI REQUESTS (Collection List Access - THE FIX)
+    // TAXI REQUESTS (Collection List Access) - FINAL FIX
     match /taxi_requests {
-        // This single rule handles all list requests for the collection.
-        // It prevents rule conflicts by checking the user's role before checking query constraints.
-        allow list: if 
-            // Admins can list without constraints.
-            (isAdmin()) ||
-            // Businesses can only list requests where the businessId matches their UID.
-            (isBusiness() && request.query.where[0][0] == 'businessId' && request.query.where[0][2] == request.auth.uid) ||
-            // Drivers can only list requests where the status is 'pending'.
-            (isDriver() && request.query.where[0][0] == 'status' && request.query.where[0][2] == 'pending');
+        // A single, unified rule for listing taxi_requests.
+        // This nested conditional structure prevents rule evaluation conflicts between different user roles.
+        allow list: if isAdmin() ? true :
+                    isBusiness() ? (request.query.where.size() > 0 && request.query.where[0][0] == 'businessId' && request.query.where[0][2] == request.auth.uid) :
+                    isDriver() ? (request.query.where.size() > 0 && request.query.where[0][0] == 'status' && request.query.where[0][2] == 'pending') :
+                    false;
     }
   }
 }
