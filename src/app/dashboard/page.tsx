@@ -103,7 +103,7 @@ export default function DashboardPage() {
             description: "El negocio ha cancelado esta solicitud.",
         });
         
-        addServiceToHistory({ address: liveServiceRequestData.destination, status: 'Cancelado' });
+        addServiceToHistory(liveServiceRequestData, 'Cancelado');
 
         // Reset the driver's UI to the dashboard state
         setServiceRequest(null);
@@ -231,7 +231,7 @@ export default function DashboardPage() {
 
   const handleFinishTrip = () => {
     if (serviceRequest) {
-      addServiceToHistory({ address: serviceRequest.destination, status: 'Finalizado' });
+      addServiceToHistory(serviceRequest, 'Finalizado');
       const requestDocRef = doc(firestore, 'taxi_requests', serviceRequest.id);
       updateDocumentNonBlocking(requestDocRef, { status: 'completed' });
     }
@@ -260,7 +260,7 @@ export default function DashboardPage() {
     });
     
     if (serviceRequest) {
-        addServiceToHistory({ address: serviceRequest.destination, status: 'Cancelado' });
+        addServiceToHistory(serviceRequest, 'Cancelado');
         // Instead of deleting or updating, we just leave it for another driver
         // The current driver will just ignore it
     }
@@ -281,7 +281,7 @@ export default function DashboardPage() {
     }
 
     if (serviceRequest) {
-      addServiceToHistory({ address: serviceRequest.destination, status: 'Cancelado' });
+      addServiceToHistory(serviceRequest, 'Cancelado');
       const requestDocRef = doc(firestore, 'taxi_requests', serviceRequest.id);
       updateDocumentNonBlocking(requestDocRef, { status: 'cancelled' });
     }

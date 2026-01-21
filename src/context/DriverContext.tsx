@@ -1,46 +1,37 @@
 "use client";
 
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { useUser } from '@/firebase';
+import { useUser, useFirestore, useCollection, useMemoFirebase, addDocumentNonBlocking } from '@/firebase';
+import { collection, query, orderBy, serverTimestamp } from 'firebase/firestore';
 
 export type Transaction = {
   id: string;
-  date: string;
+  date: any; // Firestore Timestamp
   description: string;
   amount: number; // positive for income, negative for expense
 };
 
 export type ServiceHistoryItem = {
   id: string;
-  address: string;
-  date: string;
+  destination: string;
+  completionTime: any; // Firestore Timestamp
   status: 'Finalizado' | 'Cancelado';
 };
 
-// Mock data
-const initialTransactions: Transaction[] = [
-  { id: 'T1', date: '2024-07-15', description: 'Recarga vía PSE', amount: 20000 },
-  { id: 'T2', date: '2024-07-14', description: 'Cobro por servicio', amount: -1500 },
-  { id: 'T3', date: '2024-07-12', description: 'Cobro por servicio', amount: -1500 },
-  { id: 'T4', date: '2024-07-10', description: 'Recarga Tarjeta de Crédito', amount: 15000 },
-];
-
-const initialServiceHistory: ServiceHistoryItem[] = [
-    { id: 'S1', address: 'Carrera 45 # 26-85, Edificio Sudameris, Medellín', date: '2024-07-16T15:30:00.000Z', status: 'Finalizado' },
-    { id: 'S2', address: 'Calle 10 # 43A-30, El Poblado, Medellín', date: '2024-07-15T20:00:00.000Z', status: 'Finalizado' },
-];
-
 const calculateBalance = (transactions: Transaction[]): number => {
+    if (!transactions) return 0;
     return transactions.reduce((acc, t) => acc + t.amount, 0);
 }
 
 interface AppContextType {
   balance: number;
   transactions: Transaction[];
+  isLoadingTransactions: boolean;
   addTransaction: (transaction: Omit<Transaction, 'id' | 'date'>) => void;
   vehiclePlate: string;
   serviceHistory: ServiceHistoryItem[];
-  addServiceToHistory: (service: { address: string; status: 'Finalizado' | 'Cancelado' }) => void;
+  isLoadingHistory: boolean;
+  addServiceToHistory: (service: any, status: 'Finalizado' | 'Cancelado') => void;
   serviceRequest: any | null; // Can be a taxi request from Firestore
   setServiceRequest: (service: any | null) => void;
   isDarkMode: boolean;
@@ -55,13 +46,27 @@ const AppContext = createContext<AppContextType | undefined>(undefined);
 
 export function DriverProvider({ children }: { children: ReactNode }) {
   const { user } = useUser();
-  const [transactions, setTransactions] = useState<Transaction[]>(initialTransactions);
-  const [serviceHistory, setServiceHistory] = useState<ServiceHistoryItem[]>(initialServiceHistory);
+  const firestore = useFirestore();
+
   const [serviceRequest, setServiceRequest] = useState<any | null>(null);
   const [isDarkMode, setIsDarkMode] = useState(false);
   const [driverData, setDriverData] = useState(null);
   const [businessData, setBusinessData] = useState(null);
   
+  // Fetch transactions from Firestore
+  const transactionsQuery = useMemoFirebase(() => 
+    user ? query(collection(firestore, 'taxi_drivers', user.uid, 'transactions'), orderBy('date', 'desc')) : null
+  , [firestore, user]);
+  const { data: transactionsData, isLoading: isLoadingTransactions } = useCollection<Transaction>(transactionsQuery);
+  const transactions = transactionsData || [];
+
+  // Fetch service history from Firestore
+  const historyQuery = useMemoFirebase(() =>
+    user ? query(collection(firestore, 'taxi_drivers', user.uid, 'service_history'), orderBy('completionTime', 'desc')) : null
+  , [firestore, user]);
+  const { data: serviceHistoryData, isLoading: isLoadingHistory } = useCollection<ServiceHistoryItem>(historyQuery);
+  const serviceHistory = serviceHistoryData || [];
+
   const balance = calculateBalance(transactions);
   const vehiclePlate = driverData?.licensePlate || 'ABC-123';
 
@@ -78,29 +83,34 @@ export function DriverProvider({ children }: { children: ReactNode }) {
   };
 
   const addTransaction = (transaction: Omit<Transaction, 'id' | 'date'>) => {
-    const newTransaction: Transaction = {
+    if (!user) return;
+    const transactionsColRef = collection(firestore, 'taxi_drivers', user.uid, 'transactions');
+    addDocumentNonBlocking(transactionsColRef, {
         ...transaction,
-        id: `T${transactions.length + 1}`,
-        date: new Date().toISOString().split('T')[0],
-    };
-    setTransactions(prev => [newTransaction, ...prev]);
+        date: serverTimestamp(),
+    });
   }
 
-  const addServiceToHistory = (service: { address: string; status: 'Finalizado' | 'Cancelado' }) => {
-    const newServiceHistoryItem: ServiceHistoryItem = {
-      ...service,
-      id: `S${serviceHistory.length + 1}`,
-      date: new Date().toISOString(),
-    };
-    setServiceHistory(prev => [newServiceHistoryItem, ...prev]);
+  const addServiceToHistory = (service: any, status: 'Finalizado' | 'Cancelado') => {
+    if (!user || !service) return;
+    const historyColRef = collection(firestore, 'taxi_drivers', user.uid, 'service_history');
+    addDocumentNonBlocking(historyColRef, {
+      taxiRequestId: service.id,
+      status: status,
+      completionTime: serverTimestamp(),
+      pickupLocation: service.pickupLocation,
+      destination: service.destination,
+    });
   };
 
   const value = { 
     balance, 
     transactions, 
+    isLoadingTransactions,
     addTransaction, 
     vehiclePlate, 
     serviceHistory, 
+    isLoadingHistory,
     addServiceToHistory, 
     serviceRequest, 
     setServiceRequest, 

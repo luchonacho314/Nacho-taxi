@@ -32,6 +32,14 @@ service cloud.firestore {
       allow read, delete: if isOwner(taxiDriverId);
       allow create: if isOwner(taxiDriverId) && request.resource.data.id == taxiDriverId;
       allow update: if isOwner(taxiDriverId) && request.resource.data.id == resource.data.id;
+
+      match /transactions/{transactionId} {
+        allow read, create: if isOwner(taxiDriverId);
+      }
+
+      match /service_history/{historyId} {
+        allow read, create: if isOwner(taxiDriverId);
+      }
     }
     
     match /taxi_requests/{taxiRequestId} {

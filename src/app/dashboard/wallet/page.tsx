@@ -1,7 +1,7 @@
 "use client";
 
 import Link from 'next/link';
-import { ArrowLeft, TrendingUp, PlusCircle, Copy } from 'lucide-react';
+import { ArrowLeft, TrendingUp, PlusCircle, Copy, Loader2 } from 'lucide-react';
 import { useDriver } from '@/context/DriverContext';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -9,6 +9,7 @@ import { MobileFrame } from '@/components/ui/mobile-frame';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
+import { format } from 'date-fns';
 import {
   Accordion,
   AccordionContent,
@@ -18,7 +19,7 @@ import {
 
 
 export default function WalletPage() {
-  const { balance, transactions } = useDriver();
+  const { balance, transactions, isLoadingTransactions } = useDriver();
   const { toast } = useToast();
 
   const accountNumber = '3146852477';
@@ -101,35 +102,42 @@ export default function WalletPage() {
                   </AccordionTrigger>
                   <AccordionContent>
                     <CardContent className="px-0 pt-0">
-                      <Table>
-                        <TableHeader>
-                          <TableRow>
-                            <TableHead>Fecha</TableHead>
-                            <TableHead>Descripción</TableHead>
-                            <TableHead className="text-right">Monto</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {transactions.length > 0 ? (
-                              transactions.map((item) => (
-                              <TableRow key={item.id}>
-                                  <TableCell className="text-xs text-muted-foreground">{item.date}</TableCell>
-                                  <TableCell className="font-medium">{item.description}</TableCell>
-                                  <TableCell className={cn("text-right font-medium", item.amount > 0 ? "text-green-600" : "text-destructive")}>
-                                  {item.amount > 0 ? '+' : ''}
-                                  {new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', minimumFractionDigits: 0 }).format(item.amount)}
-                                  </TableCell>
-                              </TableRow>
-                              ))
-                          ) : (
-                              <TableRow>
-                                  <TableCell colSpan={3} className="text-center text-muted-foreground py-8">
-                                      No hay movimientos todavía.
-                                  </TableCell>
-                              </TableRow>
-                          )}
-                        </TableBody>
-                      </Table>
+                       {isLoadingTransactions && (
+                          <div className="text-center py-8">
+                              <Loader2 className="h-6 w-6 animate-spin mx-auto text-muted-foreground" />
+                          </div>
+                        )}
+                      {!isLoadingTransactions && (
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead>Fecha</TableHead>
+                              <TableHead>Descripción</TableHead>
+                              <TableHead className="text-right">Monto</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {transactions.length > 0 ? (
+                                transactions.map((item) => (
+                                <TableRow key={item.id}>
+                                    <TableCell className="text-xs text-muted-foreground">{item.date ? format(item.date.toDate(), 'yyyy-MM-dd') : '...'}</TableCell>
+                                    <TableCell className="font-medium">{item.description}</TableCell>
+                                    <TableCell className={cn("text-right font-medium", item.amount > 0 ? "text-green-600" : "text-destructive")}>
+                                    {item.amount > 0 ? '+' : ''}
+                                    {new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', minimumFractionDigits: 0 }).format(item.amount)}
+                                    </TableCell>
+                                </TableRow>
+                                ))
+                            ) : (
+                                <TableRow>
+                                    <TableCell colSpan={3} className="text-center text-muted-foreground py-8">
+                                        No hay movimientos todavía.
+                                    </TableCell>
+                                </TableRow>
+                            )}
+                          </TableBody>
+                        </Table>
+                      )}
                     </CardContent>
                   </AccordionContent>
                 </Card>

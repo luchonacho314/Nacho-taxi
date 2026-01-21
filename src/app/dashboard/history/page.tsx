@@ -11,9 +11,10 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { Badge } from '@/components/ui/badge';
+import { Loader2 } from 'lucide-react';
 
 export default function HistoryPage() {
-  const { serviceHistory } = useDriver();
+  const { serviceHistory, isLoadingHistory } = useDriver();
   const [isClient, setIsClient] = useState(false);
 
   useEffect(() => {
@@ -37,12 +38,17 @@ export default function HistoryPage() {
           <main className="flex-1 overflow-y-auto">
             <ScrollArea className="h-full">
               <div className="p-4 space-y-4">
-                {serviceHistory.length > 0 ? (
+                {isLoadingHistory && (
+                  <div className="text-center py-16">
+                    <Loader2 className="h-8 w-8 animate-spin mx-auto text-muted-foreground" />
+                  </div>
+                )}
+                {!isLoadingHistory && serviceHistory.length > 0 ? (
                   serviceHistory.map((service) => (
                     <Card key={service.id} className="shadow-sm">
                       <CardContent className="p-4">
                         <div className="flex justify-between items-start">
-                          <p className="font-semibold text-sm pr-2">{service.address}</p>
+                          <p className="font-semibold text-sm pr-2">{service.destination}</p>
                           <Badge variant={service.status === 'Finalizado' ? 'secondary' : 'destructive'} className="whitespace-nowrap">
                             {service.status}
                           </Badge>
@@ -50,17 +56,17 @@ export default function HistoryPage() {
                         <div className="flex items-center text-xs text-muted-foreground pt-2">
                           <Clock className="mr-1.5 h-3 w-3" />
                           <span>
-                            {isClient ? format(new Date(service.date), "eeee, dd 'de' MMMM 'de' yyyy ' - ' hh:mm a", { locale: es }) : ''}
+                            {isClient && service.completionTime ? format(service.completionTime.toDate(), "eeee, dd 'de' MMMM 'de' yyyy ' - ' hh:mm a", { locale: es }) : '...'}
                           </span>
                         </div>
                       </CardContent>
                     </Card>
                   ))
-                ) : (
+                ) : !isLoadingHistory && serviceHistory.length === 0 ? (
                   <div className="text-center text-muted-foreground py-16">
                     <p>No has realizado ningún servicio todavía.</p>
                   </div>
-                )}
+                ) : null}
               </div>
             </ScrollArea>
           </main>
