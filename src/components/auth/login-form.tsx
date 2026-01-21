@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -44,7 +45,12 @@ export function LoginForm() {
       title: "Inicio de sesión exitoso",
       description: "Bienvenido de nuevo.",
     });
-    router.push("/dashboard");
+    
+    if (values.email.startsWith('porteria')) {
+        router.push("/business/dashboard");
+    } else {
+        router.push("/dashboard");
+    }
   }
 
   return (
@@ -66,8 +72,11 @@ export function LoginForm() {
                 <FormItem>
                   <FormLabel>Correo electrónico</FormLabel>
                   <FormControl>
-                    <Input placeholder="tu@correo.com" {...field} />
+                    <Input placeholder="conductor@example.com" {...field} />
                   </FormControl>
+                  <FormDescription>
+                    Para entrar como negocio, usa: porteria@example.com
+                  </FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
