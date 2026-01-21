@@ -11,6 +11,7 @@ service cloud.firestore {
     }
 
     function isExistingDocument() {
+      // resource is null on create
       return resource != null;
     }
     
@@ -70,23 +71,25 @@ service cloud.firestore {
 
     match /taxi_requests/{taxiRequestId} {
       function isRequestOwner() {
-        // On create, the resource doesn't exist yet, so we check the incoming data
-        return isOwner(request.resource.data.businessId);
+        return 'businessId' in request.resource.data && isOwner(request.resource.data.businessId);
       }
       
       function isAssignedDriver() {
-        return isSignedIn() && isExistingDocument() && resource.data.driverId == request.auth.uid;
+        return isExistingDocument() && 'driverId' in resource.data && resource.data.driverId == request.auth.uid;
       }
       
       function isClaimingRequest() {
-        // A driver is "claiming" a request when they update an unassigned request to have their ID.
-        return isDriver() && isExistingDocument() && resource.data.driverId == null && request.resource.data.driverId == request.auth.uid;
+        return isDriver() && 
+               isExistingDocument() && 
+               resource.data.driverId == null && 
+               'driverId' in request.resource.data &&
+               request.resource.data.driverId == request.auth.uid;
       }
       
       function isRequestParticipant() {
         let requestDoc = get(/databases/$(database)/documents/taxi_requests/$(taxiRequestId));
-        return (isSignedIn() && request.auth.uid == requestDoc.data.businessId) || 
-               (isSignedIn() && request.auth.uid == requestDoc.data.driverId);
+        return (isSignedIn() && requestDoc.data.businessId == request.auth.uid) || 
+               (isSignedIn() && requestDoc.data.driverId == request.auth.uid);
       }
 
       match /messages/{messageId} {
@@ -98,13 +101,16 @@ service cloud.firestore {
       // Business can read its own requests. Drivers can read requests they are assigned to.
       // Drivers can also read pending requests in their zone to see if they are available.
       // Admin can get any request.
-      allow get: if isOwner(resource.data.businessId) || isAssignedDriver() || (isDriver() && resource.data.status == 'pending') || isAdmin();
+      allow get: if isAdmin() ||
+                  (isExistingDocument() && 'businessId' in resource.data && isOwner(resource.data.businessId)) || 
+                  isAssignedDriver() || 
+                  (isDriver() && isExistingDocument() && 'status' in resource.data && resource.data.status == 'pending');
       
       // Business owner can update (e.g. cancel). Assigned driver can update status. Any driver can claim.
-      allow update: if isOwner(resource.data.businessId) || isAssignedDriver() || isClaimingRequest();
+      allow update: if (isExistingDocument() && 'businessId' in resource.data && isOwner(resource.data.businessId)) || isAssignedDriver() || isClaimingRequest();
       
       // Only business owner can delete.
-      allow delete: if isOwner(resource.data.businessId);
+      allow delete: if isExistingDocument() && 'businessId' in resource.data && isOwner(resource.data.businessId);
     }
   }
 }
