@@ -1,13 +1,14 @@
 "use client";
 
-import { useFirestore, useCollection, useMemoFirebase, updateDocumentNonBlocking } from '@/firebase';
-import { collection, doc } from 'firebase/firestore';
+import { useFirestore, updateDocumentNonBlocking } from '@/firebase';
+import { collection, doc, getDocs } from 'firebase/firestore';
 import { Loader2 } from 'lucide-react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
+import { useState, useEffect } from 'react';
 
 
 function DriversTable({ drivers, isLoading, onStatusChange }: { drivers: any[], isLoading: boolean, onStatusChange: (id: string, active: boolean) => void }) {
@@ -49,14 +50,41 @@ function DriversTable({ drivers, isLoading, onStatusChange }: { drivers: any[], 
 export default function ConductoresPage() {
     const firestore = useFirestore();
     const { toast } = useToast();
+    const [drivers, setDrivers] = useState<any[]>([]);
+    const [isLoadingDrivers, setIsLoadingDrivers] = useState(true);
 
-    const driversQuery = useMemoFirebase(() => firestore ? collection(firestore, 'taxi_drivers') : null, [firestore]);
-    const { data: drivers, isLoading: isLoadingDrivers } = useCollection(driversQuery);
+    useEffect(() => {
+        async function fetchDrivers() {
+            if (!firestore) return;
+            setIsLoadingDrivers(true);
+            try {
+                const querySnapshot = await getDocs(collection(firestore, 'taxi_drivers'));
+                const driversData = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                setDrivers(driversData);
+            } catch (error: any) {
+                console.error("Error fetching drivers:", error);
+                toast({
+                    variant: "destructive",
+                    title: "Error al cargar conductores",
+                    description: error.message || "No se pudieron cargar los datos. Revisa los permisos.",
+                });
+            } finally {
+                setIsLoadingDrivers(false);
+            }
+        }
+        fetchDrivers();
+    }, [firestore, toast]);
     
     const handleStatusChange = (driverId: string, active: boolean) => {
         if (!firestore) return;
         const driverDocRef = doc(firestore, 'taxi_drivers', driverId);
         updateDocumentNonBlocking(driverDocRef, { active });
+
+        // Optimistically update UI
+        setDrivers(currentDrivers => 
+            currentDrivers.map(d => d.id === driverId ? { ...d, active } : d)
+        );
+
         toast({
             title: "Estado del Conductor Actualizado",
             description: `La cuenta del conductor ha sido ${active ? 'activada' : 'desactivada'}.`,

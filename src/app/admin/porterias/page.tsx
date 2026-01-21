@@ -1,7 +1,7 @@
 "use client";
 
-import { useFirestore, useCollection, useMemoFirebase, updateDocumentNonBlocking } from '@/firebase';
-import { collection, doc } from 'firebase/firestore';
+import { useFirestore, updateDocumentNonBlocking } from '@/firebase';
+import { collection, doc, getDocs } from 'firebase/firestore';
 import { Loader2, Edit } from 'lucide-react';
 import Link from 'next/link';
 import { useState, useEffect } from 'react';
@@ -104,9 +104,31 @@ export default function PorteriasPage() {
     const { toast } = useToast();
     
     const [editingBusiness, setEditingBusiness] = useState<any | null>(null);
+    const [businesses, setBusinesses] = useState<any[]>([]);
+    const [isLoadingBusinesses, setIsLoadingBusinesses] = useState(true);
 
-    const businessesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'businesses') : null, [firestore]);
-    const { data: businesses, isLoading: isLoadingBusinesses } = useCollection(businessesQuery);
+    useEffect(() => {
+        async function fetchBusinesses() {
+            if (!firestore) return;
+            setIsLoadingBusinesses(true);
+            try {
+                const querySnapshot = await getDocs(collection(firestore, 'businesses'));
+                const businessesData = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                setBusinesses(businessesData);
+            } catch (error: any) {
+                console.error("Error fetching businesses:", error);
+                toast({
+                    variant: "destructive",
+                    title: "Error al cargar negocios",
+                    description: error.message || "No se pudieron cargar los datos de las porterías. Revisa los permisos.",
+                });
+            } finally {
+                setIsLoadingBusinesses(false);
+            }
+        }
+        fetchBusinesses();
+    }, [firestore, toast]);
+
 
     const form = useForm<z.infer<typeof editBusinessSchema>>({
         resolver: zodResolver(editBusinessSchema),
@@ -127,6 +149,10 @@ export default function PorteriasPage() {
         if (!firestore) return;
         const businessDocRef = doc(firestore, 'businesses', businessId);
         updateDocumentNonBlocking(businessDocRef, { active });
+        // Optimistically update UI
+        setBusinesses(currentBusinesses => 
+            currentBusinesses.map(b => b.id === businessId ? { ...b, active } : b)
+        );
         toast({
             title: "Estado actualizado",
             description: `El negocio ha sido ${active ? 'activado' : 'desactivado'}.`,
@@ -146,6 +172,11 @@ export default function PorteriasPage() {
 
         const businessDocRef = doc(firestore, 'businesses', editingBusiness.id);
         updateDocumentNonBlocking(businessDocRef, values);
+        
+        // Optimistically update UI
+        setBusinesses(currentBusinesses =>
+            currentBusinesses.map(b => b.id === editingBusiness.id ? { ...b, ...values } : b)
+        );
 
         toast({
             title: "Negocio Actualizado",
