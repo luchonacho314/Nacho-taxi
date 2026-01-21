@@ -169,8 +169,9 @@ export function RegisterForm() {
       let errorMessage = "Ocurrió un error al crear la cuenta.";
       if (error.code === 'auth/email-already-in-use') {
         errorMessage = "Este correo electrónico ya está en uso.";
+      } else {
+        console.error("Registration error:", error);
       }
-      console.error("Registration error:", error);
       toast({
         variant: "destructive",
         title: "Error de registro",
