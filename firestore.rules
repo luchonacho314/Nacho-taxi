@@ -32,8 +32,8 @@ service cloud.firestore {
     match /businesses/{businessId} {
         // Admins and the business owner can get the document
         allow get: if isAdmin() || isOwner(businessId);
-        // Only the business owner can write to their document
-        allow write: if isOwner(businessId);
+        // Admins and the business owner can write to the document
+        allow write: if isAdmin() || isOwner(businessId);
     }
     match /businesses {
         // Admins can list all businesses

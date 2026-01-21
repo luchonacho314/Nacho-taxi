@@ -12,7 +12,8 @@
         "contactName": { "type": "string", "description": "Name of the contact person at the business or porteria." },
         "contactPhone": { "type": "string", "description": "Phone number of the contact person at the business or porteria." },
         "email": { "type": "string", "description": "Email address of the business or porteria for communication purposes.", "format": "email" },
-        "zone": { "type": "string", "description": "The zone where the business is located." }
+        "zone": { "type": "string", "description": "The zone where the business is located." },
+        "active": { "type": "boolean", "description": "Indicates if the business is active and can request services." }
       },
       "required": ["id", "name", "address", "contactPhone", "email", "zone"]
     },
