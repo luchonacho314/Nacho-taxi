@@ -25,29 +25,29 @@ service cloud.firestore {
     
     // ADMINS
     match /admins/{adminId} {
-      // Admins can create their own doc and read it.
+      // Admins can create their own doc and read/update it.
       allow read, create: if isOwner(adminId);
+    }
+    
+    match /businesses {
+        allow list: if isAdmin();
     }
 
     // BUSINESSES
     match /businesses/{businessId} {
-      // Admins can get any business doc. Owners can get their own.
       allow get: if isAdmin() || isOwner(businessId);
-      // Owners can create, update, delete their own doc.
       allow create: if isOwner(businessId) && request.resource.data.id == businessId;
       allow update: if isOwner(businessId) && request.resource.data.id == resource.data.id;
       allow delete: if isOwner(businessId);
     }
-    match /businesses {
-      // Only admins can list all businesses.
-      allow list: if isAdmin();
+    
+    match /taxi_drivers {
+        allow list: if isAdmin();
     }
 
     // TAXI DRIVERS
     match /taxi_drivers/{taxiDriverId} {
-      // Admins can get any driver doc. Owners can get their own.
       allow get: if isAdmin() || isOwner(taxiDriverId);
-      // Owners can create, update, delete their own doc.
       allow create: if isOwner(taxiDriverId) && request.resource.data.id == taxiDriverId;
       allow update: if isOwner(taxiDriverId) && request.resource.data.id == resource.data.id;
       allow delete: if isOwner(taxiDriverId);
@@ -59,10 +59,6 @@ service cloud.firestore {
       match /service_history/{historyId} {
         allow read, create: if isOwner(taxiDriverId);
       }
-    }
-    match /taxi_drivers {
-        // Only admins can list all drivers.
-        allow list: if isAdmin();
     }
     
     // TAXI REQUESTS
@@ -84,8 +80,8 @@ service cloud.firestore {
           return isRequestBusinessOwner() || isAssignedDriver();
       }
 
+      // Admins and participants can get any request.
       allow get: if isAdmin() || isParticipant();
-
       // Any driver can GET a pending request to see details.
       allow get: if isDriver() && resource.data.status == 'pending';
 
@@ -103,12 +99,12 @@ service cloud.firestore {
     }
     
     match /taxi_requests {
+        // A driver can list only pending requests.
+        allow list: if isDriver() && 'status' in request.query && request.query.status == 'pending';
+        // A business can list only their own requests.
+        allow list: if isBusiness() && 'businessId' in request.query && request.query.businessId == request.auth.uid;
         // Admin can list all requests.
         allow list: if isAdmin();
-        // A business can list only their own requests.
-        allow list: if isBusiness() && request.query.businessId == request.auth.uid;
-        // A driver can list only pending requests.
-        allow list: if isDriver() && request.query.status == 'pending';
     }
   }
 }
