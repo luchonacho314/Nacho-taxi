@@ -61,14 +61,14 @@ export function DriverProvider({ children }: { children: ReactNode }) {
     user ? query(collection(firestore, 'taxi_drivers', user.uid, 'transactions'), orderBy('date', 'desc')) : null
   , [firestore, user]);
   const { data: transactionsData, isLoading: isLoadingTransactions } = useCollection<Transaction>(transactionsQuery);
-  const transactions = transactionsData || [];
+  const transactions = useMemo(() => transactionsData || [], [transactionsData]);
 
   // Fetch service history from Firestore
   const historyQuery = useMemoFirebase(() =>
     user ? query(collection(firestore, 'taxi_drivers', user.uid, 'service_history'), orderBy('completionTime', 'desc')) : null
   , [firestore, user]);
   const { data: serviceHistoryData, isLoading: isLoadingHistory } = useCollection<ServiceHistoryItem>(historyQuery);
-  const serviceHistory = serviceHistoryData || [];
+  const serviceHistory = useMemo(() => serviceHistoryData || [], [serviceHistoryData]);
 
   const balance = calculateBalance(transactions);
   const vehiclePlate = driverData?.licensePlate || 'ABC-123';
