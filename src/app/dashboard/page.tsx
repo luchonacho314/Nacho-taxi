@@ -332,7 +332,7 @@ export default function DashboardPage() {
   return (
     <div className="flex min-h-screen w-full items-center justify-center bg-zinc-100 dark:bg-zinc-950 p-4">
       <MobileFrame>
-        <div className="flex h-full w-full flex-col">
+        <div className="relative flex h-full w-full flex-col">
           <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between border-b bg-card px-4">
             <div>
               <div className="inline-block rounded-full border-2 border-double border-foreground px-3 py-1">
@@ -517,51 +517,51 @@ export default function DashboardPage() {
                 </Card>
             )}
           </main>
+          <AlertDialog open={showInsufficientBalanceDialog} onOpenChange={setShowInsufficientBalanceDialog}>
+              <AlertDialogContent>
+                  <AlertDialogHeader>
+                  <AlertDialogTitle>Saldo Insuficiente</AlertDialogTitle>
+                  <AlertDialogDescription>
+                      Debes recargar para poder recibir servicios.
+                  </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                      <AlertDialogCancel asChild>
+                          <Button variant="outline">Cerrar</Button>
+                      </AlertDialogCancel>
+                      <Button asChild>
+                          <Link href="/dashboard/wallet">Ir a Billetera</Link>
+                      </Button>
+                  </AlertDialogFooter>
+              </AlertDialogContent>
+          </AlertDialog>
+  
+          <AlertDialog open={showCancelDialog} onOpenChange={setShowCancelDialog}>
+              <AlertDialogContent>
+                  <AlertDialogHeader>
+                  <AlertDialogTitle>Confirmar Cancelación</AlertDialogTitle>
+                  <AlertDialogDescription>
+                      Por favor, selecciona el motivo de la cancelación. Esta acción se registrará en tu historial.
+                  </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <RadioGroup value={cancellationReason} onValueChange={setCancellationReason} className="space-y-2 py-2">
+                      {CANCELLATION_REASONS.map((reason) => (
+                          <div key={reason} className="flex items-center space-x-2">
+                              <RadioGroupItem value={reason} id={reason} />
+                              <Label htmlFor={reason} className="font-normal">{reason}</Label>
+                          </div>
+                      ))}
+                  </RadioGroup>
+                  <AlertDialogFooter>
+                      <AlertDialogCancel onClick={() => {
+                          setCancellationType(null);
+                          setCancellationReason('');
+                      }}>Volver</AlertDialogCancel>
+                      <AlertDialogAction onClick={handleConfirmCancellation}>Confirmar</AlertDialogAction>
+                  </AlertDialogFooter>
+              </AlertDialogContent>
+          </AlertDialog>
         </div>
-        <AlertDialog open={showInsufficientBalanceDialog} onOpenChange={setShowInsufficientBalanceDialog}>
-            <AlertDialogContent>
-                <AlertDialogHeader>
-                <AlertDialogTitle>Saldo Insuficiente</AlertDialogTitle>
-                <AlertDialogDescription>
-                    Debes recargar para poder recibir servicios.
-                </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                    <AlertDialogCancel asChild>
-                        <Button variant="outline">Cerrar</Button>
-                    </AlertDialogCancel>
-                    <Button asChild>
-                        <Link href="/dashboard/wallet">Ir a Billetera</Link>
-                    </Button>
-                </AlertDialogFooter>
-            </AlertDialogContent>
-        </AlertDialog>
-
-        <AlertDialog open={showCancelDialog} onOpenChange={setShowCancelDialog}>
-            <AlertDialogContent>
-                <AlertDialogHeader>
-                <AlertDialogTitle>Confirmar Cancelación</AlertDialogTitle>
-                <AlertDialogDescription>
-                    Por favor, selecciona el motivo de la cancelación. Esta acción se registrará en tu historial.
-                </AlertDialogDescription>
-                </AlertDialogHeader>
-                <RadioGroup value={cancellationReason} onValueChange={setCancellationReason} className="space-y-2 py-2">
-                    {CANCELLATION_REASONS.map((reason) => (
-                        <div key={reason} className="flex items-center space-x-2">
-                            <RadioGroupItem value={reason} id={reason} />
-                            <Label htmlFor={reason} className="font-normal">{reason}</Label>
-                        </div>
-                    ))}
-                </RadioGroup>
-                <AlertDialogFooter>
-                    <AlertDialogCancel onClick={() => {
-                        setCancellationType(null);
-                        setCancellationReason('');
-                    }}>Volver</AlertDialogCancel>
-                    <AlertDialogAction onClick={handleConfirmCancellation}>Confirmar</AlertDialogAction>
-                </AlertDialogFooter>
-            </AlertDialogContent>
-        </AlertDialog>
       </MobileFrame>
     </div>
   );
