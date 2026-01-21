@@ -4,7 +4,7 @@ import { Toaster } from '@/components/ui/toaster';
 import { DriverProvider } from '@/context/DriverContext';
 
 export const metadata: Metadata = {
-  title: 'Taxi Turnos Despac',
+  title: 'Nacho taxi',
   description: 'Gestión de turnos para taxistas.',
 };
 

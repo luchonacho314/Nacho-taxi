@@ -53,7 +53,7 @@ export function LoginForm() {
         <div className="mx-auto mb-4 rounded-full bg-primary/10 p-3">
             <CarTaxiFront className="h-10 w-10 text-primary" />
         </div>
-        <CardTitle className="text-2xl font-bold font-headline">Taxi Turnos Despac</CardTitle>
+        <CardTitle className="text-2xl font-bold font-headline">Nacho taxi</CardTitle>
         <CardDescription>Inicia sesión para gestionar tus turnos.</CardDescription>
       </CardHeader>
       <CardContent>
