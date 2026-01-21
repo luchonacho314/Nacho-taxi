@@ -212,6 +212,12 @@ export default function BusinessDashboardPage() {
                                                     <Clock className="mr-1.5 h-3 w-3" />
                                                     {service.requestTime ? `hace ${formatDistanceToNow(service.requestTime.toDate(), { locale: es })}` : 'Ahora'}
                                                 </p>
+                                                 { ['accepted', 'arrived', 'started'].includes(service.status) && service.driverName && (
+                                                    <p className="text-xs text-primary font-medium flex items-center pt-1">
+                                                        <CarTaxiFront className="mr-1.5 h-3 w-3" />
+                                                        <span>{service.driverName} &bull; {service.driverVehiclePlate}</span>
+                                                    </p>
+                                                )}
                                             </div>
                                             <Badge variant={getStatusVariant(service.status)} className="whitespace-nowrap">
                                                 {getStatusText(service.status)}

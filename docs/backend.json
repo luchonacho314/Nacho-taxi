@@ -32,6 +32,7 @@
         "status": { "type": "string", "description": "The current status of the taxi request (e.g., pending, accepted, in transit, completed, cancelled)." },
         "driverId": { "type": "string", "description": "Reference to the TaxiDriver assigned to the request. Can be null if the request is not yet accepted." },
         "driverName": { "type": "string", "description": "Denormalized name of the assigned taxi driver." },
+        "driverVehiclePlate": { "type": "string", "description": "Denormalized license plate of the assigned taxi driver." },
         "zone": { "type": "string", "description": "The zone of the pickup location." }
       },
       "required": ["id", "businessId", "requestTime", "pickupLocation", "destination", "status", "zone", "businessName"]

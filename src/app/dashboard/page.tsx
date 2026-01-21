@@ -166,13 +166,14 @@ export default function DashboardPage() {
     audioRef.current?.pause();
     if (audioRef.current) audioRef.current.currentTime = 0;
     
-    if (!serviceRequest || !user) return;
+    if (!serviceRequest || !user || !driverData) return;
     
     const requestDocRef = doc(firestore, 'taxi_requests', serviceRequest.id);
     updateDocumentNonBlocking(requestDocRef, {
         status: 'accepted',
         driverId: user.uid,
-        driverName: driverData?.name || 'Conductor',
+        driverName: driverData.name || 'Conductor',
+        driverVehiclePlate: driverData.licensePlate || '',
     });
     setServiceStage('accepted');
   };
