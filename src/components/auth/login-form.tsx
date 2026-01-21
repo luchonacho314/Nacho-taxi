@@ -58,7 +58,6 @@ export function LoginForm() {
           router.push("/dashboard");
       }
     } catch (error: any) {
-      console.error("Login error:", error);
       toast({
         variant: "destructive",
         title: "Error de inicio de sesión",
