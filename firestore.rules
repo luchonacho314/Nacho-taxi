@@ -20,8 +20,8 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      // Fallback to email check if exists() call is problematic.
-      return isSignedIn() && (exists(/databases/$(database)/documents/admins/$(request.auth.uid)) || request.auth.token.email == 'admin@example.com');
+      // Hardcode the admin email for maximum reliability.
+      return request.auth.token.email == 'admin@example.com';
     }
     
     // ADMINS
