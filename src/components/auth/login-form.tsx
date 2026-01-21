@@ -8,7 +8,7 @@ import { CarTaxiFront, Loader2 } from "lucide-react";
 import Link from "next/link";
 import React from "react";
 import { signInWithEmailAndPassword } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { initializeFirebase } from '@/firebase';
 
 import { Button } from "@/components/ui/button";
@@ -48,6 +48,24 @@ export function LoginForm() {
     try {
       const userCredential = await signInWithEmailAndPassword(auth, values.email, values.password);
       const user = userCredential.user;
+
+      // START: One-time fix to ensure admin document exists.
+      // This handles cases where the admin user was created before the register logic was complete.
+      if (user.email && user.email.toLowerCase() === 'admin@example.com') {
+        const adminDocRef = doc(firestore, 'admins', user.uid);
+        const adminDocSnap = await getDoc(adminDocRef);
+        if (!adminDocSnap.exists()) {
+          // If the admin document does not exist, create it.
+          // This ensures the isAdmin() security rule check will pass going forward.
+          await setDoc(adminDocRef, {
+            id: user.uid,
+            email: user.email,
+            role: 'admin',
+            name: 'Admin',
+          });
+        }
+      }
+      // END: One-time fix
 
       // Determine user role from Firestore by checking collections
       const adminDoc = await getDoc(doc(firestore, 'admins', user.uid));

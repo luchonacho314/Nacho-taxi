@@ -30,14 +30,14 @@ service cloud.firestore {
     
     // BUSINESSES
     match /businesses/{businessId} {
-        // Temporarily allow any signed-in user to get business details to unblock the admin panel.
-        allow get: if isSignedIn();
-        // Write access is still restricted to admins or the business owner.
+        // Admins can get any business document, owners can get their own.
+        allow get: if isAdmin() || isOwner(businessId);
+        // Admins or the business owner can write.
         allow write: if isAdmin() || isOwner(businessId);
     }
     match /businesses {
-        // Temporarily allow any signed-in user to list businesses to unblock the admin panel.
-        allow list: if isSignedIn();
+        // Only admins can list all businesses.
+        allow list: if isAdmin();
     }
     
     // TAXI DRIVERS
@@ -56,8 +56,8 @@ service cloud.firestore {
         }
     }
     match /taxi_drivers {
-        // Admins can list all drivers. Temporarily allowing any signed-in user to unblock the admin panel.
-        allow list: if isSignedIn();
+        // Only admins can list all drivers.
+        allow list: if isAdmin();
     }
     
     // TAXI REQUESTS
