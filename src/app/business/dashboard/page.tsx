@@ -5,7 +5,7 @@ import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { collection, doc, query, where, serverTimestamp } from 'firebase/firestore';
+import { collection, doc, query, where, serverTimestamp, orderBy } from 'firebase/firestore';
 import { Building, Clock, LogOut, Moon, Sun, Menu, User, CarTaxiFront, Plus, Loader2 } from 'lucide-react';
 
 import { useUser, useFirestore, useDoc, useCollection, useMemoFirebase, addDocumentNonBlocking } from '@/firebase';
@@ -62,7 +62,7 @@ export default function BusinessDashboardPage() {
     const { data: businessData } = useDoc(businessDocRef);
 
     // Fetch taxi requests for this business
-    const taxiRequestsQuery = useMemoFirebase(() => user ? query(collection(firestore, 'taxi_requests'), where('businessId', '==', user.uid)) : null, [firestore, user]);
+    const taxiRequestsQuery = useMemoFirebase(() => user ? query(collection(firestore, 'taxi_requests'), where('businessId', '==', user.uid), orderBy('requestTime', 'desc')) : null, [firestore, user]);
     const { data: taxiRequests, isLoading: isLoadingRequests } = useCollection(taxiRequestsQuery);
 
     const form = useForm<z.infer<typeof formSchema>>({
@@ -92,6 +92,9 @@ export default function BusinessDashboardPage() {
             notes: values.notes,
             status: 'pending',
             requestTime: serverTimestamp(),
+            driverId: null,
+            driverName: null,
+            driverVehiclePlate: null,
         };
 
         addDocumentNonBlocking(collection(firestore, 'taxi_requests'), newRequest);
@@ -220,7 +223,15 @@ export default function BusinessDashboardPage() {
                                                 )}
                                             </div>
                                             <Badge variant={getStatusVariant(service.status)} className="whitespace-nowrap">
-                                                {getStatusText(service.status)}
+                                                <div className="flex items-center gap-2">
+                                                    {['accepted', 'arrived', 'started'].includes(service.status) && (
+                                                        <span className="relative flex h-2 w-2">
+                                                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-current opacity-75"></span>
+                                                            <span className="relative inline-flex rounded-full h-2 w-2 bg-current"></span>
+                                                        </span>
+                                                    )}
+                                                    <span>{getStatusText(service.status)}</span>
+                                                </div>
                                             </Badge>
                                         </CardContent>
                                     </Card>

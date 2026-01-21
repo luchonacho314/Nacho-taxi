@@ -84,6 +84,38 @@ export default function DashboardPage() {
     }
   }, [pendingRequests, serviceRequest, setServiceRequest]);
 
+  // Real-time listener for the active service request (e.g., to detect cancellation)
+  const activeServiceRequestRef = useMemoFirebase(() => {
+    if (serviceRequest && serviceRequest.id && ['accepted', 'arrived', 'started'].includes(serviceStage ?? '')) {
+        return doc(firestore, 'taxi_requests', serviceRequest.id);
+    }
+    return null;
+  }, [firestore, serviceRequest, serviceStage]);
+
+  const { data: liveServiceRequestData } = useDoc(activeServiceRequestRef);
+
+  // Effect to react to cancellations from the business.
+  useEffect(() => {
+    if (liveServiceRequestData && liveServiceRequestData.status === 'cancelled') {
+        toast({
+            variant: "destructive",
+            title: "Servicio Cancelado",
+            description: "El negocio ha cancelado esta solicitud.",
+        });
+        
+        addServiceToHistory({ address: liveServiceRequestData.destination, status: 'Cancelado' });
+
+        // Reset the driver's UI to the dashboard state
+        setServiceRequest(null);
+        setServiceStage(null);
+        setIsTimerRunning(false);
+        setShowCancelOption(false);
+        if (isTurnoActive) {
+            setTurnoPosition(null);
+            setSelectedZone(undefined);
+        }
+    }
+  }, [liveServiceRequestData, addServiceToHistory, setServiceRequest, toast, isTurnoActive]);
 
   // Request notification permissions on component mount
   useEffect(() => {
