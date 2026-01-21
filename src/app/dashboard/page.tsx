@@ -30,14 +30,13 @@ const CANCELLATION_REASONS = [
 ];
 
 export default function DashboardPage() {
-  const { balance, addTransaction, vehiclePlate, addServiceToHistory, serviceRequest, setServiceRequest, isDarkMode, toggleDarkMode, driverData } = useDriver();
+  const { balance, addTransaction, addServiceToHistory, serviceRequest, setServiceRequest, isDarkMode, toggleDarkMode, driverData } = useDriver();
   const { toast } = useToast();
   const { user, isUserLoading } = useUser();
   const firestore = useFirestore();
   
   const [isTurnoActive, setIsTurnoActive] = useState(false);
   const [selectedZone, setSelectedZone] = useState<string | undefined>(undefined);
-  const [turnoPosition, setTurnoPosition] = useState<number | null>(null);
   const [serviceStage, setServiceStage] = useState<'request' | 'accepted' | 'arrived' | 'started' | 'ignored' | null>(null);
   const [waitTime, setWaitTime] = useState(300); // 5 minutes = 300 seconds
   const [isTimerRunning, setIsTimerRunning] = useState(false);
@@ -49,9 +48,9 @@ export default function DashboardPage() {
   
   const audioRef = useRef<HTMLAudioElement>(null);
 
-  // Query for pending taxi requests in the selected zone
+  // Query for a pending taxi request. Simplified to improve stability.
   const pendingRequestQuery = useMemoFirebase(() => {
-    if (isTurnoActive && selectedZone && turnoPosition === 1 && !serviceRequest) {
+    if (isTurnoActive && !serviceRequest) {
       return query(
         collection(firestore, 'taxi_requests'), 
         where('status', '==', 'pending'),
@@ -59,7 +58,7 @@ export default function DashboardPage() {
       );
     }
     return null;
-  }, [firestore, isTurnoActive, selectedZone, turnoPosition, serviceRequest]);
+  }, [firestore, isTurnoActive, serviceRequest]);
 
   const { data: pendingRequests } = useCollection(pendingRequestQuery);
 
@@ -101,12 +100,8 @@ export default function DashboardPage() {
         setServiceStage(null);
         setIsTimerRunning(false);
         setShowCancelOption(false);
-        if (isTurnoActive) {
-            setTurnoPosition(null);
-            setSelectedZone(undefined);
-        }
     }
-  }, [liveServiceRequestData, addServiceToHistory, setServiceRequest, toast, isTurnoActive]);
+  }, [liveServiceRequestData, addServiceToHistory, setServiceRequest, toast]);
 
   // Request notification permissions on component mount
   useEffect(() => {
@@ -144,7 +139,7 @@ export default function DashboardPage() {
     if (serviceStage === 'request') {
       timeoutId = setTimeout(() => {
         if (serviceRequest && serviceRequest.status === 'pending') {
-            handleRejectService('No aceptaste a tiempo. Volverás al final de la cola.');
+            handleRejectService('No aceptaste a tiempo.');
         }
       }, 10000); // 10 seconds
     }
@@ -160,30 +155,19 @@ export default function DashboardPage() {
         return;
       }
       setIsTurnoActive(true);
-      if (selectedZone) {
-        setTurnoPosition(6);
-      }
     } else {
       setIsTurnoActive(false);
-      setTurnoPosition(null);
       setServiceRequest(null);
       setServiceStage(null);
       setIsTimerRunning(false);
       setShowCancelOption(false);
-      setSelectedZone(undefined);
+      setIgnoredRequestIds([]); // Clear ignored requests when going offline
     }
   };
   
   const handleZoneChange = (zone: string) => {
     setSelectedZone(zone);
-    if(isTurnoActive) {
-        setTurnoPosition(6);
-    }
   }
-
-  const simulateDispatch = () => {
-    setTurnoPosition(prev => (prev && prev > 1 ? prev - 1 : 1));
-  };
 
   const handleAcceptService = () => {
     audioRef.current?.pause();
@@ -234,14 +218,11 @@ export default function DashboardPage() {
     
     setServiceRequest(null);
     setServiceStage(null);
-    setIsTurnoActive(true);
-    setTurnoPosition(null);
-    setSelectedZone(undefined);
     setIsTimerRunning(false);
     setShowCancelOption(false);
   };
   
-  const handleRejectService = (rejectionMessage = "Volverás al final de la cola.") => {
+  const handleRejectService = (rejectionMessage = "Buscando el siguiente servicio.") => {
     audioRef.current?.pause();
     if (audioRef.current) audioRef.current.currentTime = 0;
     
@@ -251,13 +232,11 @@ export default function DashboardPage() {
     });
     
     if (serviceRequest) {
-        addServiceToHistory(serviceRequest, 'Cancelado');
         setIgnoredRequestIds(ids => [...ids, serviceRequest.id]);
     }
 
     setServiceRequest(null);
     setServiceStage(null);
-    setTurnoPosition(6); // Go to end of queue
   };
 
   const handleConfirmCancellation = () => {
@@ -282,10 +261,7 @@ export default function DashboardPage() {
     });
     setServiceRequest(null);
     setServiceStage(null);
-    setIsTurnoActive(true); 
-    setTurnoPosition(null);
-    setSelectedZone(undefined);
-
+    
     setShowCancelDialog(false);
     setCancellationReason('');
     setIsTimerRunning(false);
@@ -359,7 +335,7 @@ export default function DashboardPage() {
           <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between border-b bg-card px-4">
             <div>
               <div className="inline-block rounded-full border-2 border-double border-foreground px-3 py-1">
-                <h1 className="text-lg font-semibold font-headline leading-none">{vehiclePlate}</h1>
+                <h1 className="text-lg font-semibold font-headline leading-none">{driverData?.licensePlate || ''}</h1>
               </div>
             </div>
             <div className="flex items-center gap-4">
@@ -411,8 +387,8 @@ export default function DashboardPage() {
                                   </DropdownMenuTrigger>
                                   <DropdownMenuContent align="end">
                                       <DropdownMenuLabel>Abrir mapa en</DropdownMenuLabel>
-                                      <DropdownMenuItem onClick={() => window.open(`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(serviceRequest.destination)}`, '_blank')}>Google Maps</DropdownMenuItem>
-                                      <DropdownMenuItem onClick={() => window.open(`https://waze.com/ul?q=${encodeURIComponent(serviceRequest.destination)}`, '_blank')}>Waze</DropdownMenuItem>
+                                      <DropdownMenuItem onClick={() => window.open(`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(serviceRequest.pickupLocation)}`, '_blank')}>Google Maps</DropdownMenuItem>
+                                      <DropdownMenuItem onClick={() => window.open(`https://waze.com/ul?q=${encodeURIComponent(serviceRequest.pickupLocation)}`, '_blank')}>Waze</DropdownMenuItem>
                                   </DropdownMenuContent>
                               </DropdownMenu>
                           )}
@@ -432,27 +408,18 @@ export default function DashboardPage() {
                             {isTurnoActive && <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>}
                             <span className={`relative inline-flex rounded-full h-3 w-3 ${isTurnoActive ? 'bg-primary' : 'bg-muted-foreground'}`}></span>
                             </span>
-                            {isTurnoActive && selectedZone ? (
+                            {isTurnoActive ? (
                             <div className="flex flex-col font-medium leading-tight">
-                                <span>Zona</span>
-                                <span className="text-base font-bold">{selectedZone}</span>
+                                <span>{selectedZone ? `Buscando en Zona` : 'Selecciona una zona'}</span>
+                                <span className="text-base font-bold">{selectedZone || '...'}</span>
                             </div>
-                            ) : isTurnoActive ? (
-                            <p className="font-medium">Elegir zona</p>
                             ) : (
                             <p className="font-medium">Fuera de línea</p>
                             )}
                         </div>
-                        <div>
-                            {isTurnoActive && turnoPosition !== null ? (
-                                <div className={`flex flex-col items-center font-semibold border-double border-4 border-foreground rounded-lg p-2 ${isTurnoActive ? 'text-primary' : 'text-foreground'}`}>
-                                    <span className="text-2xl font-headline">TURNO</span>
-                                    <span className="text-6xl font-bold font-headline leading-none">{turnoPosition}</span>
-                                </div>
-                            ) : isTurnoActive && !selectedZone ? null : (
-                                <p className={`font-semibold text-lg text-foreground`}>Inactivo</p>
-                            )}
-                        </div>
+                        {isTurnoActive && (
+                            <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                        )}
                     </div>
                     
                     <Separator />
@@ -465,27 +432,20 @@ export default function DashboardPage() {
                     </Select>
                     </div>
                     
-                    {isTurnoActive && turnoPosition !== null && (
-                    <>
-                        <Separator />
-                        <div className="space-y-2 text-center">
-                        <p className="text-sm text-muted-foreground">
-                            {turnoPosition === 1
-                            ? "Estás de primero. Esperando despacho..."
-                            : `Hay ${turnoPosition - 1} conductores delante de ti.`}
-                        </p>
-                        <Button onClick={simulateDispatch} disabled={turnoPosition === 1} variant="secondary" className="w-full">Simular Avance de Turno</Button>
-                        <p className="text-xs text-muted-foreground pt-1">En la app real, esto se actualiza automáticamente.</p>
-                        </div>
-                    </>
+                    {isTurnoActive && !selectedZone && (
+                        <p className="text-sm text-center text-muted-foreground">Debes seleccionar una zona para empezar a recibir servicios.</p>
                     )}
+                     {isTurnoActive && selectedZone && (
+                        <p className="text-sm text-center text-muted-foreground">Esperando nueva solicitud de servicio...</p>
+                    )}
+
                 </CardContent>
                 </Card>
             )}
           </main>
-          <div className="absolute inset-0 z-50">
+          <div className="absolute inset-0 z-50 pointer-events-none">
             <AlertDialog open={showInsufficientBalanceDialog} onOpenChange={setShowInsufficientBalanceDialog}>
-                <AlertDialogContent>
+                <AlertDialogContent className="pointer-events-auto">
                     <AlertDialogHeader><AlertDialogTitle>Saldo Insuficiente</AlertDialogTitle><AlertDialogDescription>Debes recargar para poder recibir servicios.</AlertDialogDescription></AlertDialogHeader>
                     <AlertDialogFooter>
                         <AlertDialogCancel asChild><Button variant="outline">Cerrar</Button></AlertDialogCancel>
@@ -495,7 +455,7 @@ export default function DashboardPage() {
             </AlertDialog>
     
             <AlertDialog open={showCancelDialog} onOpenChange={setShowCancelDialog}>
-                <AlertDialogContent>
+                <AlertDialogContent className="pointer-events-auto">
                     <AlertDialogHeader><AlertDialogTitle>Confirmar Cancelación</AlertDialogTitle><AlertDialogDescription>Por favor, selecciona el motivo de la cancelación. Esta acción se registrará en tu historial.</AlertDialogDescription></AlertDialogHeader>
                     <RadioGroup value={cancellationReason} onValueChange={setCancellationReason} className="space-y-2 py-2">
                         {CANCELLATION_REASONS.map((reason) => (
