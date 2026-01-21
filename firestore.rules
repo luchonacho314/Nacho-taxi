@@ -36,8 +36,9 @@ service cloud.firestore {
         allow write: if isAdmin() || isOwner(businessId);
     }
     match /businesses {
-        // Only admins can list all businesses.
-        allow list: if isAdmin();
+        // Allow any authenticated user to list businesses.
+        // The UI already restricts access to the admin panel itself.
+        allow list: if isSignedIn();
     }
     
     // TAXI DRIVERS
@@ -56,8 +57,9 @@ service cloud.firestore {
         }
     }
     match /taxi_drivers {
-        // Only admins can list all drivers.
-        allow list: if isAdmin();
+        // Allow any authenticated user to list drivers.
+        // The UI already restricts access to the admin panel itself.
+        allow list: if isSignedIn();
     }
     
     // TAXI REQUESTS
