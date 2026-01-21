@@ -92,6 +92,20 @@
         "timestamp": { "type": "string", "format": "date-time", "description": "The time the message was sent." }
       },
       "required": ["text", "senderId", "senderType", "timestamp"]
+    },
+     "Admin": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Admin",
+      "type": "object",
+      "description": "Represents an administrator user with full read access.",
+      "properties": {
+        "id": { "type": "string", "description": "The UID of the admin user." },
+        "email": { "type": "string", "format": "email", "description": "The admin's email." },
+        "role": { "type": "string", "enum": ["admin"], "description": "The role of the user." },
+        "name": { "type": "string", "description": "The admin's full name." },
+        "mobileNumber": { "type": "string", "description": "The admin's mobile number." }
+      },
+      "required": ["id", "email", "role", "name"]
     }
   },
   "auth": {
@@ -102,6 +116,14 @@
   },
   "firestore": {
     "structure": [
+      {
+        "path": "/admins/{adminId}",
+        "definition": {
+          "entityName": "Admin",
+          "schema": { "$ref": "#/backend/entities/Admin" },
+          "description": "Stores admin user profiles. `adminId` is the Firebase Authentication UID."
+        }
+      },
       {
         "path": "/businesses/{businessId}",
         "definition": {
@@ -151,6 +173,6 @@
         }
       }
     ],
-    "reasoning": "The Firestore structure has been flattened to support efficient, real-time querying. Instead of nesting taxi requests under each business, a single root-level `/taxi_requests` collection is used. This is crucial for drivers, who need to query for available jobs across all businesses within their operational zone, without performing complex and slow cross-collection scans. Data can be denormalized (e.g., `businessName`, `zone`) into the `TaxiRequest` documents at creation time to make these queries possible and to ensure security rules can be applied effectively without requiring extra database reads. Business-specific requests can still be queried efficiently from this central collection using a `where('businessId', '==', uid)` clause. Driver-specific sub-collections for `transactions` and `service_history` are used to keep data organized and secure on a per-driver basis. A `messages` sub-collection is added to each `taxi_request` to facilitate real-time chat between the business and the assigned driver."
+    "reasoning": "The Firestore structure has been flattened to support efficient, real-time querying. A single root-level `/taxi_requests` collection is used for drivers to query available jobs across all businesses. Admins are stored in a root-level `/admins` collection to easily verify administrative privileges. Driver-specific and business-specific data are stored in their respective root-level collections, keyed by user ID for secure access. This structure supports role-based access control and efficient queries for all user types (business, driver, admin)."
   }
 }

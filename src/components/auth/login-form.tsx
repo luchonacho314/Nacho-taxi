@@ -50,7 +50,9 @@ export function LoginForm() {
       });
 
       // Temporary redirection logic until role-based routing is implemented
-      if (values.email.startsWith('porteria')) {
+      if (values.email.startsWith('admin')) {
+          router.push("/admin/dashboard");
+      } else if (values.email.startsWith('porteria')) {
           router.push("/business/dashboard");
       } else {
           router.push("/dashboard");
@@ -87,7 +89,7 @@ export function LoginForm() {
                     <Input placeholder="conductor@example.com" {...field} />
                   </FormControl>
                   <FormDescription>
-                    Para entrar como negocio, usa: porteria@example.com
+                    Para entrar como admin, usa: admin@example.com
                   </FormDescription>
                   <FormMessage />
                 </FormItem>

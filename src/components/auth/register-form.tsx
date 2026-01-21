@@ -147,6 +147,16 @@ export function RegisterForm() {
             role: 'negocio',
         };
         setDocumentNonBlocking(businessDocRef, businessData, {});
+      } else if (values.role === 'admin') {
+        const adminDocRef = doc(firestore, `admins/${user.uid}`);
+        const adminData = {
+          id: user.uid,
+          email: values.email,
+          role: 'admin',
+          name: values.fullName,
+          mobileNumber: values.mobileNumber,
+        };
+        setDocumentNonBlocking(adminDocRef, adminData, {});
       }
       
       toast({
