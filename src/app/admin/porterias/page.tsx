@@ -61,7 +61,8 @@ function BusinessesTable({ businesses, isLoading, onStatusChange, onEdit }: { bu
             <TableHeader>
                 <TableRow>
                     <TableHead>Nombre</TableHead>
-                    <TableHead>Dirección</TableHead>
+                    <TableHead>Zona</TableHead>
+                    <TableHead>Teléfono</TableHead>
                     <TableHead>Estado</TableHead>
                     <TableHead className="text-right">Acciones</TableHead>
                 </TableRow>
@@ -70,7 +71,8 @@ function BusinessesTable({ businesses, isLoading, onStatusChange, onEdit }: { bu
                 {businesses.map(biz => (
                     <TableRow key={biz.id}>
                         <TableCell className="font-medium">{biz.name}</TableCell>
-                        <TableCell>{biz.address}</TableCell>
+                        <TableCell>{biz.zone}</TableCell>
+                        <TableCell>{biz.contactPhone}</TableCell>
                         <TableCell>
                             <Badge variant={biz.active === false ? 'destructive' : 'secondary'}>
                                 {biz.active === false ? 'Inactivo' : 'Activo'}
