@@ -44,8 +44,8 @@ service cloud.firestore {
     match /taxi_drivers/{taxiDriverId} {
         // Admins and the driver can get the document
         allow get: if isAdmin() || isOwner(taxiDriverId);
-        // Only the driver can write to their document
-        allow write: if isOwner(taxiDriverId);
+        // Admin or driver owner can write to their document
+        allow write: if isOwner(taxiDriverId) || isAdmin();
 
         // Subcollections can be read/created by the driver owner
         match /transactions/{transactionId} {

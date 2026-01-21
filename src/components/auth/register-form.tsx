@@ -122,14 +122,13 @@ export function RegisterForm() {
           name: values.fullName,
           licensePlate: values.vehiclePlate,
           email: values.email,
-          // Default values
           available: false,
           currentLocation: "",
           vehicle: "",
-          // Non-schema fields from form
           mobileNumber: values.mobileNumber,
           nationalId: values.nationalId,
           role: 'conductor',
+          active: false, // Admin must activate them
         };
         setDocumentNonBlocking(driverDocRef, driverData, {});
       } else if (values.role === 'negocio') {

@@ -51,6 +51,7 @@
         "licensePlate": { "type": "string", "description": "License plate number of the taxi." },
         "currentLocation": { "type": "string", "description": "Current geographic location (e.g., coordinates) of the taxi driver." },
         "available": { "type": "boolean", "description": "Indicates if the taxi driver is currently available to accept requests." },
+        "active": { "type": "boolean", "description": "Indicates if the driver's account is active. Controlled by an administrator." },
         "zone": { "type": "string", "description": "The current zone the driver is working in." }
       },
       "required": ["id", "name", "licensePlate", "email"]

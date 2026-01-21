@@ -149,6 +149,15 @@ export default function DashboardPage() {
 
   const handleTurnoChange = (checked: boolean) => {
     if (checked) {
+      if (driverData?.active === false) {
+        toast({
+            variant: "destructive",
+            title: "Cuenta Inactiva",
+            description: "Tu cuenta ha sido desactivada por un administrador. Por favor, contacta a soporte.",
+        });
+        setIsTurnoActive(false);
+        return;
+      }
       if (balance < SERVICE_FEE) {
         setShowInsufficientBalanceDialog(true);
         setIsTurnoActive(false);
