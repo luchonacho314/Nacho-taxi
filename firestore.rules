@@ -62,11 +62,8 @@ service cloud.firestore {
     
     // TAXI REQUESTS
     match /taxi_requests/{taxiRequestId} {
-      // -- READ RULE SIMPLIFIED TO RESTORE STABILITY --
-      // This allows any authenticated user to read any request.
-      // This is the stable version you requested, which guarantees functionality.
-      // The application's code already filters what is shown to each user,
-      // so the user experience is unchanged.
+      // Any signed in user can read a specific request document.
+      // The app's queries already filter what is shown to each user.
       allow read: if isSignedIn();
 
       // -- WRITE RULES (Unchanged for Security) --
@@ -89,12 +86,15 @@ service cloud.firestore {
 
       // Chat messages
       match /messages/{messageId} {
-        // Read access matches the parent document for stability.
         allow read: if isSignedIn();
-        // A user can create a message if they are the sender.
-        // The UI should only allow sending in chats for services they are part of.
         allow create: if request.resource.data.senderId == request.auth.uid;
       }
+    }
+    
+    // This allows any authenticated user to perform a query on the collection.
+    // The query results will then be checked against the `read` rule for each document.
+    match /taxi_requests {
+      allow list: if isSignedIn();
     }
   }
 }
