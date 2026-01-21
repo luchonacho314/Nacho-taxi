@@ -4,16 +4,17 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { useRouter } from "next/navigation";
-import { CarTaxiFront } from "lucide-react";
+import { CarTaxiFront, Loader2 } from "lucide-react";
 import Link from "next/link";
+import React from "react";
 import { signInWithEmailAndPassword } from 'firebase/auth';
+import { doc, getDoc } from 'firebase/firestore';
 import { initializeFirebase } from '@/firebase';
 
 import { Button } from "@/components/ui/button";
 import {
   Form,
   FormControl,
-  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -31,7 +32,8 @@ const formSchema = z.object({
 export function LoginForm() {
   const router = useRouter();
   const { toast } = useToast();
-  const { auth } = initializeFirebase();
+  const { auth, firestore } = initializeFirebase();
+  const [isSubmitting, setIsSubmitting] = React.useState(false);
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -42,27 +44,52 @@ export function LoginForm() {
   });
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
+    setIsSubmitting(true);
     try {
-      await signInWithEmailAndPassword(auth, values.email, values.password);
-      toast({
-        title: "Inicio de sesión exitoso",
-        description: "Bienvenido de nuevo.",
-      });
+      const userCredential = await signInWithEmailAndPassword(auth, values.email, values.password);
+      const user = userCredential.user;
 
-      // Temporary redirection logic until role-based routing is implemented
-      if (values.email.startsWith('admin')) {
-          router.push("/admin/dashboard");
-      } else if (values.email.startsWith('porteria')) {
-          router.push("/business/dashboard");
-      } else {
-          router.push("/dashboard");
+      // Determine user role from Firestore
+      const adminDoc = await getDoc(doc(firestore, 'admins', user.uid));
+      if (adminDoc.exists()) {
+        router.push("/admin/dashboard");
+        return;
       }
+
+      const businessDoc = await getDoc(doc(firestore, 'businesses', user.uid));
+      if (businessDoc.exists()) {
+        router.push("/business/dashboard");
+        return;
+      }
+      
+      const driverDoc = await getDoc(doc(firestore, 'taxi_drivers', user.uid));
+      if (driverDoc.exists()) {
+          router.push("/dashboard");
+          return;
+      }
+
+      // Fallback if no document is found
+      toast({
+          variant: "destructive",
+          title: "Error de rol",
+          description: "No se pudo determinar el rol del usuario. Por favor, contacta a soporte.",
+      });
+      await auth.signOut();
+
     } catch (error: any) {
+      let errorMessage = "Las credenciales son inválidas. Por favor, inténtalo de nuevo.";
+      if (error.code !== 'auth/invalid-credential' && error.code !== 'auth/user-not-found' && error.code !== 'auth/wrong-password') {
+          console.error("Login Error:", error);
+          errorMessage = "Ocurrió un error inesperado. Por favor, inténtalo de nuevo."
+      }
+      
       toast({
         variant: "destructive",
         title: "Error de inicio de sesión",
-        description: "Las credenciales son inválidas. Por favor, inténtalo de nuevo.",
+        description: errorMessage,
       });
+    } finally {
+        setIsSubmitting(false);
     }
   }
 
@@ -85,11 +112,8 @@ export function LoginForm() {
                 <FormItem>
                   <FormLabel>Correo electrónico</FormLabel>
                   <FormControl>
-                    <Input placeholder="conductor@example.com" {...field} />
+                    <Input placeholder="usuario@example.com" {...field} />
                   </FormControl>
-                  <FormDescription>
-                    Para entrar como admin, usa: admin@example.com
-                  </FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
@@ -107,8 +131,8 @@ export function LoginForm() {
                 </FormItem>
               )}
             />
-            <Button type="submit" className="w-full !mt-8 text-lg font-semibold py-6">
-              Iniciar Sesión
+            <Button type="submit" className="w-full !mt-8 text-lg font-semibold py-6" disabled={isSubmitting}>
+              {isSubmitting ? <Loader2 className="mr-2 h-6 w-6 animate-spin" /> : 'Iniciar Sesión'}
             </Button>
           </form>
         </Form>
