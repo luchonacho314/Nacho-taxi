@@ -1,196 +1,94 @@
 "use client";
 
-import { useFirestore, useCollection, useMemoFirebase, useUser } from '@/firebase';
-import { collection, orderBy, query } from 'firebase/firestore';
-import { MobileFrame } from '@/components/ui/mobile-frame';
-import { Loader2, Shield } from 'lucide-react';
+import { useFirestore } from '@/firebase';
+import { collection, query, where, getCountFromServer } from 'firebase/firestore';
+import { Loader2, Building, Car, FileText } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
-import { ScrollArea } from '@/components/ui/scroll-area';
+import { useEffect, useState } from 'react';
 
-// Re-using these from business dashboard, might move to a shared file later
-const getStatusVariant = (status: string) => {
-    switch (status) {
-        case 'completed': return 'secondary';
-        case 'pending': return 'default';
-        case 'accepted':
-        case 'arrived':
-        case 'started':
-            return 'default';
-        case 'cancelled': return 'destructive';
-        default: return 'outline';
-    }
-}
-const getStatusText = (status: string) => {
-    switch (status) {
-        case 'completed': return 'Finalizado';
-        case 'pending': return 'Pendiente';
-        case 'accepted': return 'Aceptado';
-        case 'arrived': return 'Ha llegado';
-        case 'started': return 'En curso';
-        case 'cancelled': return 'Cancelado';
-        default: return status;
-    }
-}
-
-
-function RequestsTable({ requests, isLoading }: { requests: any[], isLoading: boolean }) {
-    if (isLoading) return <div className="flex justify-center items-center p-8"><Loader2 className="h-6 w-6 animate-spin" /></div>;
-    if (!requests || requests.length === 0) return <p className="text-center text-muted-foreground p-8">No hay solicitudes.</p>;
-
+function StatCard({ title, value, icon: Icon, isLoading }: { title: string, value: number, icon: React.ElementType, isLoading: boolean }) {
     return (
-        <Table>
-            <TableHeader>
-                <TableRow>
-                    <TableHead>Negocio</TableHead>
-                    <TableHead>Destino</TableHead>
-                    <TableHead>Estado</TableHead>
-                    <TableHead>Conductor</TableHead>
-                </TableRow>
-            </TableHeader>
-            <TableBody>
-                {requests.map(req => (
-                    <TableRow key={req.id}>
-                        <TableCell className="font-medium">{req.businessName}</TableCell>
-                        <TableCell>{req.destination}</TableCell>
-                        <TableCell>
-                            <Badge variant={getStatusVariant(req.status)}>{getStatusText(req.status)}</Badge>
-                        </TableCell>
-                        <TableCell>{req.driverName || 'N/A'}</TableCell>
-                    </TableRow>
-                ))}
-            </TableBody>
-        </Table>
+        <Card>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">{title}</CardTitle>
+                <Icon className="h-4 w-4 text-muted-foreground" />
+            </CardHeader>
+            <CardContent>
+                {isLoading ? (
+                    <Loader2 className="h-6 w-6 animate-spin" />
+                ) : (
+                    <div className="text-2xl font-bold">{value}</div>
+                )}
+            </CardContent>
+        </Card>
     )
 }
-
-function DriversTable({ drivers, isLoading }: { drivers: any[], isLoading: boolean }) {
-    if (isLoading) return <div className="flex justify-center items-center p-8"><Loader2 className="h-6 w-6 animate-spin" /></div>;
-    if (!drivers || drivers.length === 0) return <p className="text-center text-muted-foreground p-8">No hay conductores registrados.</p>;
-
-    return (
-        <Table>
-            <TableHeader>
-                <TableRow>
-                    <TableHead>Nombre</TableHead>
-                    <TableHead>Placa</TableHead>
-                    <TableHead>Email</TableHead>
-                    <TableHead>Disponible</TableHead>
-                </TableRow>
-            </TableHeader>
-            <TableBody>
-                {drivers.map(driver => (
-                    <TableRow key={driver.id}>
-                        <TableCell className="font-medium">{driver.name}</TableCell>
-                        <TableCell>{driver.licensePlate}</TableCell>
-                        <TableCell>{driver.email}</TableCell>
-                        <TableCell>
-                            <Badge variant={driver.available ? 'secondary' : 'outline'}>{driver.available ? 'Sí' : 'No'}</Badge>
-                        </TableCell>
-                    </TableRow>
-                ))}
-            </TableBody>
-        </Table>
-    )
-}
-
-function BusinessesTable({ businesses, isLoading }: { businesses: any[], isLoading: boolean }) {
-    if (isLoading) return <div className="flex justify-center items-center p-8"><Loader2 className="h-6 w-6 animate-spin" /></div>;
-    if (!businesses || businesses.length === 0) return <p className="text-center text-muted-foreground p-8">No hay negocios registrados.</p>;
-    
-    return (
-        <Table>
-            <TableHeader>
-                <TableRow>
-                    <TableHead>Nombre</TableHead>
-                    <TableHead>Dirección</TableHead>
-                    <TableHead>Zona</TableHead>
-                    <TableHead>Teléfono</TableHead>
-                </TableRow>
-            </TableHeader>
-            <TableBody>
-                {businesses.map(biz => (
-                    <TableRow key={biz.id}>
-                        <TableCell className="font-medium">{biz.name}</TableCell>
-                        <TableCell>{biz.address}</TableCell>
-                        <TableCell>{biz.zone}</TableCell>
-                        <TableCell>{biz.contactPhone}</TableCell>
-                    </TableRow>
-                ))}
-            </TableBody>
-        </Table>
-    )
-}
-
 
 export default function AdminDashboardPage() {
-    const { user, isUserLoading } = useUser();
     const firestore = useFirestore();
+    const [stats, setStats] = useState({
+        businesses: 0,
+        drivers: 0,
+        pendingRequests: 0,
+        completedRequests: 0,
+    });
+    const [isLoading, setIsLoading] = useState(true);
 
-    const requestsQuery = useMemoFirebase(() => user ? query(collection(firestore, 'taxi_requests'), orderBy('requestTime', 'desc')) : null, [firestore, user]);
-    const { data: requests, isLoading: isLoadingRequests } = useCollection(requestsQuery);
+    useEffect(() => {
+        async function fetchStats() {
+            if (!firestore) return;
+            setIsLoading(true);
+            try {
+                const businessesCol = collection(firestore, 'businesses');
+                const driversCol = collection(firestore, 'taxi_drivers');
+                const requestsCol = collection(firestore, 'taxi_requests');
 
-    const driversQuery = useMemoFirebase(() => user ? collection(firestore, 'taxi_drivers') : null, [firestore, user]);
-    const { data: drivers, isLoading: isLoadingDrivers } = useCollection(driversQuery);
-    
-    const businessesQuery = useMemoFirebase(() => user ? collection(firestore, 'businesses') : null, [firestore, user]);
-    const { data: businesses, isLoading: isLoadingBusinesses } = useCollection(businessesQuery);
+                const [businessesSnap, driversSnap, pendingRequestsSnap, completedRequestsSnap] = await Promise.all([
+                    getCountFromServer(businessesCol),
+                    getCountFromServer(driversCol),
+                    getCountFromServer(query(requestsCol, where('status', '==', 'pending'))),
+                    getCountFromServer(query(requestsCol, where('status', '==', 'completed')))
+                ]);
 
+                setStats({
+                    businesses: businessesSnap.data().count,
+                    drivers: driversSnap.data().count,
+                    pendingRequests: pendingRequestsSnap.data().count,
+                    completedRequests: completedRequestsSnap.data().count,
+                });
+            } catch (error) {
+                console.error("Error fetching admin stats:", error);
+            } finally {
+                setIsLoading(false);
+            }
+        }
 
-    if (isUserLoading) {
-        return (
-            <div className="flex min-h-screen w-full items-center justify-center bg-zinc-100 dark:bg-zinc-950 p-4">
-                <MobileFrame>
-                    <div className="flex h-full w-full items-center justify-center">
-                        <Loader2 className="h-8 w-8 animate-spin" />
-                    </div>
-                </MobileFrame>
-            </div>
-        )
-    }
+        fetchStats();
+    }, [firestore]);
+
 
     return (
-        <div className="flex min-h-screen w-full items-center justify-center bg-zinc-100 dark:bg-zinc-950 p-4">
-            <MobileFrame>
-                <div className="flex h-full w-full flex-col">
-                    <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between border-b bg-card px-4">
-                        <div className="flex items-center gap-2">
-                           <Shield className="h-6 w-6 text-primary" />
-                           <h1 className="text-lg font-semibold font-headline">Admin Panel</h1>
-                        </div>
-                    </header>
-                    <main className="flex-1 overflow-y-auto p-4">
-                        <Card>
-                            <CardHeader>
-                                <CardTitle>Supervisión del Sistema</CardTitle>
-                                <CardDescription>Vista general de la actividad en la plataforma.</CardDescription>
-                            </CardHeader>
-                            <CardContent>
-                                <Tabs defaultValue="requests">
-                                    <TabsList className="grid w-full grid-cols-3">
-                                        <TabsTrigger value="requests">Solicitudes</TabsTrigger>
-                                        <TabsTrigger value="drivers">Conductores</TabsTrigger>
-                                        <TabsTrigger value="businesses">Negocios</TabsTrigger>
-                                    </TabsList>
-                                    <ScrollArea className="h-[420px] w-full mt-4">
-                                        <TabsContent value="requests">
-                                            <RequestsTable requests={requests || []} isLoading={isLoadingRequests} />
-                                        </TabsContent>
-                                        <TabsContent value="drivers">
-                                            <DriversTable drivers={drivers || []} isLoading={isLoadingDrivers} />
-                                        </TabsContent>
-                                        <TabsContent value="businesses">
-                                            <BusinessesTable businesses={businesses || []} isLoading={isLoadingBusinesses} />
-                                        </TabsContent>
-                                    </ScrollArea>
-                                </Tabs>
-                            </CardContent>
-                        </Card>
-                    </main>
-                </div>
-            </MobileFrame>
+        <div className="p-4 space-y-4">
+            <div className="space-y-1">
+                <h1 className="text-2xl font-bold font-headline tracking-tight">Dashboard</h1>
+                <p className="text-muted-foreground">Una vista general de la actividad de la plataforma.</p>
+            </div>
+            <div className="grid gap-4 md:grid-cols-2">
+                <StatCard title="Total Porterías" value={stats.businesses} icon={Building} isLoading={isLoading} />
+                <StatCard title="Total Conductores" value={stats.drivers} icon={Car} isLoading={isLoading} />
+                <StatCard title="Solicitudes Pendientes" value={stats.pendingRequests} icon={FileText} isLoading={isLoading} />
+                <StatCard title="Solicitudes Completadas" value={stats.completedRequests} icon={FileText} isLoading={isLoading} />
+            </div>
+
+             <Card>
+                <CardHeader>
+                    <CardTitle>Actividad Reciente</CardTitle>
+                    <CardDescription>Próximamente: un resumen de las últimas solicitudes y registros.</CardDescription>
+                </CardHeader>
+                <CardContent className="flex items-center justify-center h-48">
+                    <p className="text-muted-foreground">Funcionalidad en desarrollo.</p>
+                </CardContent>
+            </Card>
         </div>
     );
 }
