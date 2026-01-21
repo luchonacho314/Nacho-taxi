@@ -32,18 +32,17 @@ service cloud.firestore {
     }
 
     match /businesses/{businessId} {
-      allow get: if isOwner(businessId);
+      allow get: if isOwner(businessId) || isAdmin();
       allow delete: if isOwner(businessId);
       allow create: if isOwner(businessId) && request.resource.data.id == businessId;
       allow update: if isOwner(businessId) && request.resource.data.id == resource.data.id;
     }
-    // Admin can list all businesses
     match /businesses {
-      allow read: if isAdmin();
+      allow list: if isAdmin();
     }
 
     match /taxi_drivers/{taxiDriverId} {
-      allow get: if isOwner(taxiDriverId);
+      allow get: if isOwner(taxiDriverId) || isAdmin();
       allow delete: if isOwner(taxiDriverId);
       allow create: if isOwner(taxiDriverId) && request.resource.data.id == taxiDriverId;
       allow update: if isOwner(taxiDriverId) && request.resource.data.id == resource.data.id;
@@ -56,17 +55,16 @@ service cloud.firestore {
         allow read, create: if isOwner(taxiDriverId);
       }
     }
-    // Admin can list all drivers
     match /taxi_drivers {
-        allow read: if isAdmin();
+        allow list: if isAdmin();
     }
     
     // Rules for the taxi_requests collection
     match /taxi_requests {
         // Admin can list all, Business can list their own, Drivers can list pending.
         allow list: if isAdmin() ||
-                     (isBusiness() && 'businessId' in request.query && request.query.businessId == request.auth.uid) || 
-                     (isDriver() && 'status' in request.query && request.query.status == "pending");
+                     (isBusiness() && request.query.businessId == request.auth.uid) || 
+                     (isDriver() && request.query.status == "pending");
     }
 
     match /taxi_requests/{taxiRequestId} {
@@ -98,9 +96,9 @@ service cloud.firestore {
 
       allow create: if isBusiness() && isRequestOwner();
 
-      // Business can read its own requests. Drivers can read requests they are assigned to.
-      // Drivers can also read pending requests in their zone to see if they are available.
       // Admin can get any request.
+      // Business can read its own requests.
+      // Drivers can read assigned or pending requests.
       allow get: if isAdmin() ||
                   (isExistingDocument() && 'businessId' in resource.data && isOwner(resource.data.businessId)) || 
                   isAssignedDriver() || 
