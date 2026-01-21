@@ -65,8 +65,8 @@ service cloud.firestore {
     match /taxi_requests {
         // Admin can list all, Business can list their own, Drivers can list pending.
         allow list: if isAdmin() ||
-                     (isBusiness() && request.query.businessId == request.auth.uid) || 
-                     (isDriver() && request.query.status == "pending");
+                     (isBusiness() && 'businessId' in request.query && request.query.businessId == request.auth.uid) || 
+                     (isDriver() && 'status' in request.query && request.query.status == "pending");
     }
 
     match /taxi_requests/{taxiRequestId} {
