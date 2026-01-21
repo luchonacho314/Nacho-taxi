@@ -62,10 +62,10 @@ service cloud.firestore {
     
     // Rules for the taxi_requests collection
     match /taxi_requests {
-        // Business can list their own requests. Drivers can list pending requests. Admin can list all.
-        allow list: if (isBusiness() && request.query.businessId == request.auth.uid) || 
-                     (isDriver() && request.query.status == "pending") ||
-                     isAdmin();
+        // Admin can list all, Business can list their own, Drivers can list pending.
+        allow list: if isAdmin() ||
+                     (isBusiness() && request.query.businessId == request.auth.uid) || 
+                     (isDriver() && request.query.status == "pending");
     }
 
     match /taxi_requests/{taxiRequestId} {
