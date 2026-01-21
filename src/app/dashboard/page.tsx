@@ -36,9 +36,17 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 
 const ZONES = ['Norte', 'Sur', 'Este', 'Oeste', 'Centro'];
 const SERVICE_FEE = 1500;
+const CANCELLATION_REASONS = [
+  "Usuario no encontrado",
+  "Sobre cupo",
+  "El usuario canceló",
+  "Dirección incorrecta",
+  "Otros",
+];
 
 export default function DashboardPage() {
   const { balance, addTransaction, vehiclePlate, addServiceToHistory, serviceRequest, setServiceRequest, isDarkMode, toggleDarkMode } = useDriver();
@@ -52,6 +60,9 @@ export default function DashboardPage() {
   const [isTimerRunning, setIsTimerRunning] = useState(false);
   const [showCancelOption, setShowCancelOption] = useState(false);
   const [showInsufficientBalanceDialog, setShowInsufficientBalanceDialog] = useState(false);
+  const [showCancelDialog, setShowCancelDialog] = useState(false);
+  const [cancellationReason, setCancellationReason] = useState<string>("");
+  const [cancellationType, setCancellationType] = useState<'reject' | 'cancelAfterWait' | null>(null);
 
 
   useEffect(() => {
@@ -176,32 +187,47 @@ export default function DashboardPage() {
     setShowCancelOption(false);
   };
 
-  const handleRejectService = () => {
-    toast({
-        title: "Servicio Rechazado",
-        description: "Volverás al final de la cola.",
-    });
-    setServiceRequest(null);
-    setServiceStage(null);
-    setTurnoPosition(6); // Go to the back of the queue
-    setIsTimerRunning(false);
-    setShowCancelOption(false);
-  };
-
-  const handleCancelAfterWait = () => {
-    if (serviceRequest) {
-      addServiceToHistory({ address: serviceRequest.address, status: 'Cancelado' });
+  const handleConfirmCancellation = () => {
+    if (!cancellationReason) {
+      toast({
+        variant: 'destructive',
+        title: 'Motivo requerido',
+        description: 'Por favor, selecciona un motivo para la cancelación.',
+      });
+      return;
     }
-    toast({
-        variant: "destructive",
-        title: "Viaje cancelado",
-        description: "El viaje se ha cancelado por tiempo de espera excedido.",
-    });
-    setServiceRequest(null);
-    setServiceStage(null);
-    setIsTurnoActive(false); // Go offline
-    setTurnoPosition(null);
-    setSelectedZone(undefined);
+
+    if (cancellationType === 'reject') {
+      toast({
+        title: 'Servicio Rechazado',
+        description: `Motivo: ${cancellationReason}. Volverás al final de la cola.`,
+      });
+      if (serviceRequest) {
+        addServiceToHistory({ address: serviceRequest.address, status: 'Cancelado' });
+      }
+      setServiceRequest(null);
+      setServiceStage(null);
+      setTurnoPosition(6); // Go to the back of the queue
+    } else if (cancellationType === 'cancelAfterWait') {
+      if (serviceRequest) {
+        addServiceToHistory({ address: serviceRequest.address, status: 'Cancelado' });
+      }
+      toast({
+        variant: 'destructive',
+        title: 'Viaje cancelado',
+        description: `Motivo: ${cancellationReason}. El viaje se ha cancelado por tiempo de espera excedido.`,
+      });
+      setServiceRequest(null);
+      setServiceStage(null);
+      setIsTurnoActive(false); // Go offline
+      setTurnoPosition(null);
+      setSelectedZone(undefined);
+    }
+
+    // Reset all cancellation-related state
+    setShowCancelDialog(false);
+    setCancellationReason('');
+    setCancellationType(null);
     setIsTimerRunning(false);
     setShowCancelOption(false);
   };
@@ -216,7 +242,15 @@ export default function DashboardPage() {
           description: "Has sido despachado a la siguiente dirección:",
           content: (
             <div className="flex justify-around items-center pt-4">
-              <Button onClick={handleRejectService} variant="outline" size="icon" className="w-16 h-16 rounded-full border-2 border-destructive text-destructive hover:bg-destructive hover:text-destructive-foreground">
+              <Button 
+                onClick={() => {
+                  setCancellationType('reject');
+                  setShowCancelDialog(true);
+                }} 
+                variant="outline" 
+                size="icon" 
+                className="w-16 h-16 rounded-full border-2 border-destructive text-destructive hover:bg-destructive hover:text-destructive-foreground"
+              >
                 <X className="h-8 w-8" />
                 <span className="sr-only">Rechazar</span>
               </Button>
@@ -261,7 +295,14 @@ export default function DashboardPage() {
                 Iniciar Viaje
               </Button>
               {showCancelOption && (
-                <Button onClick={handleCancelAfterWait} variant="destructive" className="w-full">
+                <Button 
+                  onClick={() => {
+                    setCancellationType('cancelAfterWait');
+                    setShowCancelDialog(true);
+                  }} 
+                  variant="destructive" 
+                  className="w-full"
+                >
                   Cancelar Viaje
                 </Button>
               )}
@@ -491,6 +532,32 @@ export default function DashboardPage() {
                     <Button asChild>
                         <Link href="/dashboard/wallet">Ir a Billetera</Link>
                     </Button>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
+
+        <AlertDialog open={showCancelDialog} onOpenChange={setShowCancelDialog}>
+            <AlertDialogContent>
+                <AlertDialogHeader>
+                <AlertDialogTitle>Confirmar Cancelación</AlertDialogTitle>
+                <AlertDialogDescription>
+                    Por favor, selecciona el motivo de la cancelación. Esta acción se registrará en tu historial.
+                </AlertDialogDescription>
+                </AlertDialogHeader>
+                <RadioGroup value={cancellationReason} onValueChange={setCancellationReason} className="space-y-2 py-2">
+                    {CANCELLATION_REASONS.map((reason) => (
+                        <div key={reason} className="flex items-center space-x-2">
+                            <RadioGroupItem value={reason} id={reason} />
+                            <Label htmlFor={reason} className="font-normal">{reason}</Label>
+                        </div>
+                    ))}
+                </RadioGroup>
+                <AlertDialogFooter>
+                    <AlertDialogCancel onClick={() => {
+                        setCancellationType(null);
+                        setCancellationReason('');
+                    }}>Volver</AlertDialogCancel>
+                    <AlertDialogAction onClick={handleConfirmCancellation}>Confirmar</AlertDialogAction>
                 </AlertDialogFooter>
             </AlertDialogContent>
         </AlertDialog>
