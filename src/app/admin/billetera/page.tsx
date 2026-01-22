@@ -158,32 +158,30 @@ function DriversWallet() {
                     className="w-full"
                 />
             </div>
-            <ScrollArea className="h-[350px]">
-                <Table>
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead className="px-2">Conductor</TableHead>
-                            <TableHead className="px-2">Placa</TableHead>
-                            <TableHead className="text-right px-2">Saldo</TableHead>
-                            <TableHead className="text-center px-2">Acción</TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {filteredDrivers.map(driver => (
-                            <TableRow key={driver.id}>
-                                <TableCell className="font-medium p-2">{driver.name}</TableCell>
-                                <TableCell className="p-2">{driver.licensePlate}</TableCell>
-                                <TableCell className="text-right font-mono p-2">{formatCurrency(driver.balance)}</TableCell>
-                                <TableCell className="text-center p-2">
-                                    <Button variant="ghost" size="icon" onClick={() => setAdjustingDriver(driver)}>
-                                        <PlusCircle className="h-5 w-5" />
-                                        <span className="sr-only">Ajustar Saldo</span>
-                                    </Button>
-                                </TableCell>
-                            </TableRow>
-                        ))}
-                    </TableBody>
-                </Table>
+            <ScrollArea className="h-[350px] -mx-2 px-2">
+                <div className="space-y-2">
+                    {filteredDrivers.length > 0 ? filteredDrivers.map(driver => (
+                        <Card key={driver.id} className="shadow-sm">
+                            <CardContent className="p-3 flex items-center justify-between gap-2">
+                                <div className="flex-1 min-w-0">
+                                    <p className="font-semibold truncate">{driver.name}</p>
+                                    <p className="text-sm text-muted-foreground">{driver.licensePlate}</p>
+                                </div>
+                                <div className="text-right px-2">
+                                    <p className="font-mono font-semibold">{formatCurrency(driver.balance)}</p>
+                                </div>
+                                <Button variant="ghost" size="icon" className="shrink-0" onClick={() => setAdjustingDriver(driver)}>
+                                    <PlusCircle className="h-5 w-5" />
+                                    <span className="sr-only">Ajustar Saldo</span>
+                                </Button>
+                            </CardContent>
+                        </Card>
+                    )) : (
+                        <div className="text-center text-muted-foreground py-10">
+                            <p>No se encontraron conductores.</p>
+                        </div>
+                    )}
+                </div>
             </ScrollArea>
 
             <Dialog open={!!adjustingDriver} onOpenChange={(open) => !open && setAdjustingDriver(null)}>
