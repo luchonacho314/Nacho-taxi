@@ -410,7 +410,7 @@ function PayoutRequests() {
                 <TableHeader>
                     <TableRow>
                         <TableHead>Portería</TableHead>
-                        <TableHead>Fecha Solicitud</TableHead>
+                        <TableHead className="text-center">Fecha</TableHead>
                         <TableHead className="text-right">Monto</TableHead>
                         <TableHead className="text-center">Estado</TableHead>
                     </TableRow>
@@ -419,12 +419,19 @@ function PayoutRequests() {
                     {requests.map(req => (
                         <TableRow key={req.id}>
                             <TableCell className="font-medium">{req.businessName}</TableCell>
-                            <TableCell className="text-xs text-muted-foreground">{req.requestTime ? format(req.requestTime.toDate(), 'dd/MM/yyyy hh:mm a') : '...'}</TableCell>
+                            <TableCell className="text-xs text-muted-foreground text-center">
+                                {req.requestTime ? (
+                                    <div className="leading-tight">
+                                        <div>{format(req.requestTime.toDate(), 'dd/MM/yyyy')}</div>
+                                        <div className="text-[10px] opacity-80">{format(req.requestTime.toDate(), 'hh:mm a')}</div>
+                                    </div>
+                                ) : '...'}
+                            </TableCell>
                             <TableCell className="text-right font-mono">{formatCurrency(req.amount)}</TableCell>
                             <TableCell className="text-center">
                                 {req.status === 'pending' ? (
                                     <Button size="sm" onClick={() => handleMarkAsPaid(req.id)}>
-                                        <Check className="mr-2 h-4 w-4" /> Marcar Pagado
+                                        <Check className="mr-2 h-4 w-4" /> Pagar
                                     </Button>
                                 ) : (
                                     <Badge variant="secondary">Completado</Badge>
