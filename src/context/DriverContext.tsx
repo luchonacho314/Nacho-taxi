@@ -13,7 +13,7 @@ export type Transaction = {
 
 export type ServiceHistoryItem = {
   id: string;
-  destination: string;
+  pickupLocation: string;
   completionTime: any; // Firestore Timestamp
   status: 'Finalizado' | 'Cancelado';
 };
@@ -109,7 +109,6 @@ export function DriverProvider({ children }: { children: ReactNode }) {
       status: status,
       completionTime: serverTimestamp(),
       pickupLocation: service.pickupLocation,
-      destination: service.destination,
     });
   }, [user, firestore]);
 

@@ -28,15 +28,14 @@
         "businessName": { "type": "string", "description": "Denormalized name of the business that made the request." },
         "requestTime": { "type": "string", "format": "date-time", "description": "Date and time when the taxi request was made." },
         "pickupLocation": { "type": "string", "description": "The pickup location for the taxi." },
-        "destination": { "type": "string", "description": "The destination for the taxi." },
-        "notes": { "type": "string", "description": "Optional notes for the driver." },
+        "paymentMethod": { "type": "string", "description": "The payment method for the service.", "enum": ["Efectivo", "Transferencia", "Corporativo"] },
         "status": { "type": "string", "description": "The current status of the taxi request (e.g., pending, accepted, in transit, completed, cancelled)." },
         "driverId": { "type": "string", "description": "Reference to the TaxiDriver assigned to the request. Can be null if the request is not yet accepted." },
         "driverName": { "type": "string", "description": "Denormalized name of the assigned taxi driver." },
         "driverVehiclePlate": { "type": "string", "description": "Denormalized license plate of the assigned taxi driver." },
         "zone": { "type": "string", "description": "The zone of the pickup location." }
       },
-      "required": ["id", "businessId", "requestTime", "pickupLocation", "destination", "status", "zone", "businessName"]
+      "required": ["id", "businessId", "requestTime", "pickupLocation", "status", "zone", "businessName", "paymentMethod"]
     },
     "TaxiDriver": {
       "$schema": "http://json-schema.org/draft-07/schema#",
@@ -77,10 +76,9 @@
         "taxiRequestId": { "type": "string", "description": "The ID of the original taxi request." },
         "status": { "type": "string", "enum": ["Finalizado", "Cancelado"], "description": "The final status of the service." },
         "completionTime": { "type": "string", "format": "date-time", "description": "Timestamp when the service was completed or cancelled." },
-        "pickupLocation": { "type": "string", "description": "The pickup location." },
-        "destination": { "type": "string", "description": "The destination." }
+        "pickupLocation": { "type": "string", "description": "The pickup location." }
       },
-      "required": ["taxiRequestId", "status", "completionTime", "destination"]
+      "required": ["taxiRequestId", "status", "completionTime", "pickupLocation"]
     },
     "ChatMessage": {
       "$schema": "http://json-schema.org/draft-07/schema#",

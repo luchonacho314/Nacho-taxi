@@ -48,7 +48,7 @@ export default function HistoryPage() {
                     <Card key={service.id} className="shadow-sm">
                       <CardContent className="p-4">
                         <div className="flex justify-between items-start">
-                          <p className="font-semibold text-sm pr-2">{service.destination}</p>
+                          <p className="font-semibold text-sm pr-2">{service.pickupLocation}</p>
                           <Badge variant={service.status === 'Finalizado' ? 'secondary' : 'destructive'} className="whitespace-nowrap">
                             {service.status}
                           </Badge>

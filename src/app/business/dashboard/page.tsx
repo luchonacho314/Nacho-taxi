@@ -14,7 +14,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { MobileFrame } from '@/components/ui/mobile-frame';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { useDriver } from "@/context/DriverContext";
@@ -23,10 +22,12 @@ import { Form, FormControl, FormField, FormItem, FormMessage } from "@/component
 import { useToast } from "@/hooks/use-toast";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { ChatWindow } from "@/components/chat/chat-window";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 const formSchema = z.object({
-  destination: z.string().min(5, { message: "La dirección de destino es muy corta." }),
-  notes: z.string().optional(),
+  paymentMethod: z.string({
+    required_error: "Por favor selecciona un método de pago.",
+  }),
 });
 
 const getStatusVariant = (status: string) => {
@@ -95,8 +96,7 @@ export default function BusinessDashboardPage() {
     const form = useForm<z.infer<typeof formSchema>>({
         resolver: zodResolver(formSchema),
         defaultValues: {
-          destination: "",
-          notes: "",
+          paymentMethod: undefined,
         },
     });
 
@@ -115,8 +115,7 @@ export default function BusinessDashboardPage() {
             businessName: businessData.name,
             pickupLocation: businessData.address,
             zone: businessData.zone,
-            destination: values.destination,
-            notes: values.notes,
+            paymentMethod: values.paymentMethod,
             status: 'pending',
             requestTime: serverTimestamp(),
             driverId: null,
@@ -195,7 +194,7 @@ export default function BusinessDashboardPage() {
                                     Solicitar un Servicio
                                 </CardTitle>
                                 <CardDescription>
-                                    Introduce la dirección de destino para pedir un taxi.
+                                    Selecciona el método de pago para pedir un taxi.
                                 </CardDescription>
                             </CardHeader>
                             <CardContent>
@@ -203,22 +202,22 @@ export default function BusinessDashboardPage() {
                                 <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
                                     <FormField
                                         control={form.control}
-                                        name="destination"
+                                        name="paymentMethod"
                                         render={({ field }) => (
                                             <FormItem>
-                                                <Label htmlFor="destination">Dirección de destino</Label>
-                                                <Input id="destination" placeholder="Ej: Calle 10 # 43A-30" {...field} />
-                                                <FormMessage />
-                                            </FormItem>
-                                        )}
-                                    />
-                                    <FormField
-                                        control={form.control}
-                                        name="notes"
-                                        render={({ field }) => (
-                                            <FormItem>
-                                                <Label htmlFor="notes">Notas para el conductor (opcional)</Label>
-                                                <Input id="notes" placeholder="Ej: Apartamento 501, preguntar por Ana" {...field} />
+                                                <Label>Método de Pago</Label>
+                                                <Select onValueChange={field.onChange} defaultValue={field.value}>
+                                                    <FormControl>
+                                                        <SelectTrigger>
+                                                            <SelectValue placeholder="Selecciona un método de pago" />
+                                                        </SelectTrigger>
+                                                    </FormControl>
+                                                    <SelectContent>
+                                                        <SelectItem value="Efectivo">Efectivo</SelectItem>
+                                                        <SelectItem value="Transferencia">Transferencia</SelectItem>
+                                                        <SelectItem value="Corporativo">Corporativo</SelectItem>
+                                                    </SelectContent>
+                                                </Select>
                                                 <FormMessage />
                                             </FormItem>
                                         )}
@@ -244,7 +243,7 @@ export default function BusinessDashboardPage() {
                                         <Card key={service.id} className={`shadow-sm ${isActive ? 'cursor-pointer hover:bg-muted/50' : ''}`} onClick={isActive ? () => openChat(service) : undefined}>
                                             <CardContent className="p-3 flex justify-between items-center">
                                                 <div className="flex-1 pr-4">
-                                                    <p className="text-sm font-medium truncate">{service.destination}</p>
+                                                    <p className="text-sm font-medium truncate">Pago: {service.paymentMethod}</p>
                                                     <p className="text-xs text-muted-foreground flex items-center pt-1">
                                                         <Clock className="mr-1.5 h-3 w-3" />
                                                         {service.requestTime ? `hace ${formatDistanceToNow(service.requestTime.toDate(), { locale: es })}` : 'Ahora'}
@@ -286,7 +285,7 @@ export default function BusinessDashboardPage() {
                                 <SheetTitle>Chat con Conductor</SheetTitle>
                                 {selectedService && (
                                 <SheetDescription className="truncate">
-                                   Servicio a: {selectedService.destination}
+                                   Servicio desde: {selectedService.pickupLocation}
                                 </SheetDescription>
                                 )}
                             </SheetHeader>

@@ -17,7 +17,7 @@ import { Switch } from '@/components/ui/switch';
 import { MobileFrame } from '@/components/ui/mobile-frame';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/components/ui/alert-dialog";
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 
 const ZONES = ['Norte', 'Sur', 'Este', 'Oeste', 'Centro', 'Laureles'];
 const SERVICE_FEE = 1500;
@@ -320,7 +320,7 @@ export default function DashboardPage() {
       case 'started':
         return {
           title: "Viaje en Curso",
-          description: "Conduce al destino final. Finaliza el viaje al llegar.",
+          description: "Conduce al destino acordado. Finaliza el viaje al llegar.",
           content: (<div className="flex justify-center pt-4"><Button onClick={handleFinishTrip} variant="outline" size="lg" className="h-14 text-lg font-bold border-2 border-foreground">Finalizar Viaje</Button></div>)
         };
       default: return null;
@@ -377,17 +377,22 @@ export default function DashboardPage() {
                     <CardContent className="text-center space-y-4">
                        <div className="relative bg-secondary rounded-md p-4 space-y-2">
                            {serviceStage === 'request' && (
-                            <>
+                            <div className="space-y-2 text-left">
                               <Label className="text-xs text-muted-foreground">Recoger en</Label>
-                              <p className="text-base font-bold pr-8">{serviceRequest.pickupLocation}</p>
-                              <Label className="text-xs text-muted-foreground">Destino</Label>
-                              <p className="text-base font-bold pr-8">{serviceRequest.destination}</p>
-                            </>
+                              <p className="text-base font-bold">{serviceRequest.pickupLocation}</p>
+                              <Label className="text-xs text-muted-foreground">Método de pago</Label>
+                              <p className="text-base font-bold">{serviceRequest.paymentMethod}</p>
+                            </div>
                            )}
                             {serviceStage === 'started' ? (
                                 <p className="text-base font-medium text-center">Recuérdale al usuario revisar sus objetos personales antes de abandonar el vehículo.</p>
                             ) : serviceStage !== 'request' && (
-                                <p className="text-lg font-bold pr-8">{serviceRequest.destination}</p>
+                                <div className="space-y-2 text-left">
+                                     <Label className="text-xs text-muted-foreground">Recoger en</Label>
+                                    <p className="text-lg font-bold pr-8">{serviceRequest.pickupLocation}</p>
+                                    <Label className="text-xs text-muted-foreground">Método de pago</Label>
+                                    <p className="text-base font-medium">{serviceRequest.paymentMethod}</p>
+                                </div>
                             )}
                           {(serviceStage === 'accepted' || serviceStage === 'arrived') && (
                               <DropdownMenu>
