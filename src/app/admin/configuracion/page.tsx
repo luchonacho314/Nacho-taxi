@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useEffect } from 'react';
@@ -94,9 +95,8 @@ export default function ConfiguracionPage() {
                             <Image
                                 src={displayLogo}
                                 alt="Vista previa del logo"
-                                layout="fill"
-                                objectFit="cover"
-                                className="rounded-full"
+                                fill
+                                className="rounded-full object-cover"
                                 unoptimized
                             />
                         ) : (

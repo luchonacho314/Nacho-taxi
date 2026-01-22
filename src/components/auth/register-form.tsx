@@ -1,3 +1,4 @@
+
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -182,8 +183,8 @@ export function RegisterForm() {
                 <Image
                     src={logoUrl}
                     alt="Logo de la aplicación"
-                    layout="fill"
-                    objectFit="cover"
+                    fill
+                    className="object-cover"
                     priority
                     unoptimized
                 />
