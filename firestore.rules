@@ -64,15 +64,12 @@ service cloud.firestore {
     
     // TAXI REQUESTS
     match /taxi_requests/{taxiRequestId} {
-      function isRequestBusinessOwner() {
-          return isBusiness() && resource.data.businessId == request.auth.uid;
-      }
       function isAssignedDriver() {
         return isDriver() && resource.data.driverId == request.auth.uid;
       }
       
       // A user can read a request if they are the business owner, the assigned driver, an admin, or if it's a pending request and they are a driver.
-      allow read: if isAdmin() || isRequestBusinessOwner() || isAssignedDriver() || (isDriver() && resource.data.status == 'pending');
+      allow read: if isAdmin() || (request.auth.uid == resource.data.businessId) || isAssignedDriver() || (isDriver() && resource.data.status == 'pending');
 
       function isRequestBusinessOwnerOnWrite() {
           return isBusiness() && request.resource.data.businessId == request.auth.uid;
@@ -102,7 +99,7 @@ service cloud.firestore {
     // Users can perform list queries if they are a driver, business, or admin.
     // The queries themselves must be filtered on the client to respect the read rules.
     match /taxi_requests {
-      allow list: if isSignedIn();
+      allow list: if isDriver() || isBusiness() || isAdmin();
     }
   }
 }
