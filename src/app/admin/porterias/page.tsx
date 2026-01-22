@@ -194,7 +194,7 @@ export default function PorteriasPage() {
             <Tabs defaultValue="list" className="flex-1 flex flex-col">
                 <TabsList className="grid w-full grid-cols-2">
                     <TabsTrigger value="list">PORTERIAS</TabsTrigger>
-                    <TabsTrigger value="create">Crear Nuevo</TabsTrigger>
+                    <TabsTrigger value="create">CREAR NUEVO</TabsTrigger>
                 </TabsList>
                 <TabsContent value="list" className="flex-1 mt-4 overflow-hidden">
                     <Card className="h-full flex flex-col">
