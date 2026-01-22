@@ -85,8 +85,9 @@ service cloud.firestore {
     }
     
     match /taxi_requests {
-      // LISTS: Users can list requests based on their role. The 'get' rule provides document-level security.
-      allow list: if isBusiness() || isDriver() || isAdmin();
+      // LISTS: Any signed-in user can attempt to list requests. 
+      // The 'get' rule on the document path provides the actual document-level security.
+      allow list: if isSignedIn();
     }
   }
 }
