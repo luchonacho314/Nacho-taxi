@@ -54,7 +54,7 @@ const editBusinessSchema = z.object({
 
 function BusinessesTable({ businesses, isLoading, onStatusChange, onEdit }: { businesses: any[], isLoading: boolean, onStatusChange: (id: string, active: boolean) => void, onEdit: (business: any) => void }) {
     if (isLoading) return <div className="flex justify-center items-center p-8 h-64"><Loader2 className="h-6 w-6 animate-spin" /></div>;
-    if (!businesses || businesses.length === 0) return <p className="text-center text-muted-foreground p-8">No hay negocios registrados.</p>;
+    if (!businesses || businesses.length === 0) return <p className="text-center text-muted-foreground p-8">No hay porterías registradas.</p>;
     
     return (
         <Table>
@@ -119,7 +119,7 @@ export default function PorteriasPage() {
                 console.error("Error fetching businesses:", error);
                 toast({
                     variant: "destructive",
-                    title: "Error al cargar negocios",
+                    title: "Error al cargar porterías",
                     description: error.message || "No se pudieron cargar los datos de las porterías. Revisa los permisos.",
                 });
             } finally {
@@ -155,7 +155,7 @@ export default function PorteriasPage() {
         );
         toast({
             title: "Estado actualizado",
-            description: `El negocio ha sido ${active ? 'activado' : 'desactivado'}.`,
+            description: `La portería ha sido ${active ? 'activada' : 'desactivada'}.`,
         });
     };
 
@@ -179,8 +179,8 @@ export default function PorteriasPage() {
         );
 
         toast({
-            title: "Negocio Actualizado",
-            description: "Los detalles del negocio han sido guardados.",
+            title: "Portería Actualizada",
+            description: "Los detalles de la portería han sido guardados.",
         });
         handleCloseDialog();
     };
@@ -189,18 +189,18 @@ export default function PorteriasPage() {
         <div className="p-4 h-full flex flex-col">
              <div className="space-y-1 mb-4">
                 <h1 className="text-2xl font-bold font-headline tracking-tight">Gestión de Porterías</h1>
-                <p className="text-muted-foreground">Administra los negocios y porterías de la plataforma.</p>
+                <p className="text-muted-foreground">Administra las porterías de la plataforma.</p>
             </div>
             <Tabs defaultValue="list" className="flex-1 flex flex-col">
                 <TabsList className="grid w-full grid-cols-2">
-                    <TabsTrigger value="list">Negocios Registrados</TabsTrigger>
+                    <TabsTrigger value="list">PORTERIAS</TabsTrigger>
                     <TabsTrigger value="create">Crear Nuevo</TabsTrigger>
                 </TabsList>
                 <TabsContent value="list" className="flex-1 mt-4 overflow-hidden">
                     <Card className="h-full flex flex-col">
                         <CardHeader>
-                            <CardTitle>Lista de Negocios</CardTitle>
-                            <CardDescription>Activa, desactiva o edita los negocios para que puedan solicitar servicios.</CardDescription>
+                            <CardTitle>Lista de Porterías</CardTitle>
+                            <CardDescription>Activa, desactiva o edita las porterías para que puedan solicitar servicios.</CardDescription>
                         </CardHeader>
                         <CardContent className="flex-1 overflow-hidden">
                              <ScrollArea className="h-full">
@@ -217,17 +217,17 @@ export default function PorteriasPage() {
                 <TabsContent value="create" className="flex-1 mt-4">
                     <Card>
                         <CardHeader>
-                            <CardTitle>Crear Nueva Portería o Negocio</CardTitle>
-                            <CardDescription>Flujo de trabajo para registrar un nuevo negocio en la plataforma.</CardDescription>
+                            <CardTitle>Crear Nueva Portería</CardTitle>
+                            <CardDescription>Flujo de trabajo para registrar una nueva portería en la plataforma.</CardDescription>
                         </CardHeader>
                         <CardContent className="space-y-4">
                             <p className="text-sm text-muted-foreground">
-                                Para garantizar la seguridad, la creación de una nueva cuenta de negocio (con su correo y contraseña) debe ser realizada directamente por el propietario a través del formulario de registro público.
+                                Para garantizar la seguridad, la creación de una nueva cuenta de portería (con su correo y contraseña) debe ser realizada directamente por el propietario a través del formulario de registro público.
                             </p>
                             <p className="font-semibold text-sm">Tu Flujo de Trabajo como Administrador:</p>
                             <ol className="list-decimal list-inside text-sm space-y-2 text-muted-foreground">
-                                <li>Pide al propietario del negocio que se registre usando el botón de abajo.</li>
-                                <li>Una vez que se hayan registrado, su negocio aparecerá en la pestaña "Negocios Registrados".</li>
+                                <li>Pide al propietario de la portería que se registre usando el botón de abajo.</li>
+                                <li>Una vez que se hayan registrado, su portería aparecerá en la pestaña "PORTERIAS".</li>
                                 <li>Desde allí, podrás **activar**, **desactivar** o **editar** los detalles de su perfil.</li>
                             </ol>
                             
@@ -243,9 +243,9 @@ export default function PorteriasPage() {
             <Dialog open={!!editingBusiness} onOpenChange={(isOpen) => !isOpen && handleCloseDialog()}>
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>Editar Negocio</DialogTitle>
+                        <DialogTitle>Editar Portería</DialogTitle>
                         <DialogDescription>
-                            Actualiza los detalles del negocio. Los cambios se guardarán inmediatamente.
+                            Actualiza los detalles de la portería. Los cambios se guardarán inmediatamente.
                         </DialogDescription>
                     </DialogHeader>
                     {editingBusiness && (
@@ -256,7 +256,7 @@ export default function PorteriasPage() {
                                     name="name"
                                     render={({ field }) => (
                                         <FormItem>
-                                            <FormLabel>Nombre del Negocio</FormLabel>
+                                            <FormLabel>Nombre de la Portería</FormLabel>
                                             <FormControl><Input {...field} /></FormControl>
                                             <FormMessage />
                                         </FormItem>
