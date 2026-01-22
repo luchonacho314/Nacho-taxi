@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo } from 'react';
-import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, where } from 'firebase/firestore';
+import { useMemo, useState, useEffect } from 'react';
+import { useUser, useFirestore } from '@/firebase';
+import { collection, query, where, getDocs } from 'firebase/firestore';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Wallet, Loader2, CheckCircle2, XCircle, Clock } from 'lucide-react';
+import { useToast } from '@/hooks/use-toast';
 
 const SERVICE_COMMISSION = 900;
 
@@ -30,13 +31,34 @@ function StatCard({ title, value, icon: Icon, isLoading }: { title: string, valu
 export default function BilleteraPage() {
     const { user } = useUser();
     const firestore = useFirestore();
+    const { toast } = useToast();
+    const [services, setServices] = useState<any[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
 
-    const servicesQuery = useMemoFirebase(() => {
-        if (!user) return null;
-        return query(collection(firestore, 'taxi_requests'), where('businessId', '==', user.uid));
-    }, [firestore, user]);
+    useEffect(() => {
+        if (!user || !firestore) return;
 
-    const { data: services, isLoading } = useCollection(servicesQuery);
+        async function fetchServices() {
+            setIsLoading(true);
+            try {
+                const q = query(collection(firestore, 'taxi_requests'), where('businessId', '==', user.uid));
+                const querySnapshot = await getDocs(q);
+                const servicesData = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                setServices(servicesData);
+            } catch (error: any) {
+                console.error("Error fetching wallet data:", error);
+                toast({
+                    variant: "destructive",
+                    title: "Error al cargar la billetera",
+                    description: "No se pudieron cargar los datos. Por favor, revisa los permisos de la base de datos.",
+                });
+            } finally {
+                setIsLoading(false);
+            }
+        }
+        
+        fetchServices();
+    }, [user, firestore, toast]);
 
     const stats = useMemo(() => {
         if (!services) {
@@ -85,7 +107,7 @@ export default function BilleteraPage() {
             <Card>
                 <CardHeader>
                     <CardTitle>Resumen de Servicios</CardTitle>
-                    <CardDescription>Estadísticas en tiempo real de tus solicitudes.</CardDescription>
+                    <CardDescription>Estadísticas de tus solicitudes.</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
                      <div className="flex flex-row gap-4">
