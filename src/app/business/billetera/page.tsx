@@ -4,7 +4,7 @@ import { useMemo, useState, useEffect } from 'react';
 import { useUser, useFirestore, updateDocumentNonBlocking } from '@/firebase';
 import { collection, query, where, getDocs, doc } from 'firebase/firestore';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Wallet, Loader2, CheckCircle2, XCircle, Clock, Banknote, Edit, Save, X as XIcon, Send } from 'lucide-react';
+import { Wallet, Loader2, CheckCircle2, XCircle, Clock, Banknote, Edit, Save, X as XIcon, Send, Eye, EyeOff } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useDriver } from '@/context/DriverContext';
 import { Button } from '@/components/ui/button';
@@ -49,6 +49,7 @@ export default function BilleteraPage() {
     const [isLoading, setIsLoading] = useState(true);
     const [isEditing, setIsEditing] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
+    const [statsVisible, setStatsVisible] = useState(false);
     
     const [formData, setFormData] = useState({
         bankAccount: '',
@@ -218,32 +219,40 @@ export default function BilleteraPage() {
             </Card>
 
             <Card>
-                <CardHeader>
-                    <CardTitle>Resumen de Servicios</CardTitle>
-                    <CardDescription>Estadísticas de tus solicitudes.</CardDescription>
+                <CardHeader className="flex flex-row items-start justify-between">
+                    <div>
+                        <CardTitle>Resumen de Servicios</CardTitle>
+                        <CardDescription>Estadísticas de tus solicitudes.</CardDescription>
+                    </div>
+                    <Button variant="ghost" size="icon" onClick={() => setStatsVisible(!statsVisible)} className="h-8 w-8 flex-shrink-0">
+                        {statsVisible ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                        <span className="sr-only">{statsVisible ? 'Ocultar' : 'Mostrar'} estadísticas</span>
+                    </Button>
                 </CardHeader>
-                <CardContent className="space-y-4">
-                     <div className="flex flex-row gap-4">
+                {statsVisible && (
+                    <CardContent className="space-y-4 animate-in fade-in duration-300">
+                        <div className="flex flex-row gap-4">
+                            <StatCard 
+                                title="Finalizados" 
+                                value={stats.completed} 
+                                icon={CheckCircle2}
+                                isLoading={isLoading} 
+                            />
+                            <StatCard 
+                                title="Cancelados" 
+                                value={stats.cancelled} 
+                                icon={XCircle}
+                                isLoading={isLoading}
+                            />
+                        </div>
                         <StatCard 
-                            title="Finalizados" 
-                            value={stats.completed} 
-                            icon={CheckCircle2}
-                            isLoading={isLoading} 
-                        />
-                         <StatCard 
-                            title="Cancelados" 
-                            value={stats.cancelled} 
-                            icon={XCircle}
+                            title="En Curso" 
+                            value={stats.inProgress} 
+                            icon={Clock}
                             isLoading={isLoading}
                         />
-                    </div>
-                     <StatCard 
-                        title="En Curso" 
-                        value={stats.inProgress} 
-                        icon={Clock}
-                        isLoading={isLoading}
-                    />
-                </CardContent>
+                    </CardContent>
+                )}
             </Card>
              <Card className="shadow-sm relative">
                 {!isEditing && (
