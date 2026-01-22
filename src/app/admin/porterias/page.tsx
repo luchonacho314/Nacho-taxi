@@ -1,9 +1,9 @@
 "use client";
 
-import { useFirestore, updateDocumentNonBlocking } from '@/firebase';
+import { useFirestore, useAuth, updateDocumentNonBlocking, setDocumentNonBlocking } from '@/firebase';
 import { collection, doc, getDocs } from 'firebase/firestore';
+import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { Loader2, Edit } from 'lucide-react';
-import Link from 'next/link';
 import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -48,9 +48,21 @@ const ZONES = ['Norte', 'Sur', 'Este', 'Oeste', 'Centro', 'Laureles'];
 const editBusinessSchema = z.object({
   name: z.string().min(1, "El nombre es obligatorio."),
   address: z.string().min(1, "La dirección es obligatoria."),
+  contactName: z.string().min(1, "El nombre de contacto es obligatorio."),
   contactPhone: z.string().min(1, "El teléfono es obligatorio."),
   zone: z.string().min(1, "La zona es obligatoria."),
 });
+
+const createBusinessSchema = z.object({
+    email: z.string().email("El correo electrónico es obligatorio."),
+    password: z.string().min(6, "La contraseña debe tener al menos 6 caracteres."),
+    name: z.string().min(1, "El nombre es obligatorio."),
+    address: z.string().min(1, "La dirección es obligatoria."),
+    contactPhone: z.string().min(1, "El teléfono es obligatorio."),
+    zone: z.string().min(1, "La zona es obligatoria."),
+    contactName: z.string().min(1, "El nombre de contacto es obligatorio."),
+});
+
 
 function BusinessesTable({ businesses, isLoading, onStatusChange, onEdit }: { businesses: any[], isLoading: boolean, onStatusChange: (id: string, active: boolean) => void, onEdit: (business: any) => void }) {
     if (isLoading) return <div className="flex justify-center items-center p-8 h-64"><Loader2 className="h-6 w-6 animate-spin" /></div>;
@@ -101,8 +113,11 @@ function BusinessesTable({ businesses, isLoading, onStatusChange, onEdit }: { bu
 
 export default function PorteriasPage() {
     const firestore = useFirestore();
+    const auth = useAuth();
     const { toast } = useToast();
     
+    const [activeTab, setActiveTab] = useState("list");
+    const [isCreating, setIsCreating] = useState(false);
     const [editingBusiness, setEditingBusiness] = useState<any | null>(null);
     const [businesses, setBusinesses] = useState<any[]>([]);
     const [isLoadingBusinesses, setIsLoadingBusinesses] = useState(true);
@@ -134,11 +149,25 @@ export default function PorteriasPage() {
         resolver: zodResolver(editBusinessSchema),
     });
 
+    const createForm = useForm<z.infer<typeof createBusinessSchema>>({
+        resolver: zodResolver(createBusinessSchema),
+        defaultValues: {
+            email: '',
+            password: '',
+            name: '',
+            address: '',
+            contactPhone: '',
+            zone: '',
+            contactName: '',
+        },
+    });
+
     useEffect(() => {
         if (editingBusiness) {
             form.reset({
                 name: editingBusiness.name || '',
                 address: editingBusiness.address || '',
+                contactName: editingBusiness.contactName || '',
                 contactPhone: editingBusiness.contactPhone || '',
                 zone: editingBusiness.zone || '',
             });
@@ -185,13 +214,75 @@ export default function PorteriasPage() {
         handleCloseDialog();
     };
 
+    const handleCreateBusiness = async (values: z.infer<typeof createBusinessSchema>) => {
+        if (!auth || !firestore) {
+            toast({
+                variant: "destructive",
+                title: "Error",
+                description: "Servicios de autenticación no disponibles.",
+            });
+            return;
+        }
+        setIsCreating(true);
+        try {
+            // Create user in Firebase Auth
+            const userCredential = await createUserWithEmailAndPassword(auth, values.email, values.password);
+            const user = userCredential.user;
+    
+            // Prepare data for Firestore
+            const businessData = {
+                id: user.uid,
+                name: values.name,
+                address: values.address,
+                contactPhone: values.contactPhone,
+                email: values.email,
+                contactName: values.contactName,
+                zone: values.zone,
+                active: true, // New businesses created by admin are active by default
+            };
+    
+            // Create document in Firestore
+            const businessDocRef = doc(firestore, 'businesses', user.uid);
+            setDocumentNonBlocking(businessDocRef, businessData, {});
+            
+            // Optimistically update UI
+            setBusinesses(currentBusinesses => [
+                ...currentBusinesses,
+                { ...businessData, id: user.uid }
+            ]);
+    
+            toast({
+                title: "Portería Creada",
+                description: `La portería "${values.name}" ha sido creada y activada.`,
+            });
+    
+            createForm.reset();
+            setActiveTab('list'); // Switch back to the list view
+    
+        } catch (error: any) {
+            console.error("Error creating business:", error);
+            let errorMessage = "No se pudo crear la cuenta. Por favor, inténtelo de nuevo.";
+            if (error.code === 'auth/email-already-in-use') {
+                errorMessage = "El correo electrónico ya está registrado.";
+            }
+            toast({
+                variant: "destructive",
+                title: "Error al crear la portería",
+                description: errorMessage,
+            });
+        } finally {
+            setIsCreating(false);
+        }
+    };
+    
+
     return (
         <div className="p-4 h-full flex flex-col">
              <div className="space-y-1 mb-4">
                 <h1 className="text-2xl font-bold font-headline tracking-tight">Gestión de Porterías</h1>
                 <p className="text-muted-foreground">Administra las porterías de la plataforma.</p>
             </div>
-            <Tabs defaultValue="list" className="flex-1 flex flex-col">
+            <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col">
                 <TabsList className="grid w-full grid-cols-2">
                     <TabsTrigger value="list">PORTERIAS</TabsTrigger>
                     <TabsTrigger value="create">CREAR NUEVO</TabsTrigger>
@@ -218,24 +309,107 @@ export default function PorteriasPage() {
                     <Card>
                         <CardHeader>
                             <CardTitle>Crear Nueva Portería</CardTitle>
-                            <CardDescription>Flujo de trabajo para registrar una nueva portería en la plataforma.</CardDescription>
+                            <CardDescription>Rellena los datos para registrar una nueva portería en la plataforma.</CardDescription>
                         </CardHeader>
-                        <CardContent className="space-y-4">
-                            <p className="text-sm text-muted-foreground">
-                                Para garantizar la seguridad, la creación de una nueva cuenta de portería (con su correo y contraseña) debe ser realizada directamente por el propietario a través del formulario de registro público.
-                            </p>
-                            <p className="font-semibold text-sm">Tu Flujo de Trabajo como Administrador:</p>
-                            <ol className="list-decimal list-inside text-sm space-y-2 text-muted-foreground">
-                                <li>Pide al propietario de la portería que se registre usando el botón de abajo.</li>
-                                <li>Una vez que se hayan registrado, su portería aparecerá en la pestaña "PORTERIAS".</li>
-                                <li>Desde allí, podrás **activar**, **desactivar** o **editar** los detalles de su perfil.</li>
-                            </ol>
-                            
-                            <Button asChild>
-                                <Link href="/register" target="_blank">
-                                    Abrir Formulario de Registro
-                                </Link>
-                            </Button>
+                        <CardContent>
+                            <Form {...createForm}>
+                                <form onSubmit={createForm.handleSubmit(handleCreateBusiness)} className="space-y-4">
+                                    <FormField
+                                        control={createForm.control}
+                                        name="email"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormLabel>Correo electrónico</FormLabel>
+                                                <FormControl><Input placeholder="porteria@example.com" {...field} /></FormControl>
+                                                <FormMessage />
+                                            </FormItem>
+                                        )}
+                                    />
+                                     <FormField
+                                        control={createForm.control}
+                                        name="password"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormLabel>Contraseña</FormLabel>
+                                                <FormControl><Input type="password" placeholder="••••••••" {...field} /></FormControl>
+                                                <FormMessage />
+                                            </FormItem>
+                                        )}
+                                    />
+                                    <FormField
+                                        control={createForm.control}
+                                        name="name"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormLabel>Nombre de la Portería</FormLabel>
+                                                <FormControl><Input placeholder="Edificio El Roble" {...field} /></FormControl>
+                                                <FormMessage />
+                                            </FormItem>
+                                        )}
+                                    />
+                                     <FormField
+                                        control={createForm.control}
+                                        name="contactName"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormLabel>Nombre de Contacto</FormLabel>
+                                                <FormControl><Input placeholder="Juan Pérez" {...field} /></FormControl>
+                                                <FormMessage />
+                                            </FormItem>
+                                        )}
+                                    />
+                                    <FormField
+                                        control={createForm.control}
+                                        name="address"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormLabel>Dirección</FormLabel>
+                                                <FormControl><Input placeholder="Calle 10 # 43A-20" {...field} /></FormControl>
+                                                <FormMessage />
+                                            </FormItem>
+                                        )}
+                                    />
+                                    <FormField
+                                        control={createForm.control}
+                                        name="contactPhone"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormLabel>Teléfono de Contacto</FormLabel>
+                                                <FormControl><Input placeholder="3001234567" {...field} /></FormControl>
+                                                <FormMessage />
+                                            </FormItem>
+                                        )}
+                                    />
+                                    <FormField
+                                        control={createForm.control}
+                                        name="zone"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                              <FormLabel>Zona</FormLabel>
+                                              <Select onValueChange={field.onChange} value={field.value}>
+                                                <FormControl>
+                                                  <SelectTrigger>
+                                                    <SelectValue placeholder="Selecciona una zona" />
+                                                  </SelectTrigger>
+                                                </FormControl>
+                                                <SelectContent>
+                                                  {ZONES.map((zone) => (
+                                                    <SelectItem key={zone} value={zone}>
+                                                      Zona {zone}
+                                                    </SelectItem>
+                                                  ))}
+                                                </SelectContent>
+                                              </Select>
+                                              <FormMessage />
+                                            </FormItem>
+                                          )}
+                                    />
+                                    <Button type="submit" className="w-full" disabled={isCreating}>
+                                        {isCreating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                        Crear Portería
+                                    </Button>
+                                </form>
+                            </Form>
                         </CardContent>
                     </Card>
                 </TabsContent>
@@ -257,6 +431,17 @@ export default function PorteriasPage() {
                                     render={({ field }) => (
                                         <FormItem>
                                             <FormLabel>Nombre de la Portería</FormLabel>
+                                            <FormControl><Input {...field} /></FormControl>
+                                            <FormMessage />
+                                        </FormItem>
+                                    )}
+                                />
+                                 <FormField
+                                    control={form.control}
+                                    name="contactName"
+                                    render={({ field }) => (
+                                        <FormItem>
+                                            <FormLabel>Nombre de Contacto</FormLabel>
                                             <FormControl><Input {...field} /></FormControl>
                                             <FormMessage />
                                         </FormItem>
