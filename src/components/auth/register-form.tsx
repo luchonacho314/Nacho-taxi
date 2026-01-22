@@ -36,7 +36,7 @@ const ZONES = ['Norte', 'Sur', 'Este', 'Oeste', 'Centro', 'Laureles'];
 const formSchema = z.object({
   email: z.string().email({ message: "Por favor, introduce un correo electrónico válido." }),
   password: z.string().min(6, { message: "La contraseña debe tener al menos 6 caracteres." }),
-  role: z.enum(["conductor", "admin", "negocio"], {
+  role: z.enum(["conductor", "negocio"], {
     required_error: "Debes seleccionar un tipo de cuenta.",
   }),
   fullName: z.string().optional(),
@@ -74,14 +74,6 @@ const formSchema = z.object({
         }
         if (!data.contactNumber) {
             ctx.addIssue({ code: z.ZodIssueCode.custom, message: "El número de contacto es obligatorio.", path: ['contactNumber'] });
-        }
-    }
-    if (data.role === 'admin') {
-        if (!data.fullName) {
-            ctx.addIssue({ code: z.ZodIssueCode.custom, message: "El nombre completo es obligatorio.", path: ['fullName'] });
-        }
-        if (!data.mobileNumber) {
-            ctx.addIssue({ code: z.ZodIssueCode.custom, message: "El número de móvil es obligatorio.", path: ['mobileNumber'] });
         }
     }
 });
@@ -146,16 +138,6 @@ export function RegisterForm() {
             role: 'negocio',
         };
         setDocumentNonBlocking(businessDocRef, businessData, {});
-      } else if (values.role === 'admin') {
-        const adminDocRef = doc(firestore, `admins/${user.uid}`);
-        const adminData = {
-          id: user.uid,
-          email: values.email,
-          role: 'admin',
-          name: values.fullName,
-          mobileNumber: values.mobileNumber,
-        };
-        setDocumentNonBlocking(adminDocRef, adminData, {});
       }
       
       toast({
@@ -235,7 +217,6 @@ export function RegisterForm() {
                     </FormControl>
                     <SelectContent>
                       <SelectItem value="conductor">Conductor</SelectItem>
-                      <SelectItem value="admin">Administrador</SelectItem>
                       <SelectItem value="negocio">Portería o Negocio</SelectItem>
                     </SelectContent>
                   </Select>
@@ -357,32 +338,6 @@ export function RegisterForm() {
               </>
             )}
 
-            {role === 'admin' && (
-              <>
-                <FormField
-                  control={form.control}
-                  name="fullName"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Nombre completo</FormLabel>
-                      <FormControl><Input placeholder="John Doe" {...field} value={field.value ?? ''} /></FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="mobileNumber"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Número de móvil</FormLabel>
-                      <FormControl><Input placeholder="3001234567" {...field} value={field.value ?? ''} /></FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </>
-            )}
             
             <Button type="submit" className="w-full !mt-6 text-lg font-semibold py-6">
               Crear Cuenta
