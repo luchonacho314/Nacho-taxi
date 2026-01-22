@@ -50,6 +50,7 @@ export default function BilleteraPage() {
     const [isEditing, setIsEditing] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     const [statsVisible, setStatsVisible] = useState(false);
+    const [paymentDetailsVisible, setPaymentDetailsVisible] = useState(false);
     
     const [formData, setFormData] = useState({
         bankAccount: '',
@@ -255,69 +256,80 @@ export default function BilleteraPage() {
                 )}
             </Card>
              <Card className="shadow-sm relative">
-                {!isEditing && (
-                    <Button variant="ghost" size="icon" className="absolute top-2 right-2 h-8 w-8" onClick={() => setIsEditing(true)}>
-                        <Edit className="h-4 w-4" />
-                        <span className="sr-only">Editar Datos</span>
-                    </Button>
-                )}
-                 <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                        <Banknote className="h-5 w-5" />
-                        Mis Datos de Pago
-                    </CardTitle>
-                    <CardDescription>Esta es la información a donde se enviarán tus pagos acumulados.</CardDescription>
+                <CardHeader className="flex flex-row items-start justify-between">
+                    <div>
+                        <CardTitle className="flex items-center gap-2">
+                            <Banknote className="h-5 w-5" />
+                            Mis Datos de Pago
+                        </CardTitle>
+                        <CardDescription>Información para recibir tus pagos.</CardDescription>
+                    </div>
+                    <div className="flex items-center gap-1">
+                        {paymentDetailsVisible && !isEditing && (
+                            <Button variant="ghost" size="icon" className="h-8 w-8 flex-shrink-0" onClick={() => setIsEditing(true)}>
+                                <Edit className="h-4 w-4" />
+                                <span className="sr-only">Editar Datos</span>
+                            </Button>
+                        )}
+                        <Button variant="ghost" size="icon" onClick={() => setPaymentDetailsVisible(!paymentDetailsVisible)} className="h-8 w-8 flex-shrink-0">
+                            {paymentDetailsVisible ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                            <span className="sr-only">{paymentDetailsVisible ? 'Ocultar' : 'Mostrar'} datos de pago</span>
+                        </Button>
+                    </div>
                 </CardHeader>
-                <CardContent>
-                    {isEditing ? (
-                        <form className="space-y-4">
-                            <div className="space-y-1">
-                                <Label htmlFor="accountHolder">Nombre del Titular</Label>
-                                <Input id="accountHolder" name="accountHolder" value={formData.accountHolder} onChange={handleInputChange} />
+                
+                {paymentDetailsVisible && (
+                    <CardContent className="animate-in fade-in duration-300">
+                        {isEditing ? (
+                            <form className="space-y-4">
+                                <div className="space-y-1">
+                                    <Label htmlFor="accountHolder">Nombre del Titular</Label>
+                                    <Input id="accountHolder" name="accountHolder" value={formData.accountHolder} onChange={handleInputChange} />
+                                </div>
+                                <div className="space-y-1">
+                                    <Label htmlFor="bankName">Entidad Bancaria</Label>
+                                    <Input id="bankName" name="bankName" value={formData.bankName} onChange={handleInputChange} />
+                                </div>
+                                <div className="space-y-1">
+                                    <Label htmlFor="bankAccount">Número de Cuenta</Label>
+                                    <Input id="bankAccount" name="bankAccount" value={formData.bankAccount} onChange={handleInputChange} />
+                                </div>
+                                <div className="space-y-1">
+                                    <Label htmlFor="accountType">Tipo de Cuenta</Label>
+                                    <Select name="accountType" value={formData.accountType} onValueChange={(value) => handleSelectChange('accountType', value)}>
+                                        <SelectTrigger>
+                                            <SelectValue placeholder="Selecciona un tipo" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="Ahorros">Ahorros</SelectItem>
+                                            <SelectItem value="Corriente">Corriente</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                                <div className="flex gap-2 pt-4">
+                                    <Button type="button" variant="outline" className="w-full" onClick={handleCancel} disabled={isSaving}>
+                                        <XIcon className="mr-2 h-4 w-4" />
+                                        Cancelar
+                                    </Button>
+                                    <Button type="button" className="w-full" onClick={handleSave} disabled={isSaving}>
+                                        {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                                        Guardar
+                                    </Button>
+                                </div>
+                            </form>
+                        ) : (
+                            <>
+                            <Separator className="my-4"/>
+                            <div className="divide-y">
+                                <InfoItem label="Nombre del Titular" value={businessData?.accountHolder} />
+                                <InfoItem label="Entidad Bancaria" value={businessData?.bankName} />
+                                <InfoItem label="Número de Cuenta" value={businessData?.bankAccount} />
+                                <InfoItem label="Tipo de Cuenta" value={businessData?.accountType} />
                             </div>
-                            <div className="space-y-1">
-                                <Label htmlFor="bankName">Entidad Bancaria</Label>
-                                <Input id="bankName" name="bankName" value={formData.bankName} onChange={handleInputChange} />
-                            </div>
-                            <div className="space-y-1">
-                                <Label htmlFor="bankAccount">Número de Cuenta</Label>
-                                <Input id="bankAccount" name="bankAccount" value={formData.bankAccount} onChange={handleInputChange} />
-                            </div>
-                            <div className="space-y-1">
-                                <Label htmlFor="accountType">Tipo de Cuenta</Label>
-                                <Select name="accountType" value={formData.accountType} onValueChange={(value) => handleSelectChange('accountType', value)}>
-                                    <SelectTrigger>
-                                        <SelectValue placeholder="Selecciona un tipo" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="Ahorros">Ahorros</SelectItem>
-                                        <SelectItem value="Corriente">Corriente</SelectItem>
-                                    </SelectContent>
-                                </Select>
-                            </div>
-                             <div className="flex gap-2 pt-4">
-                                <Button type="button" variant="outline" className="w-full" onClick={handleCancel} disabled={isSaving}>
-                                    <XIcon className="mr-2 h-4 w-4" />
-                                    Cancelar
-                                </Button>
-                                 <Button type="button" className="w-full" onClick={handleSave} disabled={isSaving}>
-                                     {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-                                    Guardar
-                                </Button>
-                            </div>
-                        </form>
-                    ) : (
-                        <>
-                        <Separator className="my-4"/>
-                        <div className="divide-y">
-                            <InfoItem label="Nombre del Titular" value={businessData?.accountHolder} />
-                            <InfoItem label="Entidad Bancaria" value={businessData?.bankName} />
-                            <InfoItem label="Número de Cuenta" value={businessData?.bankAccount} />
-                            <InfoItem label="Tipo de Cuenta" value={businessData?.accountType} />
-                        </div>
-                        </>
-                    )}
-                </CardContent>
+                            </>
+                        )}
+                    </CardContent>
+                )}
             </Card>
         </div>
     );
