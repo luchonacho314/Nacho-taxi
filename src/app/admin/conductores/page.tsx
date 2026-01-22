@@ -204,7 +204,7 @@ export default function ConductoresPage() {
             </div>
             <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col">
                  <TabsList className="grid w-full grid-cols-2">
-                    <TabsTrigger value="list">LISTA DE CONDUCTORES</TabsTrigger>
+                    <TabsTrigger value="list">CONDUCTORES</TabsTrigger>
                     <TabsTrigger value="create">CREAR NUEVO</TabsTrigger>
                 </TabsList>
                 <TabsContent value="list" className="flex-1 mt-4 overflow-hidden">
