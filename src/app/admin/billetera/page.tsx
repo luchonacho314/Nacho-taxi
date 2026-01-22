@@ -457,7 +457,7 @@ export default function BilleteraPage() {
                 <TabsList className="grid w-full grid-cols-3">
                     <TabsTrigger value="conductores">Conductores</TabsTrigger>
                     <TabsTrigger value="porterias">Porterías</TabsTrigger>
-                    <TabsTrigger value="solicitudes">Solicitudes de Pago</TabsTrigger>
+                    <TabsTrigger value="solicitudes">Pagos</TabsTrigger>
                 </TabsList>
                 <TabsContent value="conductores" className="flex-1 mt-4 overflow-hidden">
                     <Card className="h-full flex flex-col">
@@ -484,7 +484,7 @@ export default function BilleteraPage() {
                  <TabsContent value="solicitudes" className="flex-1 mt-4 overflow-hidden">
                     <Card className="h-full flex flex-col">
                         <CardHeader>
-                            <CardTitle>Solicitudes de Pago de Porterías</CardTitle>
+                            <CardTitle>Pagos de Porterías</CardTitle>
                             <CardDescription>Revisa y procesa las solicitudes de pago pendientes.</CardDescription>
                         </CardHeader>
                         <CardContent className="flex-1 overflow-hidden">
