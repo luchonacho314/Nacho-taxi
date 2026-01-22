@@ -22,7 +22,7 @@ export default function WalletPage() {
   const { balance, transactions, isLoadingTransactions } = useDriver();
   const { toast } = useToast();
 
-  const accountNumber = '3146852477';
+  const accountNumber = '3146852417';
 
   const handleCopy = () => {
     navigator.clipboard.writeText(accountNumber);
