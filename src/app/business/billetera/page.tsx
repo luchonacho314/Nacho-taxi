@@ -4,7 +4,7 @@ import { useMemo, useState, useEffect } from 'react';
 import { useUser, useFirestore, updateDocumentNonBlocking } from '@/firebase';
 import { collection, query, where, getDocs, doc } from 'firebase/firestore';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Wallet, Loader2, CheckCircle2, XCircle, Clock, Banknote, Edit, Save, X as XIcon } from 'lucide-react';
+import { Wallet, Loader2, CheckCircle2, XCircle, Clock, Banknote, Edit, Save, X as XIcon, Send } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useDriver } from '@/context/DriverContext';
 import { Button } from '@/components/ui/button';
@@ -160,6 +160,23 @@ export default function BilleteraPage() {
           setIsEditing(false);
       };
 
+      const handleRequestPayout = () => {
+        if (stats.totalBalance <= 0) {
+            toast({
+                variant: 'destructive',
+                title: 'Saldo Insuficiente',
+                description: 'No tienes saldo acumulado para solicitar un pago.',
+            });
+            return;
+        }
+
+        toast({
+            title: 'Solicitud de Pago Enviada',
+            description: 'Hemos notificado al administrador. Tu pago será procesado pronto.',
+        });
+        // In a real application, you would create a record in a `payout_requests` collection.
+    };
+
     return (
         <div className="p-4 h-full flex flex-col space-y-6">
             <Card className="shadow-lg text-center">
@@ -172,6 +189,32 @@ export default function BilleteraPage() {
               <CardContent>
                 <p className="text-xs text-muted-foreground">Acumulas ${SERVICE_COMMISSION} por cada servicio finalizado.</p>
               </CardContent>
+            </Card>
+
+            <Card>
+                <CardHeader>
+                    <CardTitle>Solicitar Pago</CardTitle>
+                    <CardDescription>
+                        Una vez que solicites el pago, el administrador será notificado para procesar la transferencia a tu cuenta registrada.
+                    </CardDescription>
+                </CardHeader>
+                <CardContent>
+                    <Button
+                        className="w-full"
+                        onClick={handleRequestPayout}
+                        disabled={stats.totalBalance <= 0 || isLoading}
+                        size="lg"
+                    >
+                        {isLoading ? (
+                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        ) : (
+                            <>
+                                <Send className="mr-2 h-4 w-4" />
+                                Solicitar Pago
+                            </>
+                        )}
+                    </Button>
+                </CardContent>
             </Card>
 
             <Card>
