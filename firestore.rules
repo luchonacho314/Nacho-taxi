@@ -31,7 +31,9 @@ service cloud.firestore {
 
     // ADMINS
     match /admins/{adminId} {
-      allow read, write: if isOwner(adminId);
+      allow get: if isSignedIn();
+      allow list: if isAdmin();
+      allow write: if isOwner(adminId);
     }
     
     // BUSINESSES
