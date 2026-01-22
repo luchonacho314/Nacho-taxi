@@ -5,7 +5,8 @@ import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, CarTaxiFront } from "lucide-react";
+import Image from "next/image";
+import { ArrowLeft } from "lucide-react";
 import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { doc } from 'firebase/firestore';
 import { initializeFirebase, setDocumentNonBlocking } from '@/firebase';
@@ -168,8 +169,14 @@ export function RegisterForm() {
           <ArrowLeft className="h-6 w-6" />
           <span className="sr-only">Volver a inicio de sesión</span>
         </Link>
-        <div className="mx-auto mb-4 rounded-full bg-primary/10 p-3">
-            <CarTaxiFront className="h-10 w-10 text-primary" />
+        <div className="relative mx-auto mb-4 h-24 w-24 overflow-hidden rounded-full">
+            <Image
+                src="https://picsum.photos/seed/logo/200/200" // Placeholder
+                alt="Logo de la aplicación"
+                layout="fill"
+                objectFit="cover"
+                priority
+            />
         </div>
         <CardTitle className="text-2xl font-bold font-headline">Crear Cuenta</CardTitle>
         <CardDescription>Regístrate para empezar a usar la aplicación.</CardDescription>
@@ -183,9 +190,7 @@ export function RegisterForm() {
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Correo electrónico</FormLabel>
-                  <FormControl>
-                    <Input placeholder="tu@correo.com" {...field} />
-                  </FormControl>
+                  <FormControl><Input placeholder="tu@correo.com" {...field} /></FormControl>
                   <FormMessage />
                 </FormItem>
               )}

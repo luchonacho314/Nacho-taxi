@@ -4,9 +4,10 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { useRouter } from "next/navigation";
-import { CarTaxiFront, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import Link from "next/link";
 import React from "react";
+import Image from "next/image";
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { initializeFirebase } from '@/firebase';
@@ -115,8 +116,14 @@ export function LoginForm() {
   return (
     <Card className="w-full max-w-sm shadow-xl">
       <CardHeader className="text-center">
-        <div className="mx-auto mb-4 rounded-full bg-primary/10 p-3">
-            <CarTaxiFront className="h-10 w-10 text-primary" />
+        <div className="relative mx-auto mb-4 h-24 w-24 overflow-hidden rounded-full">
+            <Image
+                src="https://picsum.photos/seed/logo/200/200" // Placeholder
+                alt="Logo de la aplicación"
+                layout="fill"
+                objectFit="cover"
+                priority
+            />
         </div>
         <CardTitle className="text-2xl font-bold font-headline">Nacho taxi</CardTitle>
         <CardDescription>Inicia sesión para gestionar tus turnos.</CardDescription>
