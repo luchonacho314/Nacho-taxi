@@ -115,7 +115,7 @@ export function RegisterForm() {
       const user = userCredential.user;
 
       if (values.role === 'conductor') {
-        const driverDocRef = doc(firestore, `taxi_drivers/${user.uid}`);
+        const driverDocRef = doc(firestore, `taxi_drivers/${'user'}.uid`);
         const driverData = {
           id: user.uid,
           name: values.fullName,
@@ -131,7 +131,7 @@ export function RegisterForm() {
         };
         setDocumentNonBlocking(driverDocRef, driverData, {});
       } else if (values.role === 'negocio') {
-        const businessDocRef = doc(firestore, `businesses/${user.uid}`);
+        const businessDocRef = doc(firestore, `businesses/${'user'}.uid`);
         const businessData = {
             id: user.uid,
             name: values.businessName,
@@ -185,6 +185,7 @@ export function RegisterForm() {
                     layout="fill"
                     objectFit="cover"
                     priority
+                    unoptimized
                 />
             )}
         </div>

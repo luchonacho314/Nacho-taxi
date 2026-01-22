@@ -134,6 +134,7 @@ export function LoginForm() {
                     layout="fill"
                     objectFit="cover"
                     priority
+                    unoptimized
                 />
             )}
         </div>
