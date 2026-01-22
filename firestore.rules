@@ -55,8 +55,8 @@ service cloud.firestore {
     
     // TAXI REQUESTS
     match /taxi_requests/{taxiRequestId} {
-      // READS: A business can only read their own requests. A driver can read requests assigned to them or any pending ones. An admin can read all.
-      allow read: if (request.auth.uid == resource.data.businessId) ||
+      // GET: A business can only get their own requests. A driver can get requests assigned to them or any pending ones. An admin can get all.
+      allow get: if (isBusiness() && resource.data.businessId == request.auth.uid) ||
                    (isDriver() && (resource.data.driverId == request.auth.uid || resource.data.status == 'pending')) ||
                    isAdmin();
 
@@ -85,8 +85,8 @@ service cloud.firestore {
     }
     
     match /taxi_requests {
-      // LISTS: Users can list requests based on their role. The 'read' rule above provides document-level security.
-      allow list: if isSignedIn();
+      // LISTS: Users can list requests based on their role. The 'get' rule provides document-level security.
+      allow list: if isBusiness() || isDriver() || isAdmin();
     }
   }
 }
