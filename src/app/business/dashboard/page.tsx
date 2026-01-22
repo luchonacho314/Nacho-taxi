@@ -96,7 +96,7 @@ export default function BusinessDashboardPage() {
     const form = useForm<z.infer<typeof formSchema>>({
         resolver: zodResolver(formSchema),
         defaultValues: {
-          paymentMethod: undefined,
+          paymentMethod: "Efectivo",
         },
     });
 
@@ -206,7 +206,7 @@ export default function BusinessDashboardPage() {
                                                 <Select onValueChange={field.onChange} defaultValue={field.value}>
                                                     <FormControl>
                                                         <SelectTrigger>
-                                                            <SelectValue placeholder="Selecciona un método de pago" />
+                                                            <SelectValue />
                                                         </SelectTrigger>
                                                     </FormControl>
                                                     <SelectContent>
