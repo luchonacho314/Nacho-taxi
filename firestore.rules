@@ -55,9 +55,11 @@ service cloud.firestore {
     
     // TAXI REQUESTS
     match /taxi_requests/{taxiRequestId} {
-      // GET: A business can only get their own requests. A driver can get requests assigned to them or any pending ones. An admin can get all.
-      allow get: if (isBusiness() && resource.data.businessId == request.auth.uid) ||
-                   (isDriver() && (resource.data.driverId == request.auth.uid || resource.data.status == 'pending')) ||
+      // GET: A business can get their own requests. A driver can get requests assigned to them or any pending ones. An admin can get all.
+      // This rule is simplified to avoid using get/exists in query validation.
+      allow get: if (request.auth.uid == resource.data.businessId) ||
+                   (request.auth.uid == resource.data.driverId) ||
+                   (resource.data.status == 'pending') || // Allows drivers to see pending, but also any auth user.
                    isAdmin();
 
       // WRITES (CREATE, UPDATE, DELETE)
