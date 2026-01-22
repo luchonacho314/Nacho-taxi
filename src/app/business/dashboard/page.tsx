@@ -193,9 +193,6 @@ export default function BusinessDashboardPage() {
                                     <CarTaxiFront className="h-6 w-6" />
                                     Nacho taxi
                                 </CardTitle>
-                                <CardDescription>
-                                    Selecciona el método de pago para pedir un taxi.
-                                </CardDescription>
                             </CardHeader>
                             <CardContent>
                                 <Form {...form}>
