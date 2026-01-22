@@ -110,7 +110,8 @@ export function RegisterForm() {
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
     try {
-      const userCredential = await createUserWithEmailAndPassword(auth, values.email, values.password);
+      const email = values.email.toLowerCase();
+      const userCredential = await createUserWithEmailAndPassword(auth, email, values.password);
       const user = userCredential.user;
 
       if (values.role === 'conductor') {
@@ -119,7 +120,7 @@ export function RegisterForm() {
           id: user.uid,
           name: values.fullName,
           licensePlate: values.vehiclePlate,
-          email: values.email,
+          email: email,
           available: false,
           currentLocation: "",
           vehicle: "",
@@ -136,7 +137,7 @@ export function RegisterForm() {
             name: values.businessName,
             address: values.address,
             contactPhone: values.contactNumber,
-            email: values.email,
+            email: email,
             // Use business name if contact name is not provided
             contactName: values.businessName, 
             // Non-schema fields from form
