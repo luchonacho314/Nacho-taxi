@@ -18,9 +18,8 @@ service cloud.firestore {
     function isBusiness() {
       return isSignedIn() && exists(/databases/$(database)/documents/businesses/$(request.auth.uid));
     }
-
+    
     function isAdmin() {
-      // Hardcode the admin email for maximum reliability.
       return request.auth.token.email == 'admin@example.com';
     }
     
@@ -33,7 +32,7 @@ service cloud.firestore {
     match /businesses/{businessId} {
         // Any signed-in user can read their own profile to check roles.
         // Admins can read any profile.
-        allow get: if isOwner(businessId) || isAdmin();
+        allow get: if isSignedIn();
         // Admins or the business owner can write.
         allow write: if isAdmin() || isOwner(businessId);
     }
@@ -46,7 +45,7 @@ service cloud.firestore {
     match /taxi_drivers/{taxiDriverId} {
         // Any signed-in user can read their own profile to check roles.
         // Admins can read any profile.
-        allow get: if isOwner(taxiDriverId) || isAdmin();
+        allow get: if isSignedIn();
         // Admin or driver owner can write to their document
         allow write: if isOwner(taxiDriverId) || isAdmin();
 
@@ -103,7 +102,7 @@ service cloud.firestore {
     // Users can perform list queries if they are a driver, business, or admin.
     // The queries themselves must be filtered on the client to respect the read rules.
     match /taxi_requests {
-      allow list: if isDriver() || isBusiness() || isAdmin();
+      allow list: if isSignedIn();
     }
   }
 }
