@@ -313,7 +313,7 @@ function BusinessesWallet() {
                     <TableHeader>
                         <TableRow>
                             <TableHead>Portería</TableHead>
-                            <TableHead className="text-right">Saldo Acumulado</TableHead>
+                            <TableHead className="text-right">Acumulado</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
