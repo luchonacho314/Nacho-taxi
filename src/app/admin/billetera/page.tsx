@@ -162,19 +162,19 @@ function DriversWallet() {
                 <Table>
                     <TableHeader>
                         <TableRow>
-                            <TableHead>Conductor</TableHead>
-                            <TableHead>Placa</TableHead>
-                            <TableHead className="text-right">Saldo</TableHead>
-                            <TableHead className="text-center">Acción</TableHead>
+                            <TableHead className="px-2">Conductor</TableHead>
+                            <TableHead className="px-2">Placa</TableHead>
+                            <TableHead className="text-right px-2">Saldo</TableHead>
+                            <TableHead className="text-center px-2">Acción</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
                         {filteredDrivers.map(driver => (
                             <TableRow key={driver.id}>
-                                <TableCell className="font-medium">{driver.name}</TableCell>
-                                <TableCell>{driver.licensePlate}</TableCell>
-                                <TableCell className="text-right font-mono">{formatCurrency(driver.balance)}</TableCell>
-                                <TableCell className="text-center">
+                                <TableCell className="font-medium p-2">{driver.name}</TableCell>
+                                <TableCell className="p-2">{driver.licensePlate}</TableCell>
+                                <TableCell className="text-right font-mono p-2">{formatCurrency(driver.balance)}</TableCell>
+                                <TableCell className="text-center p-2">
                                     <Button variant="ghost" size="icon" onClick={() => setAdjustingDriver(driver)}>
                                         <PlusCircle className="h-5 w-5" />
                                         <span className="sr-only">Ajustar Saldo</span>
