@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useEffect, useMemo } from 'react';
@@ -439,7 +440,7 @@ function PayoutRequests() {
                     ))}
                     {requests.length === 0 && (
                         <TableRow>
-                            <TableCell colSpan={4} className="h-24 text-center">
+                            <TableCell colSpan={4} className="h-24">
                                 No hay solicitudes de pago.
                             </TableCell>
                         </TableRow>
