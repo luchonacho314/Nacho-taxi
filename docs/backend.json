@@ -13,7 +13,11 @@
         "contactPhone": { "type": "string", "description": "Phone number of the contact person at the business or porteria." },
         "email": { "type": "string", "description": "Email address of the business or porteria for communication purposes.", "format": "email" },
         "zone": { "type": "string", "description": "The zone where the business is located." },
-        "active": { "type": "boolean", "description": "Indicates if the business is active and can request services." }
+        "active": { "type": "boolean", "description": "Indicates if the business is active and can request services." },
+        "bankAccount": { "type": "string", "description": "The bank account number for payments." },
+        "bankName": { "type": "string", "description": "The name of the bank." },
+        "accountHolder": { "type": "string", "description": "The name of the bank account holder." },
+        "accountType": { "type": "string", "enum": ["Ahorros", "Corriente"], "description": "The type of the bank account." }
       },
       "required": ["id", "name", "address", "contactPhone", "email", "zone"]
     },

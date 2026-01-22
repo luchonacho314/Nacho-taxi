@@ -1,11 +1,17 @@
 "use client";
 
 import { useMemo, useState, useEffect } from 'react';
-import { useUser, useFirestore } from '@/firebase';
-import { collection, query, where, getDocs } from 'firebase/firestore';
+import { useUser, useFirestore, updateDocumentNonBlocking } from '@/firebase';
+import { collection, query, where, getDocs, doc } from 'firebase/firestore';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Wallet, Loader2, CheckCircle2, XCircle, Clock } from 'lucide-react';
+import { Wallet, Loader2, CheckCircle2, XCircle, Clock, Banknote, Edit, Save, X as XIcon } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { useDriver } from '@/context/DriverContext';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Separator } from '@/components/ui/separator';
 
 const SERVICE_COMMISSION = 900;
 
@@ -27,13 +33,40 @@ function StatCard({ title, value, icon: Icon, isLoading }: { title: string, valu
     )
 }
 
+const InfoItem = ({ label, value }: { label: string, value: string | undefined }) => (
+    <div className="flex justify-between items-center py-2">
+      <p className="text-sm text-muted-foreground">{label}</p>
+      <p className="font-medium text-sm break-words">{value || 'No establecido'}</p>
+    </div>
+  );
 
 export default function BilleteraPage() {
     const { user } = useUser();
     const firestore = useFirestore();
     const { toast } = useToast();
+    const { businessData } = useDriver();
     const [services, setServices] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(true);
+    const [isEditing, setIsEditing] = useState(false);
+    const [isSaving, setIsSaving] = useState(false);
+    
+    const [formData, setFormData] = useState({
+        bankAccount: '',
+        bankName: '',
+        accountHolder: '',
+        accountType: '',
+    });
+
+    useEffect(() => {
+        if (businessData) {
+          setFormData({
+            bankAccount: businessData.bankAccount || '',
+            bankName: businessData.bankName || '',
+            accountHolder: businessData.accountHolder || '',
+            accountType: businessData.accountType || '',
+          });
+        }
+      }, [businessData]);
 
     useEffect(() => {
         if (!user || !firestore) return;
@@ -90,6 +123,43 @@ export default function BilleteraPage() {
         minimumFractionDigits: 0 
     }).format(stats.totalBalance);
 
+    const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const { name, value } = e.target;
+        setFormData(prev => ({ ...prev, [name]: value }));
+    };
+
+    const handleSelectChange = (name: string, value: string) => {
+        setFormData(prev => ({ ...prev, [name]: value }));
+    };
+
+    const handleSave = () => {
+        if (!user || !firestore) return;
+        setIsSaving(true);
+        
+        const businessDocRef = doc(firestore, 'businesses', user.uid);
+        updateDocumentNonBlocking(businessDocRef, formData);
+        
+        toast({
+          title: 'Datos bancarios actualizados',
+          description: 'Tu información de pago ha sido guardada.',
+        });
+        
+        setIsSaving(false);
+        setIsEditing(false);
+      };
+      
+      const handleCancel = () => {
+          if (businessData) {
+            setFormData({
+                bankAccount: businessData.bankAccount || '',
+                bankName: businessData.bankName || '',
+                accountHolder: businessData.accountHolder || '',
+                accountType: businessData.accountType || '',
+            });
+          }
+          setIsEditing(false);
+      };
+
     return (
         <div className="p-4 h-full flex flex-col space-y-6">
             <Card className="shadow-lg text-center">
@@ -130,6 +200,71 @@ export default function BilleteraPage() {
                         icon={Clock}
                         isLoading={isLoading}
                     />
+                </CardContent>
+            </Card>
+             <Card className="shadow-sm relative">
+                {!isEditing && (
+                    <Button variant="ghost" size="icon" className="absolute top-2 right-2 h-8 w-8" onClick={() => setIsEditing(true)}>
+                        <Edit className="h-4 w-4" />
+                        <span className="sr-only">Editar Datos</span>
+                    </Button>
+                )}
+                 <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                        <Banknote className="h-5 w-5" />
+                        Mis Datos de Pago
+                    </CardTitle>
+                    <CardDescription>Esta es la información a donde se enviarán tus pagos acumulados.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                    {isEditing ? (
+                        <form className="space-y-4">
+                            <div className="space-y-1">
+                                <Label htmlFor="accountHolder">Nombre del Titular</Label>
+                                <Input id="accountHolder" name="accountHolder" value={formData.accountHolder} onChange={handleInputChange} />
+                            </div>
+                            <div className="space-y-1">
+                                <Label htmlFor="bankName">Entidad Bancaria</Label>
+                                <Input id="bankName" name="bankName" value={formData.bankName} onChange={handleInputChange} />
+                            </div>
+                            <div className="space-y-1">
+                                <Label htmlFor="bankAccount">Número de Cuenta</Label>
+                                <Input id="bankAccount" name="bankAccount" value={formData.bankAccount} onChange={handleInputChange} />
+                            </div>
+                            <div className="space-y-1">
+                                <Label htmlFor="accountType">Tipo de Cuenta</Label>
+                                <Select name="accountType" value={formData.accountType} onValueChange={(value) => handleSelectChange('accountType', value)}>
+                                    <SelectTrigger>
+                                        <SelectValue placeholder="Selecciona un tipo" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="Ahorros">Ahorros</SelectItem>
+                                        <SelectItem value="Corriente">Corriente</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                             <div className="flex gap-2 pt-4">
+                                <Button type="button" variant="outline" className="w-full" onClick={handleCancel} disabled={isSaving}>
+                                    <XIcon className="mr-2 h-4 w-4" />
+                                    Cancelar
+                                </Button>
+                                 <Button type="button" className="w-full" onClick={handleSave} disabled={isSaving}>
+                                     {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                                    Guardar
+                                </Button>
+                            </div>
+                        </form>
+                    ) : (
+                        <>
+                        <Separator className="my-4"/>
+                        <div className="divide-y">
+                            <InfoItem label="Nombre del Titular" value={businessData?.accountHolder} />
+                            <InfoItem label="Entidad Bancaria" value={businessData?.bankName} />
+                            <InfoItem label="Número de Cuenta" value={businessData?.bankAccount} />
+                            <InfoItem label="Tipo de Cuenta" value={businessData?.accountType} />
+                        </div>
+                        </>
+                    )}
                 </CardContent>
             </Card>
         </div>
