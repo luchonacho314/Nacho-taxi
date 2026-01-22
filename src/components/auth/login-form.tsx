@@ -11,7 +11,7 @@ import React from "react";
 import Image from "next/image";
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
-import { useAuth, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
+import { useAuth, useFirestore } from '@/firebase';
 
 import { Button } from "@/components/ui/button";
 import {
@@ -25,6 +25,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
+import { AppConfig } from "@/lib/config";
 
 const formSchema = z.object({
   email: z.string().email({ message: "Por favor, introduce un correo electrónico válido." }),
@@ -38,9 +39,7 @@ export function LoginForm() {
   const firestore = useFirestore();
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
-  const configDocRef = useMemoFirebase(() => firestore ? doc(firestore, 'app_config', 'settings') : null, [firestore]);
-  const { data: configData, isLoading: isLoadingConfig } = useDoc(configDocRef);
-  const logoUrl = configData?.logoUrl || 'https://picsum.photos/seed/logo/200/200';
+  const logoUrl = AppConfig.logoUrl;
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -126,18 +125,14 @@ export function LoginForm() {
     <Card className="w-full max-w-sm shadow-xl">
       <CardHeader className="text-center">
         <div className="relative mx-auto mb-4 h-24 w-24 overflow-hidden rounded-full bg-muted">
-            {isLoadingConfig ? (
-                <div className="h-full w-full animate-pulse bg-muted-foreground/20"></div>
-            ) : (
-                <Image
-                    src={logoUrl}
-                    alt="Logo de la aplicación"
-                    fill
-                    className="object-cover"
-                    priority
-                    unoptimized
-                />
-            )}
+            <Image
+                src={logoUrl}
+                alt="Logo de la aplicación"
+                fill
+                className="object-cover"
+                priority
+                unoptimized
+            />
         </div>
         <CardTitle className="text-2xl font-bold font-headline">Nacho taxi</CardTitle>
         <CardDescription>Inicia sesión para gestionar tus turnos.</CardDescription>
