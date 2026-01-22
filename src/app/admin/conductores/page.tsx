@@ -38,7 +38,7 @@ function DriversTable({ drivers, isLoading, onStatusChange }: { drivers: any[], 
                 <TableRow>
                     <TableHead>Nombre</TableHead>
                     <TableHead>Placa</TableHead>
-                    <TableHead>En Turno</TableHead>
+                    <TableHead>Estado</TableHead>
                     <TableHead className="text-right">Cuenta Activa</TableHead>
                 </TableRow>
             </TableHeader>
