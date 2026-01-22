@@ -128,6 +128,19 @@
             "completionTime": { "type": "string", "format": "date-time", "description": "Timestamp when the request was completed." }
         },
         "required": ["id", "businessId", "businessName", "amount", "status", "requestTime"]
+    },
+    "Notification": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Notification",
+        "type": "object",
+        "description": "Represents a broadcast notification sent by an administrator to drivers or businesses.",
+        "properties": {
+            "id": { "type": "string", "description": "Unique identifier for the notification." },
+            "text": { "type": "string", "description": "The content of the notification message." },
+            "target": { "type": "string", "enum": ["all", "drivers", "businesses"], "description": "The target audience for the notification." },
+            "timestamp": { "type": "string", "format": "date-time", "description": "The time the notification was sent." }
+        },
+        "required": ["id", "text", "target", "timestamp"]
     }
   },
   "auth": {
@@ -201,8 +214,16 @@
             "schema": { "$ref": "#/backend/entities/PayoutRequest" },
             "description": "Stores payout requests from businesses."
         }
+      },
+      {
+        "path": "/notifications/{notificationId}",
+        "definition": {
+            "entityName": "Notification",
+            "schema": { "$ref": "#/backend/entities/Notification" },
+            "description": "Stores broadcast notifications sent by admins."
+        }
       }
     ],
-    "reasoning": "The Firestore structure has been flattened to support efficient, real-time querying. A single root-level `/taxi_requests` collection is used for drivers to query available jobs across all businesses. Admins are stored in a root-level `/admins` collection to easily verify administrative privileges. Driver-specific and business-specific data are stored in their respective root-level collections, keyed by user ID for secure access. A new `/payout_requests` collection is added for admins to manage business payout requests. This structure supports role-based access control and efficient queries for all user types (business, driver, admin)."
+    "reasoning": "The Firestore structure has been flattened to support efficient, real-time querying. A single root-level `/taxi_requests` collection is used for drivers to query available jobs across all businesses. Admins are stored in a root-level `/admins` collection to easily verify administrative privileges. Driver-specific and business-specific data are stored in their respective root-level collections, keyed by user ID for secure access. A new `/payout_requests` collection is added for admins to manage business payout requests. A `/notifications` collection is added for admins to broadcast messages. This structure supports role-based access control and efficient queries for all user types (business, driver, admin)."
   }
 }

@@ -102,5 +102,14 @@ service cloud.firestore {
     match /payout_requests {
         allow list: if isAdmin();
     }
+
+    // NOTIFICATIONS
+    match /notifications/{notificationId} {
+      allow read: if isSignedIn();
+      allow create: if isAdmin();
+    }
+    match /notifications {
+        allow list: if isSignedIn();
+    }
   }
 }
