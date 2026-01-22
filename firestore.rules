@@ -55,26 +55,21 @@ service cloud.firestore {
     
     // TAXI REQUESTS
     match /taxi_requests/{taxiRequestId} {
-      function isAssignedDriver() {
-        return isDriver() && resource.data.driverId == request.auth.uid;
-      }
-      
-      // A business can only read their own requests. A driver can read pending or assigned requests. Admin can read all.
-      allow read: if isAdmin() || (isBusiness() && resource.data.businessId == request.auth.uid) || isAssignedDriver() || (isDriver() && resource.data.status == 'pending');
+      // READS: A business can only read their own requests. A driver can read requests assigned to them or any pending ones. An admin can read all.
+      allow read: if (isBusiness() && resource.data.businessId == request.auth.uid) ||
+                   (isDriver() && (resource.data.driverId == request.auth.uid || resource.data.status == 'pending')) ||
+                   isAdmin();
 
-      function isRequestBusinessOwnerOnWrite() {
-          return isBusiness() && request.resource.data.businessId == request.auth.uid;
-      }
-      function isRequestBusinessOwnerOnUpdateOrDelete() {
-          return isBusiness() && resource.data.businessId == request.auth.uid;
-      }
-      function isClaimingRequest() {
-        return isDriver() && resource.data.driverId == null && request.resource.data.driverId == request.auth.uid;
-      }
+      // WRITES (CREATE, UPDATE, DELETE)
+      // A business can create a request for themselves.
+      allow create: if isBusiness() && request.resource.data.businessId == request.auth.uid;
       
-      allow create: if isRequestBusinessOwnerOnWrite();
-      allow update: if isRequestBusinessOwnerOnUpdateOrDelete() || isAssignedDriver() || isClaimingRequest();
-      allow delete: if isRequestBusinessOwnerOnUpdateOrDelete();
+      // A business can update/delete their own requests. A driver can claim a request or update one assigned to them.
+      allow update: if (isBusiness() && resource.data.businessId == request.auth.uid) || 
+                     (isDriver() && resource.data.driverId == request.auth.uid) ||
+                     (isDriver() && resource.data.driverId == null && request.resource.data.driverId == request.auth.uid);
+
+      allow delete: if isBusiness() && resource.data.businessId == request.auth.uid;
 
       // Chat messages
       match /messages/{messageId} {
@@ -89,9 +84,9 @@ service cloud.firestore {
       }
     }
     
-    // This allows the initial query to run. The 'read' rule above provides document-level security.
     match /taxi_requests {
-      allow list: if isSignedIn();
+      // LISTS: Users can list requests based on their role. The 'read' rule above provides document-level security.
+      allow list: if isBusiness() || isDriver() || isAdmin();
     }
   }
 }
