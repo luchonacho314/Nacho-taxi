@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useEffect } from "react";
@@ -250,7 +249,6 @@ export default function BusinessDashboardPage() {
                         <Separator />
 
                         <div className="space-y-4">
-                            <h2 className="text-lg font-semibold font-headline">Servicios Recientes</h2>
                             <div className="space-y-4">
                                 {isLoadingRequests && <div className="text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></div>}
                                 {taxiRequests && taxiRequests.map(service => {
