@@ -189,9 +189,9 @@ export default function BusinessDashboardPage() {
                     <main className="flex-1 overflow-y-auto p-4 space-y-6">
                         <Card className="shadow-lg">
                             <CardHeader>
-                                <CardTitle className="flex items-center gap-2 font-headline">
+                                <CardTitle className="flex items-center gap-2 font-headline font-bold">
                                     <CarTaxiFront className="h-6 w-6" />
-                                    Solicitar un Servicio
+                                    Nacho taxi
                                 </CardTitle>
                                 <CardDescription>
                                     Selecciona el método de pago para pedir un taxi.
