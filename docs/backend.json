@@ -55,9 +55,11 @@
         "currentLocation": { "type": "string", "description": "Current geographic location (e.g., coordinates) of the taxi driver." },
         "available": { "type": "boolean", "description": "Indicates if the taxi driver is currently available to accept requests." },
         "active": { "type": "boolean", "description": "Indicates if the driver's account is active. Controlled by an administrator." },
-        "zone": { "type": "string", "description": "The current zone the driver is working in." }
+        "zone": { "type": "string", "description": "The current zone the driver is working in." },
+        "nationalId": { "type": "string", "description": "The driver's national identification number (cédula)." },
+        "mobileNumber": { "type": "string", "description": "The driver's mobile phone number." }
       },
-      "required": ["id", "name", "licensePlate", "email"]
+      "required": ["id", "name", "licensePlate", "email", "nationalId", "mobileNumber"]
     },
     "Transaction": {
       "$schema": "http://json-schema.org/draft-07/schema#",
