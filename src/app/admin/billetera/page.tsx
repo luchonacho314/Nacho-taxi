@@ -468,7 +468,6 @@ export default function BilleteraPage() {
                     <Card className="h-full flex flex-col">
                         <CardHeader>
                             <CardTitle>Billeteras de Conductores</CardTitle>
-                            <CardDescription>Saldos disponibles en las cuentas de los conductores para tomar servicios.</CardDescription>
                         </CardHeader>
                         <CardContent className="flex-1 overflow-hidden">
                             <DriversWallet />
