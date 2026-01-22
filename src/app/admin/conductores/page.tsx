@@ -39,7 +39,6 @@ function DriversTable({ drivers, isLoading, onStatusChange }: { drivers: any[], 
                     <TableHead>Nombre</TableHead>
                     <TableHead>Placa</TableHead>
                     <TableHead>Estado</TableHead>
-                    <TableHead className="text-right">Cuenta Activa</TableHead>
                 </TableRow>
             </TableHeader>
             <TableBody>
@@ -48,9 +47,6 @@ function DriversTable({ drivers, isLoading, onStatusChange }: { drivers: any[], 
                         <TableCell className="font-medium">{driver.name}</TableCell>
                         <TableCell>{driver.licensePlate}</TableCell>
                         <TableCell>
-                            <Badge variant={driver.available ? 'secondary' : 'outline'}>{driver.available ? 'Sí' : 'No'}</Badge>
-                        </TableCell>
-                        <TableCell className="text-right">
                            <Switch
                                 checked={driver.active ?? false}
                                 onCheckedChange={(checked) => onStatusChange(driver.id, checked)}
