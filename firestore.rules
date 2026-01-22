@@ -91,5 +91,16 @@ service cloud.firestore {
       // The 'get' rule on the document path provides the actual document-level security.
       allow list: if isSignedIn();
     }
+
+    // PAYOUT REQUESTS
+    match /payout_requests/{payoutRequestId} {
+      // A business can create a request for themselves.
+      allow create: if isBusiness() && request.resource.data.businessId == request.auth.uid;
+      // An admin can read and update (to complete) any request.
+      allow read, update: if isAdmin();
+    }
+    match /payout_requests {
+        allow list: if isAdmin();
+    }
   }
 }

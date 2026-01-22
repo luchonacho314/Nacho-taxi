@@ -112,6 +112,22 @@
         "mobileNumber": { "type": "string", "description": "The admin's mobile number." }
       },
       "required": ["id", "email", "role", "name"]
+    },
+    "PayoutRequest": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "PayoutRequest",
+        "type": "object",
+        "description": "Represents a request from a business to withdraw their accumulated balance.",
+        "properties": {
+            "id": { "type": "string", "description": "Unique identifier for the PayoutRequest." },
+            "businessId": { "type": "string", "description": "The ID of the business requesting the payout." },
+            "businessName": { "type": "string", "description": "Denormalized name of the business." },
+            "amount": { "type": "number", "description": "The amount requested for payout." },
+            "status": { "type": "string", "enum": ["pending", "completed"], "description": "The status of the request." },
+            "requestTime": { "type": "string", "format": "date-time", "description": "Timestamp when the request was made." },
+            "completionTime": { "type": "string", "format": "date-time", "description": "Timestamp when the request was completed." }
+        },
+        "required": ["id", "businessId", "businessName", "amount", "status", "requestTime"]
     }
   },
   "auth": {
@@ -177,8 +193,16 @@
           "schema": { "$ref": "#/backend/entities/ChatMessage" },
           "description": "Stores chat messages for a specific taxi request."
         }
+      },
+      {
+        "path": "/payout_requests/{payoutRequestId}",
+        "definition": {
+            "entityName": "PayoutRequest",
+            "schema": { "$ref": "#/backend/entities/PayoutRequest" },
+            "description": "Stores payout requests from businesses."
+        }
       }
     ],
-    "reasoning": "The Firestore structure has been flattened to support efficient, real-time querying. A single root-level `/taxi_requests` collection is used for drivers to query available jobs across all businesses. Admins are stored in a root-level `/admins` collection to easily verify administrative privileges. Driver-specific and business-specific data are stored in their respective root-level collections, keyed by user ID for secure access. This structure supports role-based access control and efficient queries for all user types (business, driver, admin)."
+    "reasoning": "The Firestore structure has been flattened to support efficient, real-time querying. A single root-level `/taxi_requests` collection is used for drivers to query available jobs across all businesses. Admins are stored in a root-level `/admins` collection to easily verify administrative privileges. Driver-specific and business-specific data are stored in their respective root-level collections, keyed by user ID for secure access. A new `/payout_requests` collection is added for admins to manage business payout requests. This structure supports role-based access control and efficient queries for all user types (business, driver, admin)."
   }
 }

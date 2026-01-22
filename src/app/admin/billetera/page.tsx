@@ -1,21 +1,23 @@
 "use client";
 
 import { useState, useEffect, useMemo } from 'react';
-import { useFirestore, addDocumentNonBlocking } from '@/firebase';
-import { collection, getDocs, query, where, serverTimestamp } from 'firebase/firestore';
+import { useFirestore, addDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase';
+import { collection, getDocs, query, where, serverTimestamp, doc, orderBy, limit } from 'firebase/firestore';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
+import { format } from 'date-fns';
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Loader2, PlusCircle } from 'lucide-react';
+import { Loader2, PlusCircle, BellRing, Check } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import {
   Form,
   FormControl,
@@ -24,6 +26,8 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 
 
 // Helper to format currency
@@ -239,6 +243,7 @@ function BusinessesWallet() {
     const { toast } = useToast();
     const [businessesWithBalance, setBusinessesWithBalance] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(true);
+    const [payoutRequests, setPayoutRequests] = useState<any[]>([]);
     const SERVICE_COMMISSION = 900;
 
     useEffect(() => {
@@ -260,9 +265,15 @@ function BusinessesWallet() {
                     return acc;
                 }, {} as Record<string, number>);
 
+                const payoutQuery = query(collection(firestore, 'payout_requests'), where('status', '==', 'pending'));
+                const payoutSnapshot = await getDocs(payoutQuery);
+                const pendingPayouts = payoutSnapshot.docs.map(doc => doc.data());
+                setPayoutRequests(pendingPayouts);
+
                 const businessesWithBalanceData = businessesData.map(biz => ({
                     ...biz,
-                    balance: (businessServiceCounts[biz.id] || 0) * SERVICE_COMMISSION
+                    balance: (businessServiceCounts[biz.id] || 0) * SERVICE_COMMISSION,
+                    hasPendingPayout: pendingPayouts.some(p => p.businessId === biz.id)
                 }));
                 
                 setBusinessesWithBalance(businessesWithBalanceData);
@@ -285,28 +296,154 @@ function BusinessesWallet() {
         return <div className="flex justify-center items-center p-8 h-64"><Loader2 className="h-6 w-6 animate-spin" /></div>;
     }
 
+    const pendingCount = payoutRequests.length;
+
+    return (
+        <>
+            {pendingCount > 0 && (
+                 <Alert variant="default" className="mb-4 bg-primary/10 border-primary/20 text-primary">
+                    <BellRing className="h-4 w-4 !text-primary" />
+                    <AlertTitle>¡Nuevas Solicitudes de Pago!</AlertTitle>
+                    <AlertDescription>
+                        Hay {pendingCount} portería(s) esperando que proceses su pago.
+                    </AlertDescription>
+                </Alert>
+            )}
+            <ScrollArea className="h-[350px]">
+                <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead>Portería</TableHead>
+                            <TableHead className="text-right">Saldo Acumulado</TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {businessesWithBalance.map(biz => (
+                            <TableRow key={biz.id} className={biz.hasPendingPayout ? 'bg-primary/5' : ''}>
+                                <TableCell className="font-medium flex items-center gap-2">
+                                    {biz.name}
+                                    {biz.hasPendingPayout && (
+                                        <TooltipProvider>
+                                            <Tooltip>
+                                                <TooltipTrigger>
+                                                    <Badge variant="default" className="whitespace-nowrap">
+                                                        <BellRing className="h-3 w-3 mr-1" />
+                                                        Pago solicitado
+                                                    </Badge>
+                                                </TooltipTrigger>
+                                                <TooltipContent>
+                                                    <p>Esta portería ha solicitado el retiro de su saldo.</p>
+                                                </TooltipContent>
+                                            </Tooltip>
+                                        </TooltipProvider>
+                                    )}
+                                </TableCell>
+                                <TableCell className="text-right font-mono">{formatCurrency(biz.balance)}</TableCell>
+                            </TableRow>
+                        ))}
+                    </TableBody>
+                </Table>
+            </ScrollArea>
+        </>
+    );
+}
+
+// Component for Payout Requests
+function PayoutRequests() {
+    const firestore = useFirestore();
+    const { toast } = useToast();
+    const [requests, setRequests] = useState<any[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
+
+    const fetchRequests = async () => {
+        if (!firestore) return;
+        setIsLoading(true);
+        try {
+            const q = query(collection(firestore, 'payout_requests'), orderBy('requestTime', 'desc'));
+            const querySnapshot = await getDocs(q);
+            const data = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            setRequests(data);
+        } catch (error: any) {
+            console.error("Error fetching payout requests:", error);
+            toast({
+                variant: "destructive",
+                title: "Error al cargar solicitudes de pago",
+                description: error.message,
+            });
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        fetchRequests();
+    }, [firestore, toast]);
+
+    const handleMarkAsPaid = (requestId: string) => {
+        if (!firestore) return;
+        const requestDocRef = doc(firestore, 'payout_requests', requestId);
+        
+        updateDocumentNonBlocking(requestDocRef, {
+            status: 'completed',
+            completionTime: serverTimestamp()
+        });
+
+        // Optimistically update UI and refresh list
+        setRequests(prev => prev.map(req => req.id === requestId ? { ...req, status: 'completed' } : req));
+        
+        toast({
+            title: "Pago Marcado como Completado",
+            description: "La solicitud ha sido actualizada.",
+        });
+
+        // Refetch to ensure data is consistent
+        setTimeout(() => fetchRequests(), 1000); 
+    };
+
+    if (isLoading) {
+        return <div className="flex justify-center items-center p-8 h-64"><Loader2 className="h-6 w-6 animate-spin" /></div>;
+    }
+
     return (
         <ScrollArea className="h-[400px]">
             <Table>
                 <TableHeader>
                     <TableRow>
                         <TableHead>Portería</TableHead>
-                        <TableHead className="text-right">Saldo Acumulado</TableHead>
+                        <TableHead>Fecha Solicitud</TableHead>
+                        <TableHead className="text-right">Monto</TableHead>
+                        <TableHead className="text-center">Estado</TableHead>
                     </TableRow>
                 </TableHeader>
                 <TableBody>
-                    {businessesWithBalance.map(biz => (
-                        <TableRow key={biz.id}>
-                            <TableCell className="font-medium">{biz.name}</TableCell>
-                            <TableCell className="text-right font-mono">{formatCurrency(biz.balance)}</TableCell>
+                    {requests.map(req => (
+                        <TableRow key={req.id}>
+                            <TableCell className="font-medium">{req.businessName}</TableCell>
+                            <TableCell className="text-xs text-muted-foreground">{req.requestTime ? format(req.requestTime.toDate(), 'dd/MM/yyyy hh:mm a') : '...'}</TableCell>
+                            <TableCell className="text-right font-mono">{formatCurrency(req.amount)}</TableCell>
+                            <TableCell className="text-center">
+                                {req.status === 'pending' ? (
+                                    <Button size="sm" onClick={() => handleMarkAsPaid(req.id)}>
+                                        <Check className="mr-2 h-4 w-4" /> Marcar Pagado
+                                    </Button>
+                                ) : (
+                                    <Badge variant="secondary">Completado</Badge>
+                                )}
+                            </TableCell>
                         </TableRow>
                     ))}
+                    {requests.length === 0 && (
+                        <TableRow>
+                            <TableCell colSpan={4} className="h-24 text-center">
+                                No hay solicitudes de pago.
+                            </TableCell>
+                        </TableRow>
+                    )}
                 </TableBody>
             </Table>
         </ScrollArea>
     );
 }
-
 
 export default function BilleteraPage() {
 
@@ -317,9 +454,10 @@ export default function BilleteraPage() {
                 <p className="text-muted-foreground">Gestión de saldos y transacciones de la plataforma.</p>
             </div>
             <Tabs defaultValue="conductores" className="flex-1 flex flex-col">
-                <TabsList className="grid w-full grid-cols-2">
+                <TabsList className="grid w-full grid-cols-3">
                     <TabsTrigger value="conductores">Conductores</TabsTrigger>
                     <TabsTrigger value="porterias">Porterías</TabsTrigger>
+                    <TabsTrigger value="solicitudes">Solicitudes de Pago</TabsTrigger>
                 </TabsList>
                 <TabsContent value="conductores" className="flex-1 mt-4 overflow-hidden">
                     <Card className="h-full flex flex-col">
@@ -340,6 +478,17 @@ export default function BilleteraPage() {
                         </CardHeader>
                         <CardContent className="flex-1 overflow-hidden">
                             <BusinessesWallet />
+                        </CardContent>
+                    </Card>
+                </TabsContent>
+                 <TabsContent value="solicitudes" className="flex-1 mt-4 overflow-hidden">
+                    <Card className="h-full flex flex-col">
+                        <CardHeader>
+                            <CardTitle>Solicitudes de Pago de Porterías</CardTitle>
+                            <CardDescription>Revisa y procesa las solicitudes de pago pendientes.</CardDescription>
+                        </CardHeader>
+                        <CardContent className="flex-1 overflow-hidden">
+                            <PayoutRequests />
                         </CardContent>
                     </Card>
                 </TabsContent>

@@ -1,8 +1,8 @@
 "use client";
 
 import { useMemo, useState, useEffect } from 'react';
-import { useUser, useFirestore, updateDocumentNonBlocking } from '@/firebase';
-import { collection, query, where, getDocs, doc } from 'firebase/firestore';
+import { useUser, useFirestore, updateDocumentNonBlocking, addDocumentNonBlocking } from '@/firebase';
+import { collection, query, where, getDocs, doc, serverTimestamp } from 'firebase/firestore';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Wallet, Loader2, CheckCircle2, XCircle, Clock, Banknote, Edit, Save, X as XIcon, Send, Eye, EyeOff } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
@@ -171,12 +171,23 @@ export default function BilleteraPage() {
             });
             return;
         }
+        if (!user || !firestore || !businessData) return;
+
+        const payoutRequestData = {
+            businessId: user.uid,
+            businessName: businessData.name,
+            amount: stats.totalBalance,
+            status: 'pending',
+            requestTime: serverTimestamp()
+        };
+        
+        const payoutRequestsColRef = collection(firestore, 'payout_requests');
+        addDocumentNonBlocking(payoutRequestsColRef, payoutRequestData);
 
         toast({
             title: 'Solicitud de Pago Enviada',
             description: 'Hemos notificado al administrador. Tu pago será procesado pronto.',
         });
-        // In a real application, you would create a record in a `payout_requests` collection.
     };
 
     return (
