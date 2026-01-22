@@ -1,17 +1,34 @@
 "use client";
 
-import { useState } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
 import { Upload, Image as ImageIcon, Loader2 } from 'lucide-react';
 import Image from 'next/image';
+import { getStorage, ref as storageRef, uploadString, getDownloadURL } from 'firebase/storage';
+import { useFirestore, useDoc, useMemoFirebase, setDocumentNonBlocking, useStorage } from '@/firebase';
+import { doc } from 'firebase/firestore';
 
 export default function ConfiguracionPage() {
     const { toast } = useToast();
-    const [logoPreview, setLogoPreview] = useState<string | null>('https://picsum.photos/seed/logo/200/200'); // Placeholder
+    const [logoPreview, setLogoPreview] = useState<string | null>(null);
     const [isUploading, setIsUploading] = useState(false);
+    
+    const firestore = useFirestore();
+    const storage = useStorage();
+    
+    const configDocRef = useMemoFirebase(() => firestore ? doc(firestore, 'app_config', 'settings') : null, [firestore]);
+    const { data: configData, isLoading: isLoadingConfig } = useDoc(configDocRef);
+    
+    useEffect(() => {
+        if (configData?.logoUrl) {
+            setLogoPreview(configData.logoUrl);
+        } else if (!isLoadingConfig) {
+            setLogoPreview('https://picsum.photos/seed/logo/200/200'); // Placeholder
+        }
+    }, [configData, isLoadingConfig]);
 
     const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
         const file = event.target.files?.[0];
@@ -32,25 +49,44 @@ export default function ConfiguracionPage() {
         }
     };
 
-    const handleSaveLogo = () => {
-        if (!logoPreview) {
+    const handleSaveLogo = async () => {
+        if (!logoPreview || !storage || !firestore || logoPreview.startsWith('http')) {
             toast({
                 variant: "destructive",
-                title: "No hay logo para guardar",
+                title: "No hay nuevo logo para guardar",
                 description: "Por favor, selecciona un archivo de imagen.",
             });
             return;
         }
 
         setIsUploading(true);
-        // Placeholder for actual upload logic (e.g., to Firebase Storage)
-        setTimeout(() => {
-            setIsUploading(false);
+        try {
+            const logoStorageRef = storageRef(storage, 'config/logo.png');
+            
+            const snapshot = await uploadString(logoStorageRef, logoPreview, 'data_url');
+            
+            const downloadURL = await getDownloadURL(snapshot.ref);
+
+            const configDocRef = doc(firestore, 'app_config', 'settings');
+            setDocumentNonBlocking(configDocRef, { logoUrl: downloadURL }, { merge: true });
+
+            setLogoPreview(downloadURL);
+
             toast({
                 title: "Logo Actualizado",
-                description: "El logo de la aplicación ha sido guardado. (Simulación)",
+                description: "El logo de la aplicación ha sido guardado.",
             });
-        }, 1500);
+
+        } catch (error: any) {
+            console.error("Error uploading logo:", error);
+            toast({
+                variant: "destructive",
+                title: "Error al subir el logo",
+                description: error.message || "No se pudo guardar el logo.",
+            });
+        } finally {
+            setIsUploading(false);
+        }
     };
 
     return (
@@ -67,7 +103,9 @@ export default function ConfiguracionPage() {
                 </CardHeader>
                 <CardContent className="flex flex-col items-center space-y-4">
                     <div className="relative w-32 h-32 rounded-full border-4 border-dashed border-muted-foreground/30 flex items-center justify-center bg-muted/50">
-                        {logoPreview ? (
+                        {isLoadingConfig && !logoPreview ? (
+                            <Loader2 className="h-12 w-12 text-muted-foreground animate-spin" />
+                        ) : logoPreview ? (
                             <Image
                                 src={logoPreview}
                                 alt="Vista previa del logo"
@@ -92,7 +130,7 @@ export default function ConfiguracionPage() {
                          </label>
                     </div>
 
-                    <Button onClick={handleSaveLogo} disabled={isUploading || !logoPreview} className="w-full max-w-sm">
+                    <Button onClick={handleSaveLogo} disabled={isUploading || !logoPreview || logoPreview.startsWith('http')} className="w-full max-w-sm">
                         {isUploading ? (
                             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                         ) : null}

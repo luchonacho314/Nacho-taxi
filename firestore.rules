@@ -23,6 +23,12 @@ service cloud.firestore {
       return request.auth.token.email == 'admin@example.com';
     }
     
+    // APP CONFIG
+    match /app_config/{docId} {
+      allow get: if true;
+      allow write: if isAdmin();
+    }
+
     // ADMINS
     match /admins/{adminId} {
       allow read, write: if isOwner(adminId);

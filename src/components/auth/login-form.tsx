@@ -10,7 +10,7 @@ import React from "react";
 import Image from "next/image";
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
-import { initializeFirebase } from '@/firebase';
+import { useAuth, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
 
 import { Button } from "@/components/ui/button";
 import {
@@ -33,8 +33,13 @@ const formSchema = z.object({
 export function LoginForm() {
   const router = useRouter();
   const { toast } = useToast();
-  const { auth, firestore } = initializeFirebase();
+  const auth = useAuth();
+  const firestore = useFirestore();
   const [isSubmitting, setIsSubmitting] = React.useState(false);
+
+  const configDocRef = useMemoFirebase(() => firestore ? doc(firestore, 'app_config', 'settings') : null, [firestore]);
+  const { data: configData, isLoading: isLoadingConfig } = useDoc(configDocRef);
+  const logoUrl = configData?.logoUrl || 'https://picsum.photos/seed/logo/200/200';
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -116,14 +121,18 @@ export function LoginForm() {
   return (
     <Card className="w-full max-w-sm shadow-xl">
       <CardHeader className="text-center">
-        <div className="relative mx-auto mb-4 h-24 w-24 overflow-hidden rounded-full">
-            <Image
-                src="https://picsum.photos/seed/logo/200/200" // Placeholder
-                alt="Logo de la aplicación"
-                layout="fill"
-                objectFit="cover"
-                priority
-            />
+        <div className="relative mx-auto mb-4 h-24 w-24 overflow-hidden rounded-full bg-muted">
+            {isLoadingConfig ? (
+                <div className="h-full w-full animate-pulse bg-muted-foreground/20"></div>
+            ) : (
+                <Image
+                    src={logoUrl}
+                    alt="Logo de la aplicación"
+                    layout="fill"
+                    objectFit="cover"
+                    priority
+                />
+            )}
         </div>
         <CardTitle className="text-2xl font-bold font-headline">Nacho taxi</CardTitle>
         <CardDescription>Inicia sesión para gestionar tus turnos.</CardDescription>
