@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Building, Car, CreditCard, Home, MessageSquare, Shield, Menu, Sun, Moon, LogOut } from 'lucide-react';
+import { Building, Car, CreditCard, Home, MessageSquare, Shield, Menu, Sun, Moon, LogOut, Settings } from 'lucide-react';
 import { MobileFrame } from '@/components/ui/mobile-frame';
 import { cn } from '@/lib/utils';
 import {
@@ -21,6 +21,7 @@ const menuItems = [
   { href: '/admin/conductores', label: 'Conductores', icon: Car },
   { href: '/admin/billetera', label: 'Billetera', icon: CreditCard },
   { href: '/admin/mensajes', label: 'Mensajes', icon: MessageSquare },
+  { href: '/admin/configuracion', label: 'Configuración', icon: Settings },
 ];
 
 export default function AdminLayout({
