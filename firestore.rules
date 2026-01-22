@@ -30,26 +30,18 @@ service cloud.firestore {
     
     // BUSINESSES
     match /businesses/{businessId} {
-        // Any signed-in user can read their own profile to check roles.
-        // Admins can read any profile.
         allow get: if isSignedIn();
-        // Admins or the business owner can write.
         allow write: if isAdmin() || isOwner(businessId);
     }
     match /businesses {
-        // Only admins can list all businesses.
         allow list: if isAdmin();
     }
     
     // TAXI DRIVERS
     match /taxi_drivers/{taxiDriverId} {
-        // Any signed-in user can read their own profile to check roles.
-        // Admins can read any profile.
         allow get: if isSignedIn();
-        // Admin or driver owner can write to their document
         allow write: if isOwner(taxiDriverId) || isAdmin();
 
-        // Subcollections can be read/created by the driver owner
         match /transactions/{transactionId} {
             allow read, create: if isOwner(taxiDriverId);
         }
@@ -58,7 +50,6 @@ service cloud.firestore {
         }
     }
     match /taxi_drivers {
-        // Only admins can list all drivers
         allow list: if isAdmin();
     }
     
@@ -68,8 +59,8 @@ service cloud.firestore {
         return isDriver() && resource.data.driverId == request.auth.uid;
       }
       
-      // A user can read a request if they are the business owner, the assigned driver, an admin, or if it's a pending request and they are a driver.
-      allow read: if isAdmin() || (request.auth.uid == resource.data.businessId) || isAssignedDriver() || (isDriver() && resource.data.status == 'pending');
+      // A business can only read their own requests. A driver can read pending or assigned requests. Admin can read all.
+      allow read: if isAdmin() || (isBusiness() && resource.data.businessId == request.auth.uid) || isAssignedDriver() || (isDriver() && resource.data.status == 'pending');
 
       function isRequestBusinessOwnerOnWrite() {
           return isBusiness() && request.resource.data.businessId == request.auth.uid;
@@ -87,19 +78,20 @@ service cloud.firestore {
 
       // Chat messages
       match /messages/{messageId} {
+        function isChatParticipant() {
+          let requestDoc = get(/databases/$(database)/documents/taxi_requests/$(taxiRequestId));
+          return request.auth.uid == requestDoc.data.businessId || request.auth.uid == requestDoc.data.driverId;
+        }
         // A user can read a message if they are part of the service (business or assigned driver) or an admin.
-        allow read: if isAdmin() ||
-                    (isSignedIn() && get(/databases/$(database)/documents/taxi_requests/$(taxiRequestId)).data.businessId == request.auth.uid) ||
-                    (isSignedIn() && get(/databases/$(database)/documents/taxi_requests/$(taxiRequestId)).data.driverId == request.auth.uid);
+        allow read: if isAdmin() || isChatParticipant();
         // A user can only create messages as themselves.
-        allow create: if request.resource.data.senderId == request.auth.uid;
+        allow create: if request.resource.data.senderId == request.auth.uid && isChatParticipant();
       }
     }
     
-    // Users can perform list queries if they are a driver, business, or admin.
-    // The queries themselves must be filtered on the client to respect the read rules.
+    // This allows the initial query to run. The 'read' rule above provides document-level security.
     match /taxi_requests {
-      allow list: if isDriver() || isBusiness() || isAdmin();
+      allow list: if isSignedIn();
     }
   }
 }
