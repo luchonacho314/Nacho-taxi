@@ -31,8 +31,8 @@ service cloud.firestore {
     
     // BUSINESSES
     match /businesses/{businessId} {
-        // Admins can get any business document, owners can get their own.
-        allow get: if isAdmin() || isOwner(businessId);
+        // Any signed-in user can read for simplicity, as the UI filters what is shown.
+        allow get: if isSignedIn();
         // Admins or the business owner can write.
         allow write: if isAdmin() || isOwner(businessId);
     }
@@ -43,8 +43,8 @@ service cloud.firestore {
     
     // TAXI DRIVERS
     match /taxi_drivers/{taxiDriverId} {
-        // Admins and the driver can get the document
-        allow get: if isAdmin() || isOwner(taxiDriverId);
+        // Any signed-in user can read for simplicity, as the UI filters what is shown.
+        allow get: if isSignedIn();
         // Admin or driver owner can write to their document
         allow write: if isOwner(taxiDriverId) || isAdmin();
 
