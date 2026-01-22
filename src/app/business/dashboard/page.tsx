@@ -386,7 +386,7 @@ export default function BusinessDashboardPage() {
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel onClick={() => setRequestToCancel(null)}>Volver</AlertDialogCancel>
-                <AlertDialogAction onClick={confirmCancelRequest}>Confirmar Cancelación</AlertDialogAction>
+                <AlertDialogAction onClick={confirmCancelRequest}>Si, Cancelar</AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
