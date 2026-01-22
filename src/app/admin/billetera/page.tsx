@@ -478,7 +478,6 @@ export default function BilleteraPage() {
                     <Card className="h-full flex flex-col">
                         <CardHeader>
                             <CardTitle>Billeteras de Porterías</CardTitle>
-                            <CardDescription>Saldos acumulados por las porterías por servicios finalizados.</CardDescription>
                         </CardHeader>
                         <CardContent className="flex-1 overflow-hidden">
                             <BusinessesWallet />
