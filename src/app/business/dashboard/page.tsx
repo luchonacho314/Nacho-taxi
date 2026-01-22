@@ -1,17 +1,18 @@
+
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { collection, query, where, serverTimestamp, orderBy, getDocs } from 'firebase/firestore';
+import { collection, query, where, serverTimestamp, orderBy } from 'firebase/firestore';
 import { Building, Clock, LogOut, Moon, Sun, Menu, User, CarTaxiFront, Plus, Loader2, MessageSquare } from 'lucide-react';
 
-import { useUser, useFirestore, addDocumentNonBlocking } from '@/firebase';
+import { useUser, useFirestore, addDocumentNonBlocking, useCollection, useMemoFirebase } from '@/firebase';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { MobileFrame } from '@/components/ui/mobile-frame';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
@@ -46,7 +47,7 @@ const getStatusVariant = (status: string) => {
 const getStatusText = (status: string) => {
     switch (status) {
         case 'completed': return 'Finalizado';
-        case 'pending': return 'Pendiente';
+        case 'pending': return 'Buscando';
         case 'accepted': return 'Aceptado';
         case 'arrived': return 'Ha llegado';
         case 'started': return 'En curso';
@@ -62,36 +63,17 @@ export default function BusinessDashboardPage() {
     const { toast } = useToast();
     const [chattingServiceId, setChattingServiceId] = useState<string | null>(null);
     const [selectedService, setSelectedService] = useState<any | null>(null);
-    const [taxiRequests, setTaxiRequests] = useState<any[] | null>(null);
-    const [isLoadingRequests, setIsLoadingRequests] = useState(true);
 
-    useEffect(() => {
-        async function fetchRequests() {
-            if (!user || !firestore) {
-                setIsLoadingRequests(false);
-                return;
-            }
-            setIsLoadingRequests(true);
-            try {
-                const q = query(collection(firestore, 'taxi_requests'), where('businessId', '==', user.uid), orderBy('requestTime', 'desc'));
-                const querySnapshot = await getDocs(q);
-                const requests = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-                setTaxiRequests(requests);
-            } catch (error: any) {
-                console.error("Error fetching taxi requests:", error);
-                toast({
-                    variant: "destructive",
-                    title: "Error al cargar solicitudes",
-                    description: error.message || "No se pudieron cargar tus solicitudes de taxi.",
-                });
-            } finally {
-                setIsLoadingRequests(false);
-            }
-        }
+    const taxiRequestsQuery = useMemoFirebase(() => {
+        if (!user || !firestore) return null;
+        return query(
+            collection(firestore, 'taxi_requests'),
+            where('businessId', '==', user.uid),
+            orderBy('requestTime', 'desc')
+        );
+    }, [user, firestore]);
 
-        if(user && firestore) fetchRequests();
-    }, [user, firestore, toast]);
-
+    const { data: taxiRequests, isLoading: isLoadingRequests } = useCollection(taxiRequestsQuery);
 
     const form = useForm<z.infer<typeof formSchema>>({
         resolver: zodResolver(formSchema),
@@ -126,10 +108,9 @@ export default function BusinessDashboardPage() {
         addDocumentNonBlocking(collection(firestore, 'taxi_requests'), newRequest);
         
         toast({
-            title: 'Solicitud enviada',
+            title: 'Buscando conductor...',
             description: 'Hemos notificado a los conductores cercanos.',
         });
-        form.reset();
     }
     
     const openChat = (service: any) => {
@@ -219,8 +200,8 @@ export default function BusinessDashboardPage() {
                                             </FormItem>
                                         )}
                                     />
-                                    <Button type="submit" className="w-full !mt-6" size="lg" disabled={form.formState.isSubmitting}>
-                                        {form.formState.isSubmitting ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <Plus className="mr-2 h-5 w-5" />}
+                                    <Button type="submit" className="w-full !mt-6" size="lg">
+                                        <Plus className="mr-2 h-5 w-5" />
                                         Pedir Taxi
                                     </Button>
                                 </form>
@@ -235,6 +216,24 @@ export default function BusinessDashboardPage() {
                             <div className="space-y-4">
                                 {isLoadingRequests && <div className="text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></div>}
                                 {taxiRequests && taxiRequests.map(service => {
+                                    if (service.status === 'pending') {
+                                        return (
+                                            <Card key={service.id} className="shadow-sm border-primary/50 bg-card">
+                                                <CardContent className="p-4 flex flex-col items-center justify-center text-center space-y-3">
+                                                    <div className="relative flex h-16 w-16 items-center justify-center">
+                                                        <div className="absolute h-full w-full rounded-full bg-primary/20 animate-ping"></div>
+                                                        <div className="absolute h-3/4 w-3/4 rounded-full bg-primary/40 animate-ping [animation-delay:0.5s]"></div>
+                                                        <CarTaxiFront className="h-8 w-8 text-primary" />
+                                                    </div>
+                                                    <p className="font-semibold text-lg text-primary">Buscando Taxi</p>
+                                                    <p className="text-xs text-muted-foreground">
+                                                        {service.requestTime ? `hace ${formatDistanceToNow(service.requestTime.toDate(), { locale: es })}` : 'Ahora'}
+                                                    </p>
+                                                </CardContent>
+                                            </Card>
+                                        );
+                                    }
+                                    
                                     const isActive = ['accepted', 'arrived', 'started'].includes(service.status);
                                     return (
                                         <Card key={service.id} className={`shadow-sm ${isActive ? 'cursor-pointer hover:bg-muted/50' : ''}`} onClick={isActive ? () => openChat(service) : undefined}>
@@ -294,3 +293,5 @@ export default function BusinessDashboardPage() {
         </div>
     );
 }
+
+    
