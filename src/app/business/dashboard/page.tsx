@@ -1,16 +1,16 @@
 
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { collection, query, where, serverTimestamp, orderBy } from 'firebase/firestore';
+import { collection, query, where, serverTimestamp, orderBy, getDocs } from 'firebase/firestore';
 import { Building, Clock, LogOut, Moon, Sun, Menu, User, CarTaxiFront, Plus, Loader2, MessageSquare } from 'lucide-react';
 
-import { useUser, useFirestore, addDocumentNonBlocking, useCollection, useMemoFirebase } from '@/firebase';
+import { useUser, useFirestore, addDocumentNonBlocking } from '@/firebase';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { MobileFrame } from '@/components/ui/mobile-frame';
@@ -63,17 +63,39 @@ export default function BusinessDashboardPage() {
     const { toast } = useToast();
     const [chattingServiceId, setChattingServiceId] = useState<string | null>(null);
     const [selectedService, setSelectedService] = useState<any | null>(null);
+    
+    const [taxiRequests, setTaxiRequests] = useState<any[]>([]);
+    const [isLoadingRequests, setIsLoadingRequests] = useState(true);
 
-    const taxiRequestsQuery = useMemoFirebase(() => {
-        if (!user || !firestore) return null;
-        return query(
-            collection(firestore, 'taxi_requests'),
-            where('businessId', '==', user.uid),
-            orderBy('requestTime', 'desc')
-        );
-    }, [user, firestore]);
+    useEffect(() => {
+        if (!user || !firestore) return;
 
-    const { data: taxiRequests, isLoading: isLoadingRequests } = useCollection(taxiRequestsQuery);
+        const fetchRequests = async () => {
+            setIsLoadingRequests(true);
+            try {
+                const q = query(
+                    collection(firestore, 'taxi_requests'),
+                    where('businessId', '==', user.uid),
+                    orderBy('requestTime', 'desc')
+                );
+                const querySnapshot = await getDocs(q);
+                const requests = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                setTaxiRequests(requests);
+            } catch (error: any) {
+                console.error("Error fetching taxi requests:", error);
+                toast({
+                    variant: "destructive",
+                    title: "Error al cargar servicios",
+                    description: "No se pudieron cargar tus solicitudes. Por favor, revisa tu conexión e inténtalo de nuevo.",
+                });
+            } finally {
+                setIsLoadingRequests(false);
+            }
+        };
+
+        fetchRequests();
+    }, [user, firestore, toast]);
+
 
     const form = useForm<z.infer<typeof formSchema>>({
         resolver: zodResolver(formSchema),
@@ -104,6 +126,15 @@ export default function BusinessDashboardPage() {
             driverName: null,
             driverVehiclePlate: null,
         };
+        
+        // Optimistic UI update
+        const optimisticRequest = {
+            ...newRequest,
+            id: `local-${Date.now()}`, // temp local ID
+            requestTime: new Date(), // use local date for optimistic display
+        };
+        setTaxiRequests(prev => [optimisticRequest, ...prev]);
+
 
         addDocumentNonBlocking(collection(firestore, 'taxi_requests'), newRequest);
         
@@ -116,6 +147,13 @@ export default function BusinessDashboardPage() {
     const openChat = (service: any) => {
         setSelectedService(service);
         setChattingServiceId(service.id);
+    }
+    
+    const getTimeAgo = (service: any) => {
+        if (!service.requestTime) return 'Ahora';
+        // Firestore timestamps have a toDate() method, optimistic ones are JS Dates
+        const date = service.requestTime.toDate ? service.requestTime.toDate() : service.requestTime;
+        return `hace ${formatDistanceToNow(date, { locale: es })}`;
     }
 
     if (isUserLoading || !businessData) {
@@ -227,7 +265,7 @@ export default function BusinessDashboardPage() {
                                                     </div>
                                                     <p className="font-semibold text-lg text-primary">Buscando Taxi</p>
                                                     <p className="text-xs text-muted-foreground">
-                                                        {service.requestTime ? `hace ${formatDistanceToNow(service.requestTime.toDate(), { locale: es })}` : 'Ahora'}
+                                                        {getTimeAgo(service)}
                                                     </p>
                                                 </CardContent>
                                             </Card>
@@ -242,7 +280,7 @@ export default function BusinessDashboardPage() {
                                                     <p className="text-sm font-medium truncate">Pago: {service.paymentMethod}</p>
                                                     <p className="text-xs text-muted-foreground flex items-center pt-1">
                                                         <Clock className="mr-1.5 h-3 w-3" />
-                                                        {service.requestTime ? `hace ${formatDistanceToNow(service.requestTime.toDate(), { locale: es })}` : 'Ahora'}
+                                                        {getTimeAgo(service)}
                                                     </p>
                                                      { ['accepted', 'arrived', 'started'].includes(service.status) && service.driverName && (
                                                         <p className="text-xs text-primary font-medium flex items-center pt-1">
@@ -293,5 +331,3 @@ export default function BusinessDashboardPage() {
         </div>
     );
 }
-
-    
