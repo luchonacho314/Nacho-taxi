@@ -60,9 +60,11 @@ export default function BusinessLayout({
                             <span>Dashboard</span>
                         </Link>
                     </DropdownMenuItem>
-                    <DropdownMenuItem>
-                      <User className="mr-2 h-4 w-4" />
-                      <span>Perfil de Negocio</span>
+                    <DropdownMenuItem asChild>
+                      <Link href="/business/profile">
+                        <User className="mr-2 h-4 w-4" />
+                        <span>Perfil de Negocio</span>
+                      </Link>
                     </DropdownMenuItem>
                     <DropdownMenuItem asChild>
                         <Link href="/business/billetera">
