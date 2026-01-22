@@ -1,14 +1,30 @@
 "use client";
 
-import { useState, useEffect } from 'react';
-import { useFirestore } from '@/firebase';
-import { collection, getDocs, query, where } from 'firebase/firestore';
+import { useState, useEffect, useMemo } from 'react';
+import { useFirestore, addDocumentNonBlocking } from '@/firebase';
+import { collection, getDocs, query, where, serverTimestamp } from 'firebase/firestore';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import * as z from 'zod';
+
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Loader2 } from 'lucide-react';
+import { Loader2, PlusCircle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
+import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form";
+
 
 // Helper to format currency
 const formatCurrency = (value: number) => {
@@ -19,12 +35,31 @@ const formatCurrency = (value: number) => {
     }).format(value);
 };
 
+const adjustmentSchema = z.object({
+    amount: z.coerce.number({invalid_type_error: 'Debe ser un número.'}).int("El monto debe ser un número entero."),
+    description: z.string().min(3, "La descripción es obligatoria.").max(50, "Máximo 50 caracteres."),
+});
+
 // Component for Drivers Wallet
 function DriversWallet() {
     const firestore = useFirestore();
     const { toast } = useToast();
     const [driversWithBalance, setDriversWithBalance] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(true);
+    const [searchPlate, setSearchPlate] = useState('');
+    const [adjustingDriver, setAdjustingDriver] = useState<any | null>(null);
+    const [isSubmitting, setIsSubmitting] = useState(false);
+
+    const form = useForm<z.infer<typeof adjustmentSchema>>({
+        resolver: zodResolver(adjustmentSchema),
+        defaultValues: { amount: 0, description: "Recarga manual" },
+    });
+
+    useEffect(() => {
+        if(adjustingDriver) {
+            form.reset({ amount: 0, description: "Recarga manual" });
+        }
+    }, [adjustingDriver, form]);
 
     useEffect(() => {
         if (!firestore) return;
@@ -58,29 +93,143 @@ function DriversWallet() {
         fetchDriversData();
     }, [firestore, toast]);
 
+    const handleSaveAdjustment = (values: z.infer<typeof adjustmentSchema>) => {
+        if (!firestore || !adjustingDriver) return;
+        
+        setIsSubmitting(true);
+        const transactionData = {
+            amount: values.amount,
+            description: values.description,
+            date: serverTimestamp()
+        };
+
+        const transactionsColRef = collection(firestore, `taxi_drivers/${adjustingDriver.id}/transactions`);
+        
+        addDocumentNonBlocking(transactionsColRef, transactionData)
+            .then(() => {
+                setDriversWithBalance(prev => 
+                    prev.map(driver => 
+                        driver.id === adjustingDriver.id 
+                        ? { ...driver, balance: driver.balance + values.amount }
+                        : driver
+                    )
+                );
+
+                toast({
+                    title: "Saldo Actualizado",
+                    description: `Se ${values.amount >= 0 ? 'agregó' : 'descontó'} ${formatCurrency(Math.abs(values.amount))} al saldo de ${adjustingDriver.name}.`
+                });
+                
+                setAdjustingDriver(null);
+            })
+            .catch((error: any) => {
+                console.error("Error saving adjustment:", error);
+                toast({
+                    variant: "destructive",
+                    title: "Error al guardar ajuste",
+                    description: error.message || "No se pudo completar la operación.",
+                });
+            })
+            .finally(() => {
+                 setIsSubmitting(false);
+            });
+    };
+
+    const filteredDrivers = useMemo(() => 
+        driversWithBalance.filter(driver =>
+            driver.licensePlate?.toLowerCase().includes(searchPlate.toLowerCase())
+    ), [driversWithBalance, searchPlate]);
+
     if (isLoading) {
         return <div className="flex justify-center items-center p-8 h-64"><Loader2 className="h-6 w-6 animate-spin" /></div>;
     }
 
     return (
-        <ScrollArea className="h-[400px]">
-            <Table>
-                <TableHeader>
-                    <TableRow>
-                        <TableHead>Conductor</TableHead>
-                        <TableHead className="text-right">Saldo Actual</TableHead>
-                    </TableRow>
-                </TableHeader>
-                <TableBody>
-                    {driversWithBalance.map(driver => (
-                        <TableRow key={driver.id}>
-                            <TableCell className="font-medium">{driver.name}</TableCell>
-                            <TableCell className="text-right font-mono">{formatCurrency(driver.balance)}</TableCell>
+        <>
+            <div className="mb-4">
+                <Input
+                    placeholder="Buscar por placa..."
+                    value={searchPlate}
+                    onChange={(e) => setSearchPlate(e.target.value)}
+                    className="w-full"
+                />
+            </div>
+            <ScrollArea className="h-[350px]">
+                <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead>Conductor</TableHead>
+                            <TableHead>Placa</TableHead>
+                            <TableHead className="text-right">Saldo</TableHead>
+                            <TableHead className="text-center">Acción</TableHead>
                         </TableRow>
-                    ))}
-                </TableBody>
-            </Table>
-        </ScrollArea>
+                    </TableHeader>
+                    <TableBody>
+                        {filteredDrivers.map(driver => (
+                            <TableRow key={driver.id}>
+                                <TableCell className="font-medium">{driver.name}</TableCell>
+                                <TableCell>{driver.licensePlate}</TableCell>
+                                <TableCell className="text-right font-mono">{formatCurrency(driver.balance)}</TableCell>
+                                <TableCell className="text-center">
+                                    <Button variant="ghost" size="icon" onClick={() => setAdjustingDriver(driver)}>
+                                        <PlusCircle className="h-5 w-5" />
+                                        <span className="sr-only">Ajustar Saldo</span>
+                                    </Button>
+                                </TableCell>
+                            </TableRow>
+                        ))}
+                    </TableBody>
+                </Table>
+            </ScrollArea>
+
+            <Dialog open={!!adjustingDriver} onOpenChange={(open) => !open && setAdjustingDriver(null)}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Ajustar Saldo de {adjustingDriver?.name}</DialogTitle>
+                        <DialogDescription>
+                            Agrega o descuenta un monto del saldo del conductor. Usa un número negativo para descontar.
+                        </DialogDescription>
+                    </DialogHeader>
+                     <Form {...form}>
+                        <form onSubmit={form.handleSubmit(handleSaveAdjustment)} className="space-y-4 pt-4">
+                            <FormField
+                                control={form.control}
+                                name="amount"
+                                render={({ field }) => (
+                                    <FormItem>
+                                        <FormLabel>Monto (COP)</FormLabel>
+                                        <FormControl>
+                                            <Input type="number" placeholder="Ej: 50000 o -1500" {...field} />
+                                        </FormControl>
+                                        <FormMessage />
+                                    </FormItem>
+                                )}
+                            />
+                            <FormField
+                                control={form.control}
+                                name="description"
+                                render={({ field }) => (
+                                    <FormItem>
+                                        <FormLabel>Descripción</FormLabel>
+                                        <FormControl>
+                                            <Input placeholder="Ej: Recarga manual" {...field} />
+                                        </FormControl>
+                                        <FormMessage />
+                                    </FormItem>
+                                )}
+                            />
+                            <DialogFooter className="!mt-6">
+                                <Button type="button" variant="outline" onClick={() => setAdjustingDriver(null)} disabled={isSubmitting}>Cancelar</Button>
+                                <Button type="submit" disabled={isSubmitting}>
+                                    {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                    Guardar Ajuste
+                                </Button>
+                            </DialogFooter>
+                        </form>
+                    </Form>
+                </DialogContent>
+            </Dialog>
+        </>
     );
 }
 
