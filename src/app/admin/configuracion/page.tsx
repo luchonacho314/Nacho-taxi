@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useEffect } from 'react';
@@ -8,8 +7,8 @@ import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
 import { Link as LinkIcon, Image as ImageIcon, Loader2, Save } from 'lucide-react';
 import Image from 'next/image';
-import { useFirestore, useDoc, useMemoFirebase, setDocumentNonBlocking } from '@/firebase';
-import { doc } from 'firebase/firestore';
+import { useFirestore, useDoc, useMemoFirebase } from '@/firebase';
+import { doc, setDoc } from 'firebase/firestore';
 
 export default function ConfiguracionPage() {
     const { toast } = useToast();
@@ -51,7 +50,7 @@ export default function ConfiguracionPage() {
         setIsSaving(true);
         try {
             const configDocRef = doc(firestore, 'app_config', 'settings');
-            setDocumentNonBlocking(configDocRef, { logoUrl: logoUrl }, { merge: true });
+            await setDoc(configDocRef, { logoUrl: logoUrl }, { merge: true });
 
             toast({
                 title: "Logo Actualizado",
@@ -95,7 +94,8 @@ export default function ConfiguracionPage() {
                             <Image
                                 src={displayLogo}
                                 alt="Vista previa del logo"
-                                fill
+                                width={128}
+                                height={128}
                                 className="rounded-full object-cover"
                                 unoptimized
                             />
