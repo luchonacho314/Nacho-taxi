@@ -72,7 +72,7 @@ export default function AdminLayout({
   const { data: adminData, isLoading: isAdminLoading } = useDoc(adminDocRef);
 
   useEffect(() => {
-    if (isUserLoading || isAdminLoading) return; // Wait for auth and admin check to complete
+    if (isUserLoading || isAdminLoading) return;
 
     if (!user) {
       router.replace('/login');

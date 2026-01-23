@@ -9,7 +9,7 @@ import { Loader2 } from "lucide-react";
 import Link from "next/link";
 import React from "react";
 import { signInWithEmailAndPassword } from 'firebase/auth';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { doc, getDoc } from 'firebase/firestore';
 import { useAuth, useFirestore } from '@/firebase';
 
 import { Button } from "@/components/ui/button";
@@ -64,23 +64,6 @@ export function LoginForm() {
     try {
       const userCredential = await signInWithEmailAndPassword(auth, email, password);
       const user = userCredential.user;
-
-      // Ensure the admin document exists in Firestore for the admin user.
-      // This is crucial for the security rules to work correctly.
-      if (user.email && user.email.toLowerCase() === 'admin@example.com') {
-        const adminDocRef = doc(firestore, 'admins', user.uid);
-        const adminDocSnap = await getDoc(adminDocRef);
-        if (!adminDocSnap.exists()) {
-          // If the admin document does not exist, create it.
-          await setDoc(adminDocRef, {
-            id: user.uid,
-            email: user.email,
-            role: 'admin',
-            name: 'Admin',
-            mobileNumber: 'N/A'
-          });
-        }
-      }
 
       // Determine user role from Firestore by checking collections
       const adminDoc = await getDoc(doc(firestore, 'admins', user.uid));
