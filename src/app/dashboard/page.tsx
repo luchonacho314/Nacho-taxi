@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useEffect, useRef } from 'react';
@@ -20,6 +19,7 @@ import { MobileFrame } from '@/components/ui/mobile-frame';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/components/ui/alert-dialog";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 const SERVICE_FEE = 1500;
 const CANCELLATION_REASONS = [
@@ -51,6 +51,8 @@ export default function DashboardPage() {
   const [expiredDocumentMessage, setExpiredDocumentMessage] = useState("");
 
   const audioRef = useRef<HTMLAudioElement>(null);
+
+  const { data: zones, isLoading: isLoadingZones } = useCollection(useMemoFirebase(() => firestore ? collection(firestore, 'zones') : null, [firestore]));
 
   // Query for a pending taxi request. Simplified to improve stability.
   const pendingRequestQuery = useMemoFirebase(() => {
@@ -116,13 +118,6 @@ export default function DashboardPage() {
       }
     }
   }, []);
-
-  // Initialize selected zone from driver data
-  useEffect(() => {
-    if (driverData?.zone) {
-      setSelectedZone(driverData.zone);
-    }
-  }, [driverData]);
 
   // Check for expired documents on load and when driver data changes
   useEffect(() => {
@@ -522,10 +517,27 @@ export default function DashboardPage() {
                     <Separator />
                     
                     <div className="grid gap-2">
-                        <Label htmlFor="zone-select" className="flex items-center gap-2 text-base"><MapPin className="text-muted-foreground" /><span>Zona de Trabajo</span></Label>
-                        <p className="text-sm text-muted-foreground">Tu zona es asignada por el administrador. Para cambiarla, por favor contacta a soporte.</p>
+                      <Label htmlFor="zone-select" className="flex items-center gap-2 text-base"><MapPin className="text-muted-foreground" /><span>Zona de Trabajo</span></Label>
+                      <Select
+                          value={selectedZone}
+                          onValueChange={setSelectedZone}
+                          disabled={isTurnoActive || isLoadingZones}
+                      >
+                          <SelectTrigger id="zone-select">
+                              <SelectValue placeholder="Selecciona una zona..." />
+                          </SelectTrigger>
+                          <SelectContent>
+                              {isLoadingZones && <SelectItem value="loading" disabled>Cargando zonas...</SelectItem>}
+                              {zones?.map((zone) => (
+                                  <SelectItem key={zone.id} value={zone.name}>
+                                      {zone.name}
+                                  </SelectItem>
+                              ))}
+                          </SelectContent>
+                      </Select>
+                      <p className="text-sm text-muted-foreground">Elige tu zona para empezar a recibir solicitudes.</p>
                     </div>
-                    
+
                     {isTurnoActive && !selectedZone && (
                         <p className="text-sm text-center text-muted-foreground">No tienes una zona asignada. Contacta a soporte.</p>
                     )}
