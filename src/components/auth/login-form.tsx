@@ -1,4 +1,3 @@
-
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -9,7 +8,7 @@ import { Loader2 } from "lucide-react";
 import Link from "next/link";
 import React from "react";
 import { signInWithEmailAndPassword } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { useAuth, useFirestore } from '@/firebase';
 
 import { Button } from "@/components/ui/button";
@@ -65,7 +64,22 @@ export function LoginForm() {
       const userCredential = await signInWithEmailAndPassword(auth, email, password);
       const user = userCredential.user;
 
-      // Determine user role from Firestore by checking collections
+      // Special handling for the main admin user to ensure their document always exists.
+      if (email === 'admin@example.com') {
+        const adminDocRef = doc(firestore, 'admins', user.uid);
+        // Use setDoc with merge to create/update the document, ensuring it exists.
+        await setDoc(adminDocRef, {
+            id: user.uid,
+            email: user.email,
+            role: 'admin',
+            name: 'Administrador'
+        }, { merge: true });
+        
+        router.push("/admin/dashboard");
+        return;
+      }
+      
+      // For all other users, check which collection their document is in.
       const adminDoc = await getDoc(doc(firestore, 'admins', user.uid));
       if (adminDoc.exists()) {
         router.push("/admin/dashboard");
