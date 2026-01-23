@@ -44,7 +44,7 @@ export default function AdminLayout({
                       <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-foreground bg-muted">
                         <span className="font-logo text-[10px] font-bold leading-none text-center">Nacho<br/>taxi</span>
                       </div>
-                      <h1 className="text-lg font-semibold font-headline">Admin Panel</h1>
+                      <h1 className="text-lg font-semibold font-headline">ADMINISTRACION</h1>
                   </div>
                   <DropdownMenu>
                       <DropdownMenuTrigger asChild>
@@ -92,7 +92,7 @@ export default function AdminLayout({
                     <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-foreground bg-muted">
                         <span className="font-logo text-[10px] font-bold leading-none text-center">Nacho<br/>taxi</span>
                     </div>
-                    <span>Admin Panel</span>
+                    <span>ADMINISTRACION</span>
                 </Link>
             </div>
             <nav className="flex-1 space-y-1 p-4">
