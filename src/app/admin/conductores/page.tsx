@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -30,7 +30,7 @@ import { Input } from "@/components/ui/input";
 
 function DriversTable({ drivers, isLoading, onStatusChange }: { drivers: any[], isLoading: boolean, onStatusChange: (id: string, active: boolean) => void }) {
     if (isLoading) return <div className="flex justify-center items-center p-8 h-64"><Loader2 className="h-6 w-6 animate-spin" /></div>;
-    if (!drivers || drivers.length === 0) return <p className="text-center text-muted-foreground p-8">No hay conductores registrados.</p>;
+    if (!drivers || drivers.length === 0) return <p className="text-center text-muted-foreground p-8">No se encontraron conductores.</p>;
 
     return (
         <Table>
@@ -77,6 +77,7 @@ export default function ConductoresPage() {
     const [drivers, setDrivers] = useState<any[]>([]);
     const [activeTab, setActiveTab] = useState("list");
     const [isCreating, setIsCreating] = useState(false);
+    const [searchTerm, setSearchTerm] = useState('');
 
     const driversQuery = useMemoFirebase(() =>
         firestore ? collection(firestore, 'taxi_drivers') : null
@@ -111,6 +112,16 @@ export default function ConductoresPage() {
             mobileNumber: '',
         },
     });
+
+    const filteredDrivers = useMemo(() => {
+        if (!searchTerm.trim()) {
+            return drivers;
+        }
+        return drivers.filter(driver =>
+            driver.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+            driver.licensePlate?.toLowerCase().includes(searchTerm.toLowerCase())
+        );
+    }, [drivers, searchTerm]);
 
     const handleStatusChange = (driverId: string, active: boolean) => {
         if (!firestore) return;
@@ -208,10 +219,17 @@ export default function ConductoresPage() {
                             <CardTitle>Conductores Registrados</CardTitle>
                             <CardDescription>Activa o desactiva las cuentas para que puedan recibir servicios.</CardDescription>
                         </CardHeader>
-                        <CardContent className="flex-1 overflow-hidden">
-                            <ScrollArea className="h-full">
+                        <CardContent className="flex-1 flex flex-col overflow-hidden">
+                             <div className="px-1 pb-4">
+                                <Input
+                                    placeholder="Buscar por nombre o placa..."
+                                    value={searchTerm}
+                                    onChange={(e) => setSearchTerm(e.target.value)}
+                                />
+                             </div>
+                            <ScrollArea className="flex-1">
                                 <DriversTable 
-                                    drivers={drivers || []} 
+                                    drivers={filteredDrivers || []} 
                                     isLoading={isLoadingDrivers}
                                     onStatusChange={handleStatusChange} 
                                 />
