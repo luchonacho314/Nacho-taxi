@@ -564,31 +564,31 @@ export default function DashboardPage() {
                     <CardTitle className="text-xl font-headline">Control de Turno</CardTitle>
                 </CardHeader>
                 <CardContent className="grid gap-6 px-0">
-                    <div className="flex items-center justify-start rounded-lg border-2 border-double border-foreground p-4">
+                    <div className="flex items-center justify-between rounded-lg border-2 border-double border-foreground p-4">
                         <div className="flex items-center space-x-3">
                             <span className="relative flex h-3 w-3">
                             {isTurnoActive && <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>}
                             <span className={`relative inline-flex rounded-full h-3 w-3 ${isTurnoActive ? 'bg-primary' : 'bg-muted-foreground'}`}></span>
                             </span>
                             {isTurnoActive ? (
-                                <div className="flex items-center gap-6">
-                                    <div>
-                                        <p className="text-xs text-muted-foreground">ZONA</p>
-                                        <p className="text-lg font-bold">{selectedZone}</p>
-                                    </div>
-                                    <div className="border-4 border-primary rounded-lg p-2 text-center">
-                                        <p className="text-xs text-muted-foreground">TURNO</p>
-                                        {isLoadingTurno ? (
-                                            <Loader2 className="h-5 w-5 animate-spin mx-auto" />
-                                        ) : (
-                                            <p className="text-lg font-bold">{turno || '-'}</p>
-                                        )}
-                                    </div>
+                                <div>
+                                    <p className="text-xs text-muted-foreground">ZONA</p>
+                                    <p className="text-lg font-bold">{selectedZone}</p>
                                 </div>
                             ) : (
                             <p className="font-medium">Fuera de línea</p>
                             )}
                         </div>
+                        {isTurnoActive && (
+                             <div className="border-4 border-primary rounded-lg p-2 text-center">
+                                <p className="text-xs text-muted-foreground">TURNO</p>
+                                {isLoadingTurno ? (
+                                    <Loader2 className="h-5 w-5 animate-spin mx-auto" />
+                                ) : (
+                                    <p className="text-lg font-bold">{turno || '-'}</p>
+                                )}
+                            </div>
+                        )}
                     </div>
                     
                     <Separator />
