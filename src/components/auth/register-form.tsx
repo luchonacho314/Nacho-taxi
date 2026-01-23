@@ -122,7 +122,6 @@ export function RegisterForm() {
           vehicle: "",
           mobileNumber: values.mobileNumber,
           nationalId: values.nationalId,
-          role: 'conductor',
           active: false, // Admin must activate them
         };
         setDocumentNonBlocking(driverDocRef, driverData, {});
@@ -134,11 +133,9 @@ export function RegisterForm() {
             address: values.address,
             contactPhone: values.contactNumber,
             email: email,
-            // Use business name if contact name is not provided
             contactName: values.businessName, 
-            // Non-schema fields from form
             zone: values.zone,
-            role: 'negocio',
+            active: true, // New businesses created are active by default
         };
         setDocumentNonBlocking(businessDocRef, businessData, {});
       }
