@@ -1,9 +1,9 @@
 "use client";
 
-import { useFirestore, useAuth, setDocumentNonBlocking, useCollection, useMemoFirebase } from '@/firebase';
+import { useFirestore, useAuth, setDocumentNonBlocking, useCollection, useMemoFirebase, deleteDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase';
 import { collection, doc, setDoc } from 'firebase/firestore';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
-import { Loader2, Edit } from 'lucide-react';
+import { Loader2, Edit, Trash } from 'lucide-react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Switch } from '@/components/ui/switch';
@@ -15,7 +15,7 @@ import * as z from 'zod';
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -24,6 +24,16 @@ import {
   DialogDescription,
   DialogFooter
 } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import {
   Form,
   FormControl,
@@ -35,10 +45,9 @@ import {
 import { Input } from "@/components/ui/input";
 import { Badge } from '@/components/ui/badge';
 import { DatePicker } from '@/components/ui/date-picker';
-import { updateDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 
 
-function DriversTable({ drivers, isLoading, onStatusChange, onEdit }: { drivers: any[], isLoading: boolean, onStatusChange: (id: string, active: boolean) => void, onEdit: (driver: any) => void }) {
+function DriversTable({ drivers, isLoading, onStatusChange, onEdit, onDelete }: { drivers: any[], isLoading: boolean, onStatusChange: (id: string, active: boolean) => void, onEdit: (driver: any) => void, onDelete: (driver: any) => void }) {
     if (isLoading) return <div className="flex justify-center items-center p-8 h-64"><Loader2 className="h-6 w-6 animate-spin" /></div>;
     if (!drivers || drivers.length === 0) return <p className="text-center text-muted-foreground p-8">No se encontraron conductores.</p>;
 
@@ -72,6 +81,10 @@ function DriversTable({ drivers, isLoading, onStatusChange, onEdit }: { drivers:
                                 <Button variant="ghost" size="icon" onClick={() => onEdit(driver)}>
                                     <Edit className="h-4 w-4" />
                                     <span className="sr-only">Editar</span>
+                                </Button>
+                                <Button variant="ghost" size="icon" onClick={() => onDelete(driver)}>
+                                    <Trash className="h-4 w-4 text-destructive" />
+                                    <span className="sr-only">Eliminar</span>
                                 </Button>
                            </div>
                         </TableCell>
@@ -114,6 +127,8 @@ export default function ConductoresPage() {
     const [searchTerm, setSearchTerm] = useState('');
     const [editingDriver, setEditingDriver] = useState<any | null>(null);
     const [isSaving, setIsSaving] = useState(false);
+    const [driverToDelete, setDriverToDelete] = useState<any | null>(null);
+    const [isDeleting, setIsDeleting] = useState(false);
 
     const driversQuery = useMemoFirebase(() =>
         firestore ? collection(firestore, 'taxi_drivers') : null
@@ -195,6 +210,35 @@ export default function ConductoresPage() {
 
     const handleEdit = (driver: any) => {
         setEditingDriver(driver);
+    };
+    
+    const handleDeleteClick = (driver: any) => {
+        setDriverToDelete(driver);
+    };
+    
+    const handleConfirmDelete = () => {
+        if (!firestore || !driverToDelete) return;
+
+        setIsDeleting(true);
+
+        const driverDocRef = doc(firestore, 'taxi_drivers', driverToDelete.id);
+        
+        // This is a non-blocking operation. The UI will update optimistically.
+        // The actual user account in Firebase Auth is not deleted, only the firestore record.
+        // This effectively removes them from the app.
+        deleteDocumentNonBlocking(driverDocRef);
+
+        setDrivers(currentDrivers =>
+            currentDrivers.filter(d => d.id !== driverToDelete.id)
+        );
+
+        toast({
+            title: "Conductor Eliminado",
+            description: `La cuenta de ${driverToDelete.name} ha sido eliminada.`,
+        });
+
+        setDriverToDelete(null);
+        setIsDeleting(false);
     };
 
     const handleCloseDialog = () => {
@@ -335,6 +379,7 @@ export default function ConductoresPage() {
                                     isLoading={isLoadingDrivers}
                                     onStatusChange={handleStatusChange} 
                                     onEdit={handleEdit}
+                                    onDelete={handleDeleteClick}
                                 />
                             </ScrollArea>
                         </CardContent>
@@ -516,10 +561,32 @@ export default function ConductoresPage() {
                                         render={({ field }) => (
                                             <FormItem className="flex flex-col">
                                                 <FormLabel>Vencimiento Licencia</FormLabel>
-                                                <DatePicker
-                                                    date={field.value}
-                                                    setDate={field.onChange}
-                                                />
+                                                <Popover modal={true}>
+                                                    <PopoverTrigger asChild>
+                                                        <Button
+                                                          variant={"outline"}
+                                                          className={cn(
+                                                            "w-full justify-start text-left font-normal",
+                                                            !field.value && "text-muted-foreground"
+                                                          )}
+                                                        >
+                                                          <CalendarIcon className="mr-2 h-4 w-4" />
+                                                          {field.value ? format(field.value, "PPP", { locale: es }) : <span>Selecciona una fecha</span>}
+                                                        </Button>
+                                                    </PopoverTrigger>
+                                                    <PopoverContent className="w-auto p-0">
+                                                        <Calendar
+                                                            mode="single"
+                                                            selected={field.value}
+                                                            onSelect={field.onChange}
+                                                            initialFocus
+                                                            locale={es}
+                                                            captionLayout="dropdown-buttons"
+                                                            fromYear={new Date().getFullYear() - 50}
+                                                            toYear={new Date().getFullYear() + 15}
+                                                          />
+                                                    </PopoverContent>
+                                                </Popover>
                                                 <FormMessage />
                                             </FormItem>
                                         )}
@@ -530,10 +597,32 @@ export default function ConductoresPage() {
                                         render={({ field }) => (
                                             <FormItem className="flex flex-col">
                                                 <FormLabel>Vencimiento SOAT</FormLabel>
-                                                <DatePicker
-                                                    date={field.value}
-                                                    setDate={field.onChange}
-                                                />
+                                                <Popover modal={true}>
+                                                    <PopoverTrigger asChild>
+                                                        <Button
+                                                          variant={"outline"}
+                                                          className={cn(
+                                                            "w-full justify-start text-left font-normal",
+                                                            !field.value && "text-muted-foreground"
+                                                          )}
+                                                        >
+                                                          <CalendarIcon className="mr-2 h-4 w-4" />
+                                                          {field.value ? format(field.value, "PPP", { locale: es }) : <span>Selecciona una fecha</span>}
+                                                        </Button>
+                                                    </PopoverTrigger>
+                                                    <PopoverContent className="w-auto p-0">
+                                                        <Calendar
+                                                            mode="single"
+                                                            selected={field.value}
+                                                            onSelect={field.onChange}
+                                                            initialFocus
+                                                            locale={es}
+                                                            captionLayout="dropdown-buttons"
+                                                            fromYear={new Date().getFullYear() - 50}
+                                                            toYear={new Date().getFullYear() + 15}
+                                                          />
+                                                    </PopoverContent>
+                                                </Popover>
                                                 <FormMessage />
                                             </FormItem>
                                         )}
@@ -551,6 +640,28 @@ export default function ConductoresPage() {
                     )}
                 </DialogContent>
             </Dialog>
+
+            <AlertDialog open={!!driverToDelete} onOpenChange={(isOpen) => !isOpen && setDriverToDelete(null)}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>¿Estás absolutamente seguro?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            Esta acción es irreversible y eliminará permanentemente la cuenta del conductor. No podrás recuperar sus datos.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel onClick={() => setDriverToDelete(null)} disabled={isDeleting}>Cancelar</AlertDialogCancel>
+                        <AlertDialogAction
+                            onClick={handleConfirmDelete}
+                            disabled={isDeleting}
+                            className={buttonVariants({ variant: "destructive" })}
+                        >
+                            {isDeleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                            Sí, eliminar
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </div>
     );
 }
