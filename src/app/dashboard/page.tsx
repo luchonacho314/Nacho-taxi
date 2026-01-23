@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useEffect, useRef } from 'react';
@@ -400,6 +401,30 @@ export default function DashboardPage() {
     setShowCancelOption(false);
   };
 
+   const handleZoneChange = (newZone: string) => {
+    if (!user || !firestore) return;
+
+    if (isTurnoActive) {
+      // Remove from old zone's queue if a zone was previously selected
+      if (selectedZone) {
+        const oldOnDutyRef = doc(firestore, 'zones', selectedZone, 'drivers_on_duty', user.uid);
+        deleteDocumentNonBlocking(oldOnDutyRef);
+      }
+
+      // Add to new zone's queue
+      const newOnDutyRef = doc(firestore, 'zones', newZone, 'drivers_on_duty', user.uid);
+      setDocumentNonBlocking(newOnDutyRef, { startTime: serverTimestamp() }, {});
+      
+      toast({
+        title: 'Zona Actualizada',
+        description: `Te has movido a la zona ${newZone}.`,
+      });
+    }
+
+    // Update the state
+    setSelectedZone(newZone);
+  };
+
   const getServiceCardContent = () => {
     if (!serviceRequest || !serviceStage) return null;
 
@@ -572,8 +597,8 @@ export default function DashboardPage() {
                       <Label htmlFor="zone-select" className="flex items-center gap-2 text-base"><MapPin className="text-muted-foreground" /><span>Zona de Trabajo</span></Label>
                       <Select
                           value={selectedZone}
-                          onValueChange={setSelectedZone}
-                          disabled={isTurnoActive || isLoadingZones}
+                          onValueChange={handleZoneChange}
+                          disabled={isLoadingZones}
                       >
                           <SelectTrigger id="zone-select">
                               <SelectValue placeholder="Selecciona una zona..." />
