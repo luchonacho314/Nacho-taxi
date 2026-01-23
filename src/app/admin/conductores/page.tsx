@@ -1,8 +1,8 @@
 
 "use client";
 
-import { useFirestore, useAuth, updateDocumentNonBlocking, setDocumentNonBlocking, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, doc } from 'firebase/firestore';
+import { useFirestore, useAuth, setDocumentNonBlocking, useCollection, useMemoFirebase } from '@/firebase';
+import { collection, doc, updateDoc } from 'firebase/firestore';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { Loader2, Edit } from 'lucide-react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -36,6 +36,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Badge } from '@/components/ui/badge';
 import { DatePicker } from '@/components/ui/date-picker';
+import { updateDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 
 
 function DriversTable({ drivers, isLoading, onStatusChange, onEdit }: { drivers: any[], isLoading: boolean, onStatusChange: (id: string, active: boolean) => void, onEdit: (driver: any) => void }) {
@@ -113,6 +114,7 @@ export default function ConductoresPage() {
     const [isCreating, setIsCreating] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
     const [editingDriver, setEditingDriver] = useState<any | null>(null);
+    const [isSaving, setIsSaving] = useState(false);
 
     const driversQuery = useMemoFirebase(() =>
         firestore ? collection(firestore, 'taxi_drivers') : null
@@ -200,28 +202,41 @@ export default function ConductoresPage() {
         setEditingDriver(null);
     };
 
-    const handleSaveChanges = (values: z.infer<typeof editDriverSchema>) => {
+    const handleSaveChanges = async (values: z.infer<typeof editDriverSchema>) => {
         if (!firestore || !editingDriver) return;
+        
+        setIsSaving(true);
 
         const dataToUpdate = {
             ...values,
-            licenseExpirationDate: values.licenseExpirationDate?.toISOString().split('T')[0],
-            soatExpirationDate: values.soatExpirationDate?.toISOString().split('T')[0],
+            licenseExpirationDate: values.licenseExpirationDate?.toISOString().split('T')[0] || null,
+            soatExpirationDate: values.soatExpirationDate?.toISOString().split('T')[0] || null,
         };
 
         const driverDocRef = doc(firestore, 'taxi_drivers', editingDriver.id);
-        updateDocumentNonBlocking(driverDocRef, dataToUpdate);
         
-        // Optimistically update UI
-        setDrivers(currentDrivers =>
-            currentDrivers.map(d => d.id === editingDriver.id ? { ...d, ...dataToUpdate } : d)
-        );
+        try {
+            await updateDoc(driverDocRef, dataToUpdate);
 
-        toast({
-            title: "Conductor Actualizado",
-            description: "Los detalles del conductor han sido guardados.",
-        });
-        handleCloseDialog();
+            setDrivers(currentDrivers =>
+                currentDrivers.map(d => d.id === editingDriver.id ? { ...d, ...dataToUpdate } : d)
+            );
+
+            toast({
+                title: "Conductor Actualizado",
+                description: "Los detalles del conductor han sido guardados.",
+            });
+            handleCloseDialog();
+        } catch (error: any) {
+            console.error("Error updating driver:", error);
+            toast({
+                variant: "destructive",
+                title: "Error al actualizar",
+                description: error.message || "No se pudieron guardar los cambios.",
+            });
+        } finally {
+            setIsSaving(false);
+        }
     };
 
 
@@ -524,8 +539,11 @@ export default function ConductoresPage() {
                                     )}
                                 />
                                 <DialogFooter className="!mt-6">
-                                    <Button type="button" variant="outline" onClick={handleCloseDialog}>Cancelar</Button>
-                                    <Button type="submit">Guardar Cambios</Button>
+                                    <Button type="button" variant="outline" onClick={handleCloseDialog} disabled={isSaving}>Cancelar</Button>
+                                    <Button type="submit" disabled={isSaving}>
+                                        {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                        Guardar Cambios
+                                    </Button>
                                 </DialogFooter>
                             </form>
                         </Form>
@@ -534,6 +552,5 @@ export default function ConductoresPage() {
             </Dialog>
         </div>
     );
-}
 
     
