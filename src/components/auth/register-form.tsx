@@ -5,10 +5,11 @@ import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Loader2 } from "lucide-react";
 import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { collection, doc } from 'firebase/firestore';
-import { useAuth, useFirestore, setDocumentNonBlocking } from '@/firebase';
+import { useAuth, useFirestore, setDocumentNonBlocking, useCollection, useMemoFirebase } from '@/firebase';
+import { useState } from 'react';
 
 import { Button } from "@/components/ui/button";
 import {
@@ -45,6 +46,7 @@ const formSchema = z.object({
   address: z.string().optional(),
   zone: z.string().optional(),
   contactNumber: z.string().optional(),
+  driverZone: z.string().optional(),
 }).superRefine((data, ctx) => {
     if (data.role === 'conductor') {
         if (!data.fullName) {
@@ -58,6 +60,9 @@ const formSchema = z.object({
         }
         if (!data.vehiclePlate) {
             ctx.addIssue({ code: z.ZodIssueCode.custom, message: "La placa del vehículo es obligatoria.", path: ['vehiclePlate'] });
+        }
+        if (!data.driverZone) {
+            ctx.addIssue({ code: z.ZodIssueCode.custom, message: "La zona es obligatoria.", path: ['driverZone'] });
         }
     }
     if (data.role === 'negocio') {
@@ -82,6 +87,9 @@ export function RegisterForm() {
   const { toast } = useToast();
   const auth = useAuth();
   const firestore = useFirestore();
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  
+  const { data: zones, isLoading: isLoadingZones } = useCollection(useMemoFirebase(() => firestore ? collection(firestore, 'zones') : null, [firestore]));
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -94,7 +102,6 @@ export function RegisterForm() {
       vehiclePlate: "",
       businessName: "",
       address: "",
-      zone: "",
       contactNumber: "",
     },
   });
@@ -102,8 +109,10 @@ export function RegisterForm() {
   const role = form.watch("role");
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
+    setIsSubmitting(true);
     if (!firestore || !auth) {
         toast({ variant: "destructive", title: "Error", description: "Servicios de Firebase no disponibles." });
+        setIsSubmitting(false);
         return;
     }
     try {
@@ -123,6 +132,7 @@ export function RegisterForm() {
           vehicle: "",
           mobileNumber: values.mobileNumber,
           nationalId: values.nationalId,
+          zone: values.driverZone,
           active: false, // Admin must activate them
         };
         setDocumentNonBlocking(driverDocRef, driverData, {});
@@ -159,6 +169,8 @@ export function RegisterForm() {
         title: "Error de registro",
         description: errorMessage,
       });
+    } finally {
+        setIsSubmitting(false);
     }
   }
 
@@ -272,6 +284,28 @@ export function RegisterForm() {
                     </FormItem>
                   )}
                 />
+                <FormField
+                  control={form.control}
+                  name="driverZone"
+                  render={({ field }) => (
+                    <FormItem>
+                        <FormLabel>Zona</FormLabel>
+                        <Select onValueChange={field.onChange} value={field.value} disabled={isLoadingZones}>
+                            <FormControl>
+                                <SelectTrigger>
+                                    <SelectValue placeholder="Selecciona tu zona de trabajo" />
+                                </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                                {zones?.map(zone => (
+                                    <SelectItem key={zone.id} value={zone.name}>{zone.name}</SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                        <FormMessage />
+                    </FormItem>
+                  )}
+                />
               </>
             )}
 
@@ -299,14 +333,25 @@ export function RegisterForm() {
                     </FormItem>
                   )}
                 />
-                <FormField
+                 <FormField
                   control={form.control}
                   name="zone"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Zona</FormLabel>
-                      <FormControl><Input placeholder="Ej: Poblado" {...field} value={field.value ?? ''} /></FormControl>
-                      <FormMessage />
+                        <FormLabel>Zona</FormLabel>
+                        <Select onValueChange={field.onChange} value={field.value} disabled={isLoadingZones}>
+                            <FormControl>
+                                <SelectTrigger>
+                                    <SelectValue placeholder="Selecciona una zona" />
+                                </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                                {zones?.map(zone => (
+                                    <SelectItem key={zone.id} value={zone.name}>{zone.name}</SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                        <FormMessage />
                     </FormItem>
                   )}
                 />
@@ -325,8 +370,8 @@ export function RegisterForm() {
             )}
 
             
-            <Button type="submit" className="w-full !mt-6 text-lg font-semibold py-6">
-              Crear Cuenta
+            <Button type="submit" className="w-full !mt-6 text-lg font-semibold py-6" disabled={isSubmitting}>
+              {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : 'Crear Cuenta'}
             </Button>
           </form>
         </Form>
