@@ -1,3 +1,4 @@
+
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -20,7 +21,9 @@ service cloud.firestore {
     }
     
     function isAdmin() {
-      return isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+      // Use get() instead of exists() for a more robust check.
+      // This checks that the document exists AND that the user has the 'admin' role.
+      return isSignedIn() && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'admin';
     }
     
     // APP CONFIG
@@ -31,16 +34,19 @@ service cloud.firestore {
 
     // ADMINS
     match /admins/{adminId} {
-      allow get: if isOwner(adminId);
+      // An admin can read their own document. An admin can create their own document on first login.
+      allow get, write: if isOwner(adminId);
+      // Only other admins can list all admin accounts.
       allow list: if isAdmin();
-      allow write: if isOwner(adminId);
     }
     
     // BUSINESSES
     match /businesses/{businessId} {
         allow get: if isSignedIn();
+        // An admin can edit any business profile. A business can edit their own.
         allow write: if isAdmin() || isOwner(businessId);
     }
+    // Only admins should be able to list all businesses.
     match /businesses {
         allow list: if isAdmin();
     }
@@ -48,15 +54,19 @@ service cloud.firestore {
     // TAXI DRIVERS
     match /taxi_drivers/{taxiDriverId} {
         allow get: if isSignedIn();
+        // An admin can edit any driver profile. A driver can edit their own.
         allow write: if isOwner(taxiDriverId) || isAdmin();
 
         match /transactions/{transactionId} {
+            // An admin can add/read transactions (e.g. manual top-up). A driver can read their own.
             allow read, create: if isOwner(taxiDriverId) || isAdmin();
         }
         match /service_history/{historyId} {
+            // A driver can create and read their own history. Admins do not need write access here.
             allow read, create: if isOwner(taxiDriverId);
         }
     }
+    // Only admins should be able to list all drivers.
     match /taxi_drivers {
         allow list: if isAdmin();
     }
