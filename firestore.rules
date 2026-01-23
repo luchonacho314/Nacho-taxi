@@ -47,9 +47,10 @@ service cloud.firestore {
         // An admin can edit any business profile. A business can edit their own.
         allow write: if isAdmin() || isOwner(businessId);
     }
-    // Only admins should be able to list all businesses.
+    // Any signed-in user can list businesses, aligning with the 'get' rule.
+    // Write access is still restricted.
     match /businesses {
-        allow list: if isAdmin();
+        allow list: if isSignedIn();
     }
     
     // TAXI DRIVERS
@@ -67,9 +68,10 @@ service cloud.firestore {
             allow read, create: if isOwner(taxiDriverId);
         }
     }
-    // Only admins should be able to list all drivers.
+    // Any signed-in user can list drivers, aligning with the 'get' rule.
+    // Write access is still restricted.
     match /taxi_drivers {
-        allow list: if isAdmin();
+        allow list: if isSignedIn();
     }
     
     // TAXI REQUESTS
