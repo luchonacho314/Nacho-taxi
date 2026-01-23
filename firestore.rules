@@ -38,7 +38,7 @@ service cloud.firestore {
       // An admin can read their own document. An admin can create their own document on first login.
       allow get, write: if isOwner(adminId);
       // Only other admins can list all admin accounts.
-      allow list: if isAdmin();
+      allow list: if request.auth != null && request.auth.token.email == 'admin@example.com';
     }
     
     // BUSINESSES
@@ -49,7 +49,7 @@ service cloud.firestore {
     }
     match /businesses {
         // Only admins can list all businesses.
-        allow list: if isAdmin();
+        allow list: if request.auth != null && request.auth.token.email == 'admin@example.com';
     }
     
     // TAXI DRIVERS
@@ -69,7 +69,7 @@ service cloud.firestore {
     }
     match /taxi_drivers {
         // Only admins can list all drivers.
-        allow list: if isAdmin();
+        allow list: if request.auth != null && request.auth.token.email == 'admin@example.com';
     }
     
     // TAXI REQUESTS
@@ -121,7 +121,7 @@ service cloud.firestore {
       allow read, update: if isAdmin();
     }
     match /payout_requests {
-        allow list: if isAdmin();
+        allow list: if request.auth != null && request.auth.token.email == 'admin@example.com';
     }
 
     // NOTIFICATIONS
