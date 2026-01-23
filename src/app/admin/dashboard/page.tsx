@@ -97,7 +97,7 @@ function RecentActivity() {
             <TableHeader>
                 <TableRow>
                     <TableHead>Portería</TableHead>
-                    <TableHead>Conductor</TableHead>
+                    <TableHead>Conductor / Placa</TableHead>
                     <TableHead>Estado</TableHead>
                     <TableHead className="text-right">Hace</TableHead>
                 </TableRow>
@@ -106,7 +106,16 @@ function RecentActivity() {
                 {requests.map(req => (
                     <TableRow key={req.id}>
                         <TableCell className="font-medium">{req.businessName}</TableCell>
-                        <TableCell>{req.driverName || <span className="text-muted-foreground">N/A</span>}</TableCell>
+                        <TableCell>
+                            {req.driverName ? (
+                                <>
+                                    <div className="font-medium">{req.driverName}</div>
+                                    <div className="text-xs text-muted-foreground">{req.driverVehiclePlate}</div>
+                                </>
+                            ) : (
+                                <span className="text-muted-foreground">N/A</span>
+                            )}
+                        </TableCell>
                         <TableCell>
                             <Badge variant={getStatusVariant(req.status)}>{getStatusText(req.status)}</Badge>
                         </TableCell>
