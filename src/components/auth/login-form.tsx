@@ -8,7 +8,7 @@ import { Loader2 } from "lucide-react";
 import Link from "next/link";
 import React from "react";
 import { signInWithEmailAndPassword } from 'firebase/auth';
-import { doc, getDoc, setDoc } from 'firebase/firestore'; // Import getDoc
+import { doc, getDoc } from 'firebase/firestore';
 import { useAuth, useFirestore } from '@/firebase';
 
 import { Button } from "@/components/ui/button";
@@ -64,53 +64,29 @@ export function LoginForm() {
       const userCredential = await signInWithEmailAndPassword(auth, email, password);
       const user = userCredential.user;
 
-      // Special handling for the main admin user to ensure their document always exists.
-      if (email === 'admin@example.com') {
-        const adminDocRef = doc(firestore, 'admins', user.uid);
-        // Use setDoc with merge to create/update the document, ensuring it exists.
-        await setDoc(adminDocRef, {
-            id: user.uid,
-            email: user.email,
-            role: 'admin',
-            name: 'Administrador'
-        }, { merge: true });
-        
-        // After setting, explicitly get the doc to ensure client is aware of it before navigating.
-        const adminDocSnapshot = await getDoc(adminDocRef);
+      const adminRef = doc(firestore, 'admins', user.uid);
+      const businessRef = doc(firestore, 'businesses', user.uid);
+      const driverRef = doc(firestore, 'taxi_drivers', user.uid);
 
-        if (adminDocSnapshot.exists()) {
-            router.push("/admin/dashboard");
-            return; // Successful admin login
-        } else {
-             // This case should be rare, but handles potential replication delays or issues
-             toast({
-                variant: "destructive",
-                title: "Error de Verificación",
-                description: "No se pudo verificar el rol de administrador. Por favor, intenta iniciar sesión de nuevo.",
-            });
-            await auth.signOut();
-            setIsSubmitting(false);
-            return;
-        }
-      }
-      
-      // For all other users, check which collection their document is in.
-      const adminDoc = await getDoc(doc(firestore, 'admins', user.uid));
+      const [adminDoc, businessDoc, driverDoc] = await Promise.all([
+        getDoc(adminRef),
+        getDoc(businessRef),
+        getDoc(driverRef),
+      ]);
+
       if (adminDoc.exists()) {
         router.push("/admin/dashboard");
         return;
       }
 
-      const businessDoc = await getDoc(doc(firestore, 'businesses', user.uid));
       if (businessDoc.exists()) {
         router.push("/business/dashboard");
         return;
       }
       
-      const driverDoc = await getDoc(doc(firestore, 'taxi_drivers', user.uid));
       if (driverDoc.exists()) {
-          router.push("/dashboard");
-          return;
+        router.push("/dashboard");
+        return;
       }
 
       // Fallback if no document is found in any role collection
