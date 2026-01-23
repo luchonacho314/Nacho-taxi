@@ -9,7 +9,7 @@ import { MapPin, LogOut, Moon, Sun, Menu, User, Wallet, History, MessageSquare, 
 import { useDriver } from '@/context/DriverContext';
 import { useToast } from "@/hooks/use-toast";
 import { useUser, useFirestore, useDoc, useCollection, useMemoFirebase, updateDocumentNonBlocking, setDocumentNonBlocking, deleteDocumentNonBlocking } from '@/firebase';
-import { collection, doc, query, where, orderBy, limit, serverTimestamp } from 'firebase/firestore';
+import { collection, doc, query, where, orderBy, limit, serverTimestamp, arrayUnion } from 'firebase/firestore';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -46,7 +46,6 @@ export default function DashboardPage() {
   const [showInsufficientBalanceDialog, setShowInsufficientBalanceDialog] = useState(false);
   const [showCancelDialog, setShowCancelDialog] = useState(false);
   const [cancellationReason, setCancellationReason] = useState<string>("");
-  const [ignoredRequestIds, setIgnoredRequestIds] = useState<string[]>([]);
   
   const [showExpiredDocumentDialog, setShowExpiredDocumentDialog] = useState(false);
   const [expiredDocumentMessage, setExpiredDocumentMessage] = useState("");
@@ -84,6 +83,7 @@ export default function DashboardPage() {
         collection(firestore, 'taxi_requests'), 
         where('status', '==', 'pending'),
         where('zone', '==', selectedZone),
+        orderBy('requestTime', 'asc'),
         limit(1)
       );
     }
@@ -94,7 +94,11 @@ export default function DashboardPage() {
 
   // Effect to handle incoming new service request
   useEffect(() => {
-    const availableRequest = pendingRequests?.find(req => !ignoredRequestIds.includes(req.id));
+    if (!user) return;
+    
+    const availableRequest = pendingRequests?.find(req => {
+        return !req.ignoredBy || !req.ignoredBy.includes(user.uid);
+    });
 
     if (availableRequest && !serviceRequest) {
       setServiceRequest(availableRequest);
@@ -102,7 +106,7 @@ export default function DashboardPage() {
       audioRef.current?.play().catch(error => console.error("Error al reproducir sonido:", error));
       showNotification();
     }
-  }, [pendingRequests, serviceRequest, setServiceRequest, ignoredRequestIds]);
+  }, [pendingRequests, serviceRequest, setServiceRequest, user]);
 
   // Real-time listener for the active service request (e.g., to detect cancellation)
   const activeServiceRequestRef = useMemoFirebase(() => {
@@ -211,7 +215,7 @@ export default function DashboardPage() {
     let timeoutId: NodeJS.Timeout | undefined;
     if (serviceStage === 'request') {
       timeoutId = setTimeout(() => {
-        if (serviceRequest && serviceRequest.status === 'pending') {
+        if (serviceRequest && serviceStage === 'request') {
             handleRejectService('No aceptaste a tiempo.');
         }
       }, 10000); // 10 seconds
@@ -297,7 +301,6 @@ export default function DashboardPage() {
       setServiceStage(null);
       setIsTimerRunning(false);
       setShowCancelOption(false);
-      setIgnoredRequestIds([]);
       setTurno(null);
     }
   };
@@ -364,19 +367,18 @@ export default function DashboardPage() {
         description: rejectionMessage,
     });
 
-    if (serviceRequest) {
-        // Add to a temporary ignore list so this client doesn't pick it up again immediately
-        setIgnoredRequestIds(ids => [...ids, serviceRequest.id]);
+    if (serviceRequest && user && firestore) {
+        const requestDocRef = doc(firestore, 'taxi_requests', serviceRequest.id);
+        updateDocumentNonBlocking(requestDocRef, {
+            ignoredBy: arrayUnion(user.uid)
+        });
         
-        // Penalize the driver by moving them to the back of the queue
-        if (user && firestore && selectedZone) {
+        if (selectedZone) {
             const onDutyRef = doc(firestore, 'zones', selectedZone, 'drivers_on_duty', user.uid);
-            // By updating the timestamp, they are moved to the end of the ordered query.
             updateDocumentNonBlocking(onDutyRef, { startTime: serverTimestamp() });
         }
     }
 
-    // Reset the UI to its waiting state
     setServiceRequest(null);
     setServiceStage(null);
   };
@@ -414,13 +416,11 @@ export default function DashboardPage() {
     if (!user || !firestore) return;
 
     if (isTurnoActive) {
-      // Remove from old zone's queue if a zone was previously selected
       if (selectedZone) {
         const oldOnDutyRef = doc(firestore, 'zones', selectedZone, 'drivers_on_duty', user.uid);
         deleteDocumentNonBlocking(oldOnDutyRef);
       }
 
-      // Add to new zone's queue
       const newOnDutyRef = doc(firestore, 'zones', newZone, 'drivers_on_duty', user.uid);
       setDocumentNonBlocking(newOnDutyRef, { startTime: serverTimestamp() }, {});
       
@@ -430,7 +430,6 @@ export default function DashboardPage() {
       });
     }
 
-    // Update the state
     setSelectedZone(newZone);
   };
 
@@ -533,8 +532,7 @@ export default function DashboardPage() {
                     </CardHeader>
                     <CardContent className="text-center space-y-4">
                        <div className="relative bg-secondary rounded-md p-4 space-y-2">
-                           {serviceStage === 'request' && (
-                            <div className="space-y-2 text-left">
+                           <div className="space-y-2 text-left">
                               <Label className="text-xs text-muted-foreground">Portería</Label>
                               <p className="text-base font-bold">{serviceRequest.businessName}</p>
                               <Label className="text-xs text-muted-foreground">Recoger en</Label>
@@ -542,19 +540,6 @@ export default function DashboardPage() {
                               <Label className="text-xs text-muted-foreground">Método de pago</Label>
                               <p className="text-base font-bold">{serviceRequest.paymentMethod}</p>
                             </div>
-                           )}
-                            {serviceStage === 'started' ? (
-                                <p className="text-base font-medium text-center">Recuérdale al usuario revisar sus objetos personales antes de abandonar el vehículo.</p>
-                            ) : serviceStage !== 'request' && (
-                                <div className="space-y-2 text-left">
-                                     <Label className="text-xs text-muted-foreground">Portería</Label>
-                                    <p className="text-lg font-bold pr-8">{serviceRequest.businessName}</p>
-                                     <Label className="text-xs text-muted-foreground">Recoger en</Label>
-                                    <p className="text-lg font-bold pr-8">{serviceRequest.pickupLocation}</p>
-                                    <Label className="text-xs text-muted-foreground">Método de pago</Label>
-                                    <p className="text-base font-medium">{serviceRequest.paymentMethod}</p>
-                                </div>
-                            )}
                           {(serviceStage === 'accepted' || serviceStage === 'arrived') && (
                               <DropdownMenu>
                                   <DropdownMenuTrigger asChild>
@@ -689,3 +674,5 @@ export default function DashboardPage() {
     </div>
   );
 }
+
+    

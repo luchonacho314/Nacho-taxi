@@ -7,7 +7,7 @@ import { collection, serverTimestamp, getDocs, query, orderBy, limit, doc } from
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { Loader2, Send, XCircle } from 'lucide-react';
+import { Loader2, Send, XCircle, AlertTriangle } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
 
@@ -43,6 +43,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 
 
 const formSchema = z.object({
@@ -124,7 +125,7 @@ function RecentActivity() {
     }
 
     return (
-        <>
+        <TooltipProvider>
             <ScrollArea className="h-full">
                 <Table>
                     <TableHeader>
@@ -136,35 +137,51 @@ function RecentActivity() {
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {requests.map(req => (
-                            <TableRow key={req.id}>
-                                <TableCell>
-                                    <div className="font-medium">{req.businessName}</div>
-                                    {req.driverName && (
-                                        <div className="text-xs text-muted-foreground">{req.driverName} &bull; {req.driverVehiclePlate}</div>
-                                    )}
-                                </TableCell>
-                                <TableCell>
-                                    <Badge variant={getStatusVariant(req.status)}>{getStatusText(req.status)}</Badge>
-                                </TableCell>
-                                <TableCell className="text-xs text-muted-foreground">
-                                    {req.requestTime ? formatDistanceToNow(req.requestTime.toDate(), { locale: es, addSuffix: false }) : '...'}
-                                </TableCell>
-                                <TableCell className="text-right">
-                                     {['pending', 'accepted', 'arrived', 'started'].includes(req.status) && (
-                                        <Button
-                                            variant="ghost"
-                                            size="icon"
-                                            onClick={() => setRequestToCancel(req)}
-                                            className="h-8 w-8"
-                                        >
-                                            <XCircle className="h-4 w-4 text-destructive" />
-                                            <span className="sr-only">Cancelar Servicio</span>
-                                        </Button>
-                                    )}
-                                </TableCell>
-                            </TableRow>
-                        ))}
+                        {requests.map(req => {
+                             const isStale = req.status === 'pending' && req.requestTime && (new Date().getTime() - req.requestTime.toDate().getTime()) > 120000; // 2 minutes
+
+                            return (
+                                <TableRow key={req.id}>
+                                    <TableCell>
+                                        <div className="font-medium">{req.businessName}</div>
+                                        {req.driverName && (
+                                            <div className="text-xs text-muted-foreground">{req.driverName} &bull; {req.driverVehiclePlate}</div>
+                                        )}
+                                    </TableCell>
+                                    <TableCell>
+                                        <div className="flex items-center gap-2">
+                                            <Badge variant={getStatusVariant(req.status)}>{getStatusText(req.status)}</Badge>
+                                            {isStale && (
+                                                <Tooltip>
+                                                    <TooltipTrigger>
+                                                        <AlertTriangle className="h-4 w-4 text-destructive" />
+                                                    </TooltipTrigger>
+                                                    <TooltipContent>
+                                                        <p>Esta solicitud no ha sido aceptada.</p>
+                                                    </TooltipContent>
+                                                </Tooltip>
+                                            )}
+                                        </div>
+                                    </TableCell>
+                                    <TableCell className="text-xs text-muted-foreground">
+                                        {req.requestTime ? formatDistanceToNow(req.requestTime.toDate(), { locale: es, addSuffix: false }) : '...'}
+                                    </TableCell>
+                                    <TableCell className="text-right">
+                                        {['pending', 'accepted', 'arrived', 'started'].includes(req.status) && (
+                                            <Button
+                                                variant="ghost"
+                                                size="icon"
+                                                onClick={() => setRequestToCancel(req)}
+                                                className="h-8 w-8"
+                                            >
+                                                <XCircle className="h-4 w-4 text-destructive" />
+                                                <span className="sr-only">Cancelar Servicio</span>
+                                            </Button>
+                                        )}
+                                    </TableCell>
+                                </TableRow>
+                            )
+                        })}
                     </TableBody>
                 </Table>
             </ScrollArea>
@@ -182,7 +199,7 @@ function RecentActivity() {
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
-        </>
+        </TooltipProvider>
     );
 }
 
@@ -264,6 +281,20 @@ export default function NuevoServicioPage() {
         }
 
         setIsSending(true);
+        
+        const driversOnDutyRef = collection(firestore, 'zones', selectedBusiness.zone, 'drivers_on_duty');
+        const driversOnDutySnapshot = await getDocs(driversOnDutyRef);
+
+        if (driversOnDutySnapshot.empty) {
+            toast({
+                variant: "destructive",
+                title: "No hay conductores disponibles",
+                description: `Actualmente no hay conductores activos en la zona ${selectedBusiness.zone}.`,
+            });
+            setIsSending(false);
+            return;
+        }
+
 
         const newRequest = {
             businessId: selectedBusiness.id,
@@ -276,6 +307,7 @@ export default function NuevoServicioPage() {
             driverId: null,
             driverName: null,
             driverVehiclePlate: null,
+            ignoredBy: [],
         };
 
         const taxiRequestsCollectionRef = collection(firestore, 'taxi_requests');
@@ -426,3 +458,5 @@ export default function NuevoServicioPage() {
         </div>
     );
 }
+
+    
