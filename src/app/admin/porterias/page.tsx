@@ -108,11 +108,11 @@ function BusinessesTable({ businesses, isLoading, onStatusChange, onEdit, onDele
                                     onCheckedChange={(checked) => onStatusChange(biz.id, checked)}
                                     aria-label={`Activar o desactivar ${biz.name}`}
                                 />
-                                <Button variant="ghost" size="icon" onClick={() => onEdit(biz)}>
+                                <Button variant="outline" size="icon" onClick={() => onEdit(biz)}>
                                     <Edit className="h-4 w-4" />
                                     <span className="sr-only">Editar</span>
                                 </Button>
-                                <Button variant="ghost" size="icon" onClick={() => onDelete(biz)}>
+                                <Button variant="outline" size="icon" onClick={() => onDelete(biz)}>
                                     <Trash className="h-4 w-4 text-destructive" />
                                     <span className="sr-only">Eliminar</span>
                                 </Button>
@@ -302,7 +302,7 @@ export default function PorteriasPage() {
                 address: values.address,
                 contactPhone: values.contactPhone,
                 email: values.email,
-                contactName: values.contactName, 
+                contactName: values.businessName, 
                 zone: values.zone,
                 active: true, // New businesses created by admin are active by default
             };
