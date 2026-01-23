@@ -10,27 +10,41 @@ service cloud.firestore {
     function isBusiness() { return isAuth() && exists(/databases/$(database)/documents/businesses/$(userId())); }
 
     // --- Global Admin Rule ---
+    // Admins can read and write anything.
     match /{document=**} {
       allow read, write: if isAdmin();
     }
 
     // --- Profile Rules ---
+    // Users can read/write their own profile.
     match /admins/{uid}      { allow read, write: if isAuth() && uid == userId(); }
     match /businesses/{uid}  { allow read, write: if isAuth() && uid == userId(); }
-    match /taxi_drivers/{uid}{ allow read, write: if isAuth() && uid == userId(); }
+    
+    // DRIVERS: allow any authenticated user to READ driver profiles (for exists() checks),
+    // but only the driver themselves can WRITE to their profile.
+    match /taxi_drivers/{uid} {
+       allow read: if isAuth();
+       allow write: if isAuth() && uid == userId();
+    }
     
     // --- Driver Sub-collection Rules ---
+    // Drivers can read/write their own sub-collections.
     match /taxi_drivers/{driverId}/{subCollection}/{docId} {
     	allow read, write: if isAuth() && driverId == userId();
     }
     
     // --- General Collections ---
+    // Any authenticated user can read zones and notifications.
     match /zones/{zoneId} { allow read: if isAuth(); }
+    match /notifications/{notifId} { allow read: if isAuth(); }
+
+    // Drivers can write their presence to the on_duty collection.
     match /zones/{zoneId}/drivers_on_duty/{driverId} {
       allow read: if isAuth();
       allow write: if isAuth() && driverId == userId();
     }
-    match /notifications/{notifId} { allow read: if isAuth(); }
+
+    // Businesses can create and read their own payout requests.
     match /payout_requests/{payoutId} {
         allow read, create: if isBusiness() && request.resource.data.businessId == userId();
     }
@@ -44,14 +58,13 @@ service cloud.firestore {
         (isDriver() && resource.data.driverId == userId()) ||
         (isDriver() && resource.data.status == 'pending');
 
-      // LIST: Allow drivers to query for available jobs.
-      // Allow businesses to query for their own jobs (their GET rule implicitly protects this)
+      // LIST: Allow drivers and businesses to query for jobs.
       allow list: if isDriver() || isBusiness();
 
       // CREATE: Only businesses can create requests for themselves.
       allow create: if isBusiness() && request.resource.data.businessId == userId();
 
-      // UPDATE: Allow business to cancel, or driver to update status.
+      // UPDATE: Allow business to cancel, or driver to accept/update status.
       allow update: if 
         (isBusiness() && get(/databases/$(database)/documents/taxi_requests/$(requestId)).data.businessId == userId()) || 
         isDriver();
@@ -61,6 +74,7 @@ service cloud.firestore {
     }
     
     // --- Chat Rules ---
+    // Only the business and assigned driver can chat.
     match /taxi_requests/{requestId}/messages/{messageId} {
       allow read, write: if isAuth() && (
         get(/databases/$(database)/documents/taxi_requests/$(requestId)).data.businessId == userId() ||
