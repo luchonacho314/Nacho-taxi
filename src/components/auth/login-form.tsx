@@ -1,4 +1,3 @@
-
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -65,26 +64,25 @@ export function LoginForm() {
       const userCredential = await signInWithEmailAndPassword(auth, email, password);
       const user = userCredential.user;
 
+      // Check for admin role
       const adminRef = doc(firestore, 'admins', user.uid);
-      const businessRef = doc(firestore, 'businesses', user.uid);
-      const driverRef = doc(firestore, 'taxi_drivers', user.uid);
-
-      const [adminDoc, businessDoc, driverDoc] = await Promise.all([
-        getDoc(adminRef),
-        getDoc(businessRef),
-        getDoc(driverRef),
-      ]);
-
+      const adminDoc = await getDoc(adminRef);
       if (adminDoc.exists()) {
         router.push("/admin/dashboard");
         return;
       }
 
+      // Check for business role
+      const businessRef = doc(firestore, 'businesses', user.uid);
+      const businessDoc = await getDoc(businessRef);
       if (businessDoc.exists()) {
         router.push("/business/dashboard");
         return;
       }
       
+      // Check for driver role
+      const driverRef = doc(firestore, 'taxi_drivers', user.uid);
+      const driverDoc = await getDoc(driverRef);
       if (driverDoc.exists()) {
         router.push("/dashboard");
         return;
