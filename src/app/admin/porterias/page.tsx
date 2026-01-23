@@ -1,7 +1,7 @@
 "use client";
 
 import { useFirestore, useAuth, updateDocumentNonBlocking, setDocumentNonBlocking, useCollection, useMemoFirebase, deleteDocumentNonBlocking } from '@/firebase';
-import { collection, doc } from 'firebase/firestore';
+import { collection, doc, setDoc } from 'firebase/firestore';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { Loader2, Edit, Trash } from 'lucide-react';
 import { useState, useEffect } from 'react';
@@ -133,6 +133,7 @@ export default function PorteriasPage() {
     const [activeTab, setActiveTab] = useState("list");
     const [isCreating, setIsCreating] = useState(false);
     const [editingBusiness, setEditingBusiness] = useState<any | null>(null);
+    const [isSaving, setIsSaving] = useState(false);
     const [businesses, setBusinesses] = useState<any[]>([]);
     const [businessToDelete, setBusinessToDelete] = useState<any | null>(null);
     const [isDeleting, setIsDeleting] = useState(false);
@@ -238,22 +239,33 @@ export default function PorteriasPage() {
         setEditingBusiness(null);
     };
 
-    const handleSaveChanges = (values: z.infer<typeof editBusinessSchema>) => {
+    const handleSaveChanges = async (values: z.infer<typeof editBusinessSchema>) => {
         if (!firestore || !editingBusiness) return;
 
+        setIsSaving(true);
         const businessDocRef = doc(firestore, 'businesses', editingBusiness.id);
-        updateDocumentNonBlocking(businessDocRef, values);
-        
-        // Optimistically update UI
-        setBusinesses(currentBusinesses =>
-            currentBusinesses.map(b => b.id === editingBusiness.id ? { ...b, ...values } : b)
-        );
 
-        toast({
-            title: "Portería Actualizada",
-            description: "Los detalles de la portería han sido guardados.",
-        });
-        handleCloseDialog();
+        try {
+            await setDoc(businessDocRef, values, { merge: true });
+
+            setBusinesses(currentBusinesses =>
+                currentBusinesses.map(b => b.id === editingBusiness.id ? { ...b, ...values } : b)
+            );
+            toast({
+                title: "Portería Actualizada",
+                description: "Los detalles de la portería han sido guardados.",
+            });
+            handleCloseDialog();
+        } catch (error: any) {
+             console.error("Error updating business:", error);
+            toast({
+                variant: "destructive",
+                title: "Error al actualizar",
+                description: error.message || "No se pudieron guardar los cambios.",
+            });
+        } finally {
+            setIsSaving(false);
+        }
     };
 
     const handleCreateBusiness = async (values: z.infer<typeof createBusinessSchema>) => {
@@ -348,7 +360,7 @@ export default function PorteriasPage() {
                         </CardContent>
                     </Card>
                 </TabsContent>
-                <TabsContent value="create" className="flex-1 mt-4">
+                <TabsContent value="create" className="flex-1 mt-4 overflow-auto">
                     <Card>
                         <CardHeader>
                             <CardTitle>Crear Nueva Portería</CardTitle>
@@ -467,78 +479,83 @@ export default function PorteriasPage() {
                     </DialogHeader>
                     {editingBusiness && (
                          <Form {...form}>
-                            <form onSubmit={form.handleSubmit(handleSaveChanges)} className="space-y-4 pt-4">
-                                <FormField
-                                    control={form.control}
-                                    name="name"
-                                    render={({ field }) => (
-                                        <FormItem>
-                                            <FormLabel>Nombre de la Portería</FormLabel>
-                                            <FormControl><Input {...field} /></FormControl>
+                            <form onSubmit={form.handleSubmit(handleSaveChanges)}>
+                                <div className="space-y-4 pt-4 max-h-[60vh] overflow-y-auto pr-4">
+                                    <FormField
+                                        control={form.control}
+                                        name="name"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormLabel>Nombre de la Portería</FormLabel>
+                                                <FormControl><Input {...field} /></FormControl>
+                                                <FormMessage />
+                                            </FormItem>
+                                        )}
+                                    />
+                                    <FormField
+                                        control={form.control}
+                                        name="contactName"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormLabel>Nombre de Contacto</FormLabel>
+                                                <FormControl><Input {...field} /></FormControl>
+                                                <FormMessage />
+                                            </FormItem>
+                                        )}
+                                    />
+                                    <FormField
+                                        control={form.control}
+                                        name="address"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormLabel>Dirección</FormLabel>
+                                                <FormControl><Input {...field} /></FormControl>
+                                                <FormMessage />
+                                            </FormItem>
+                                        )}
+                                    />
+                                    <FormField
+                                        control={form.control}
+                                        name="contactPhone"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormLabel>Teléfono de Contacto</FormLabel>
+                                                <FormControl><Input {...field} /></FormControl>
+                                                <FormMessage />
+                                            </FormItem>
+                                        )}
+                                    />
+                                    <FormField
+                                        control={form.control}
+                                        name="zone"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                            <FormLabel>Zona</FormLabel>
+                                            <Select onValueChange={field.onChange} value={field.value}>
+                                                <FormControl>
+                                                <SelectTrigger>
+                                                    <SelectValue placeholder="Selecciona una zona" />
+                                                </SelectTrigger>
+                                                </FormControl>
+                                                <SelectContent>
+                                                {ZONES.map((zone) => (
+                                                    <SelectItem key={zone} value={zone}>
+                                                    Zona {zone}
+                                                    </SelectItem>
+                                                ))}
+                                                </SelectContent>
+                                            </Select>
                                             <FormMessage />
-                                        </FormItem>
-                                    )}
-                                />
-                                 <FormField
-                                    control={form.control}
-                                    name="contactName"
-                                    render={({ field }) => (
-                                        <FormItem>
-                                            <FormLabel>Nombre de Contacto</FormLabel>
-                                            <FormControl><Input {...field} /></FormControl>
-                                            <FormMessage />
-                                        </FormItem>
-                                    )}
-                                />
-                                <FormField
-                                    control={form.control}
-                                    name="address"
-                                    render={({ field }) => (
-                                        <FormItem>
-                                            <FormLabel>Dirección</FormLabel>
-                                            <FormControl><Input {...field} /></FormControl>
-                                            <FormMessage />
-                                        </FormItem>
-                                    )}
-                                />
-                                <FormField
-                                    control={form.control}
-                                    name="contactPhone"
-                                    render={({ field }) => (
-                                        <FormItem>
-                                            <FormLabel>Teléfono de Contacto</FormLabel>
-                                            <FormControl><Input {...field} /></FormControl>
-                                            <FormMessage />
-                                        </FormItem>
-                                    )}
-                                />
-                                <FormField
-                                    control={form.control}
-                                    name="zone"
-                                    render={({ field }) => (
-                                        <FormItem>
-                                          <FormLabel>Zona</FormLabel>
-                                          <Select onValueChange={field.onChange} value={field.value}>
-                                            <FormControl>
-                                              <SelectTrigger>
-                                                <SelectValue placeholder="Selecciona una zona" />
-                                              </SelectTrigger>
-                                            </FormControl>
-                                            <SelectContent>
-                                              {ZONES.map((zone) => (
-                                                <SelectItem key={zone} value={zone}>
-                                                  Zona {zone}
-                                                </SelectItem>
-                                              ))}
-                                            </SelectContent>
-                                          </Select>
-                                          <FormMessage />
-                                        </FormItem>
-                                      )}
-                                />
-                                <DialogFooter className="!mt-6">
-                                    <Button type="button" variant="outline" onClick={handleCloseDialog}>Cancelar</Button>
-                                    <Button type="submit">Guardar Cambios</Button>
+                                            </FormItem>
+                                        )}
+                                    />
+                                </div>
+                                <DialogFooter className="mt-6 border-t pt-4">
+                                    <Button type="button" variant="outline" onClick={handleCloseDialog} disabled={isSaving}>Cancelar</Button>
+                                    <Button type="submit" disabled={isSaving}>
+                                        {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                        Guardar Cambios
+                                    </Button>
                                 </DialogFooter>
                             </form>
                         </Form>
