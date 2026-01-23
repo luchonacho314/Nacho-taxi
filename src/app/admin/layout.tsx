@@ -1,9 +1,9 @@
-
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { Building, Car, CreditCard, Home, MessageSquare, Menu, Sun, Moon, LogOut, Settings, Send } from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect } from 'react';
+import { Building, Car, CreditCard, Home, MessageSquare, Menu, Sun, Moon, LogOut, Settings, Send, Loader2 } from 'lucide-react';
 import { MobileFrame } from '@/components/ui/mobile-frame';
 import { cn } from '@/lib/utils';
 import {
@@ -15,6 +15,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Button } from '@/components/ui/button';
 import { useDriver } from '@/context/DriverContext';
+import { useUser, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
+import { doc } from 'firebase/firestore';
+import { useToast } from '@/hooks/use-toast';
 
 const menuItems = [
   { href: '/admin/dashboard', label: 'Panel', icon: Home },
@@ -32,7 +35,39 @@ export default function AdminLayout({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const { toast } = useToast();
   const { isDarkMode, toggleDarkMode } = useDriver();
+  const { user, isUserLoading } = useUser();
+  const firestore = useFirestore();
+
+  const adminDocRef = useMemoFirebase(() => 
+    user ? doc(firestore, 'admins', user.uid) : null
+  , [firestore, user]);
+  const { data: adminData, isLoading: isAdminLoading } = useDoc(adminDocRef);
+
+  useEffect(() => {
+    if (isUserLoading || isAdminLoading) return; // Wait for auth and admin check to complete
+
+    if (!user) {
+      router.replace('/login');
+    } else if (!adminData) {
+      toast({
+        variant: "destructive",
+        title: "Acceso Denegado",
+        description: "No tienes permiso para acceder a esta página."
+      });
+      router.replace('/login');
+    }
+  }, [user, isUserLoading, adminData, isAdminLoading, router, toast]);
+
+  if (isUserLoading || isAdminLoading || !adminData) {
+     return (
+       <div className="flex h-screen w-full items-center justify-center">
+         <Loader2 className="h-8 w-8 animate-spin" />
+       </div>
+    );
+  }
   
   return (
      <>
