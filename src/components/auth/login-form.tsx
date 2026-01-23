@@ -8,7 +8,6 @@ import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import Link from "next/link";
 import React from "react";
-import Image from "next/image";
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { useAuth, useFirestore } from '@/firebase';
@@ -25,7 +24,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
-import { AppConfig } from "@/lib/config";
 
 const formSchema = z.object({
   email: z.string().email({ message: "Por favor, introduce un correo electrónico válido." }),
@@ -38,8 +36,6 @@ export function LoginForm() {
   const auth = useAuth();
   const firestore = useFirestore();
   const [isSubmitting, setIsSubmitting] = React.useState(false);
-
-  const logoUrl = AppConfig.logoUrl;
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -124,18 +120,11 @@ export function LoginForm() {
   return (
     <Card className="w-full max-w-sm shadow-xl">
       <CardHeader className="text-center">
-        <div className="relative mx-auto mb-4 h-24 w-24 overflow-hidden rounded-full bg-muted border-4 border-foreground">
-            <Image
-                src={logoUrl}
-                alt="Logo de la aplicación"
-                fill
-                className="object-cover"
-                priority
-                unoptimized
-            />
+        <div className="relative mx-auto mb-4 flex h-24 w-24 items-center justify-center rounded-full border-4 border-foreground bg-muted">
+            <span className="font-logo text-2xl font-bold leading-none text-center">Nacho<br/>taxi</span>
         </div>
-        <CardTitle className="text-2xl font-bold font-headline">Nacho taxi</CardTitle>
-        <CardDescription>Inicia sesión para gestionar tus turnos.</CardDescription>
+        <CardTitle className="text-2xl font-bold font-headline">Iniciar Sesión</CardTitle>
+        <CardDescription>Usa tu correo para acceder a tu panel.</CardDescription>
       </CardHeader>
       <CardContent>
         <Form {...form}>

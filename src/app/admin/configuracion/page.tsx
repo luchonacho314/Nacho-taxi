@@ -2,12 +2,8 @@
 "use client";
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Link as LinkIcon, Image as ImageIcon } from 'lucide-react';
-import Image from 'next/image';
-import { AppConfig } from '@/lib/config';
 
 export default function ConfiguracionPage() {
-    const displayLogo = AppConfig.logoUrl || 'https://picsum.photos/seed/logo/200/200';
 
     return (
         <div className="p-4 h-full flex flex-col space-y-6">
@@ -20,33 +16,12 @@ export default function ConfiguracionPage() {
                 <CardHeader>
                     <CardTitle>Logo de la Aplicación</CardTitle>
                     <CardDescription>
-                        Para cambiar el logo de la aplicación, por favor, pídeme que lo haga en el chat proporcionando la nueva URL de la imagen.
-                        Por ejemplo: "Cambia el logo a esta URL: https://..."
+                        El logo de la aplicación es de texto. Para cambiar el texto o el estilo, por favor, pídemelo en el chat.
                     </CardDescription>
                 </CardHeader>
                 <CardContent className="flex flex-col items-center space-y-4">
-                    <div className="relative w-32 h-32 rounded-full border-4 border-foreground flex items-center justify-center bg-muted/50">
-                        {displayLogo ? (
-                            <Image
-                                src={displayLogo}
-                                alt="Vista previa del logo"
-                                width={128}
-                                height={128}
-                                className="rounded-full object-cover"
-                                unoptimized
-                            />
-                        ) : (
-                            <ImageIcon className="h-12 w-12 text-muted-foreground" />
-                        )}
-                    </div>
-                    
-                    <div className="grid w-full max-w-sm items-center gap-1.5">
-                         <div className="relative">
-                            <LinkIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                            <p className="pl-10 text-sm text-muted-foreground truncate w-full bg-muted p-2 rounded-md">
-                                {displayLogo}
-                            </p>
-                         </div>
+                    <div className="relative flex h-32 w-32 items-center justify-center rounded-full border-4 border-foreground bg-muted">
+                        <span className="font-logo text-3xl font-bold leading-none text-center">Nacho<br/>taxi</span>
                     </div>
                 </CardContent>
             </Card>

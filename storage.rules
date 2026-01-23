@@ -1,10 +1,6 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
-    // Allow public read on the config logo and admin write
-    match /config/logo.png {
-      allow read: if true;
-      allow write: if request.auth != null && request.auth.token.email == 'admin@example.com';
-    }
+    // Rules for storage will be defined here.
   }
 }

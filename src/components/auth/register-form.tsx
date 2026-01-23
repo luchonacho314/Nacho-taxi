@@ -6,7 +6,6 @@ import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import Image from "next/image";
 import { ArrowLeft } from "lucide-react";
 import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { doc } from 'firebase/firestore';
@@ -32,7 +31,6 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { Separator } from "@/components/ui/separator";
-import { AppConfig } from "@/lib/config";
 
 const ZONES = ['Norte', 'Sur', 'Este', 'Oeste', 'Centro', 'Laureles'];
 
@@ -87,8 +85,6 @@ export function RegisterForm() {
   const { toast } = useToast();
   const auth = useAuth();
   const firestore = useFirestore();
-
-  const logoUrl = AppConfig.logoUrl;
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -175,15 +171,8 @@ export function RegisterForm() {
           <ArrowLeft className="h-6 w-6" />
           <span className="sr-only">Volver a inicio de sesión</span>
         </Link>
-        <div className="relative mx-auto mb-4 h-24 w-24 overflow-hidden rounded-full bg-muted border-4 border-foreground">
-            <Image
-                src={logoUrl}
-                alt="Logo de la aplicación"
-                fill
-                className="object-cover"
-                priority
-                unoptimized
-            />
+        <div className="relative mx-auto mb-4 flex h-24 w-24 items-center justify-center rounded-full border-4 border-foreground bg-muted">
+            <span className="font-logo text-2xl font-bold leading-none text-center">Nacho<br/>taxi</span>
         </div>
         <CardTitle className="text-2xl font-bold font-headline">Crear Cuenta</CardTitle>
         <CardDescription>Regístrate para empezar a usar la aplicación.</CardDescription>
