@@ -33,48 +33,97 @@ export default function AdminLayout({
   const { isDarkMode, toggleDarkMode } = useDriver();
   
   return (
-     <div className="flex min-h-screen w-full items-center justify-center bg-zinc-100 dark:bg-zinc-950 p-4">
-        <MobileFrame className="flex flex-col p-0">
-            <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between border-b bg-card px-4">
-                <div className="flex items-center gap-2">
+     <>
+      {/* Mobile View */}
+      <div className="md:hidden">
+        <div className="flex min-h-screen w-full items-center justify-center bg-zinc-100 dark:bg-zinc-950 p-4">
+          <MobileFrame className="flex flex-col p-0">
+              <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between border-b bg-card px-4">
+                  <div className="flex items-center gap-2">
+                      <Shield className="h-6 w-6 text-primary" />
+                      <h1 className="text-lg font-semibold font-headline">Admin Panel</h1>
+                  </div>
+                  <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                          <Button variant="ghost" size="icon">
+                              <Menu className="h-6 w-6" />
+                              <span className="sr-only">Abrir menú</span>
+                          </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                          {menuItems.map((item) => (
+                              <DropdownMenuItem key={item.href} asChild className={cn(pathname === item.href && "bg-accent")}>
+                                  <Link href={item.href}>
+                                      <item.icon className="mr-2 h-4 w-4" />
+                                      <span>{item.label}</span>
+                                  </Link>
+                              </DropdownMenuItem>
+                          ))}
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem onClick={toggleDarkMode}>
+                              {isDarkMode ? <Sun className="mr-2 h-4 w-4" /> : <Moon className="mr-2 h-4 w-4" />}
+                              <span>{isDarkMode ? 'Modo Claro' : 'Modo Oscuro'}</span>
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem asChild>
+                              <Link href="/login">
+                                  <LogOut className="mr-2 h-4 w-4" />
+                                  <span>Cerrar Sesión</span>
+                              </Link>
+                          </DropdownMenuItem>
+                      </DropdownMenuContent>
+                  </DropdownMenu>
+              </header>
+              <main className="flex-1 overflow-y-auto bg-background">
+                  {children}
+              </main>
+          </MobileFrame>
+        </div>
+      </div>
+
+      {/* Desktop View */}
+      <div className="hidden md:flex min-h-screen w-full">
+        <aside className="w-64 flex-shrink-0 border-r bg-card flex flex-col">
+            <div className="flex h-16 items-center border-b px-6">
+                <Link href="/admin/dashboard" className="flex items-center gap-2 font-semibold">
                     <Shield className="h-6 w-6 text-primary" />
-                    <h1 className="text-lg font-semibold font-headline">Admin Panel</h1>
+                    <span>Admin Panel</span>
+                </Link>
+            </div>
+            <nav className="flex-1 space-y-1 p-4">
+                {menuItems.map((item) => (
+                    <Link
+                        key={item.href}
+                        href={item.href}
+                        className={cn(
+                            "flex items-center gap-3 rounded-lg px-3 py-2 text-muted-foreground transition-all hover:text-primary",
+                            pathname === item.href && "bg-muted text-primary"
+                        )}
+                    >
+                        <item.icon className="h-4 w-4" />
+                        {item.label}
+                    </Link>
+                ))}
+            </nav>
+            <div className="mt-auto border-t p-4">
+                <div className="flex flex-col space-y-1">
+                  <Button onClick={toggleDarkMode} variant="ghost" className="w-full justify-start gap-3">
+                      {isDarkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+                      <span>{isDarkMode ? 'Modo Claro' : 'Modo Oscuro'}</span>
+                  </Button>
+                  <Button asChild variant="ghost" className="w-full justify-start gap-3">
+                      <Link href="/login">
+                          <LogOut className="h-4 w-4" />
+                          <span>Cerrar Sesión</span>
+                      </Link>
+                  </Button>
                 </div>
-                <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon">
-                            <Menu className="h-6 w-6" />
-                            <span className="sr-only">Abrir menú</span>
-                        </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                         {menuItems.map((item) => (
-                            <DropdownMenuItem key={item.href} asChild className={cn(pathname === item.href && "bg-accent")}>
-                                <Link href={item.href}>
-                                    <item.icon className="mr-2 h-4 w-4" />
-                                    <span>{item.label}</span>
-                                </Link>
-                            </DropdownMenuItem>
-                        ))}
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem onClick={toggleDarkMode}>
-                            {isDarkMode ? <Sun className="mr-2 h-4 w-4" /> : <Moon className="mr-2 h-4 w-4" />}
-                            <span>{isDarkMode ? 'Modo Claro' : 'Modo Oscuro'}</span>
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem asChild>
-                            <Link href="/login">
-                                <LogOut className="mr-2 h-4 w-4" />
-                                <span>Cerrar Sesión</span>
-                            </Link>
-                        </DropdownMenuItem>
-                    </DropdownMenuContent>
-                </DropdownMenu>
-            </header>
-            <main className="flex-1 overflow-y-auto bg-background">
-                {children}
-            </main>
-        </MobileFrame>
-     </div>
+            </div>
+        </aside>
+        <main className="flex-1 p-6 overflow-auto bg-muted/30 dark:bg-muted/10">
+            {children}
+        </main>
+      </div>
+     </>
   );
 }
