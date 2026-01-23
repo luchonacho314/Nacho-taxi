@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useFirestore, addDocumentNonBlocking } from '@/firebase';
 import { collection, serverTimestamp, getDocs } from 'firebase/firestore';
 import { useForm } from 'react-hook-form';
@@ -42,6 +42,7 @@ export default function NuevoServicioPage() {
     
     const [businesses, setBusinesses] = useState<any[]>([]);
     const [isLoadingBusinesses, setIsLoadingBusinesses] = useState(true);
+    const [searchTerm, setSearchTerm] = useState('');
 
     useEffect(() => {
         if (!firestore) return;
@@ -64,6 +65,13 @@ export default function NuevoServicioPage() {
         }
         fetchBusinesses();
     }, [firestore, toast]);
+
+    const filteredBusinesses = useMemo(() => {
+        if (!businesses) return [];
+        return businesses.filter(business =>
+            business.name.toLowerCase().includes(searchTerm.toLowerCase())
+        );
+    }, [businesses, searchTerm]);
 
 
     const form = useForm<z.infer<typeof formSchema>>({
@@ -116,6 +124,7 @@ export default function NuevoServicioPage() {
                 description: "Se ha notificado a los conductores disponibles en la zona.",
             });
             form.reset({ businessId: '', pickupLocation: '', paymentMethod: '' });
+            setSearchTerm('');
           }).catch ((error: any) => {
             toast({
                 variant: "destructive",
@@ -148,6 +157,12 @@ export default function NuevoServicioPage() {
                                 render={({ field }) => (
                                     <FormItem>
                                         <FormLabel>Portería / Negocio</FormLabel>
+                                        <Input
+                                            placeholder="Buscar portería por nombre..."
+                                            onChange={(e) => setSearchTerm(e.target.value)}
+                                            value={searchTerm}
+                                            className="mb-2"
+                                        />
                                         <Select onValueChange={field.onChange} value={field.value} disabled={isLoadingBusinesses}>
                                             <FormControl>
                                                 <SelectTrigger>
@@ -155,9 +170,14 @@ export default function NuevoServicioPage() {
                                                 </SelectTrigger>
                                             </FormControl>
                                             <SelectContent>
-                                                {businesses?.map(b => (
+                                                {filteredBusinesses?.map(b => (
                                                     <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
                                                 ))}
+                                                 {filteredBusinesses.length === 0 && !isLoadingBusinesses && (
+                                                    <div className="p-2 text-center text-sm text-muted-foreground">
+                                                        No se encontraron porterías.
+                                                    </div>
+                                                )}
                                             </SelectContent>
                                         </Select>
                                         <FormMessage />
