@@ -2,12 +2,14 @@
 "use client";
 
 import { useState, useEffect, useMemo } from 'react';
-import { useFirestore, addDocumentNonBlocking } from '@/firebase';
-import { collection, serverTimestamp, getDocs } from 'firebase/firestore';
+import { useFirestore, addDocumentNonBlocking, useCollection, useMemoFirebase } from '@/firebase';
+import { collection, serverTimestamp, getDocs, query, orderBy, limit } from 'firebase/firestore';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { Loader2, Send } from 'lucide-react';
+import { formatDistanceToNow } from 'date-fns';
+import { es } from 'date-fns/locale';
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -28,12 +30,110 @@ import {
 } from "@/components/ui/select";
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Badge } from "@/components/ui/badge";
+import { ScrollArea } from '@/components/ui/scroll-area';
 
 const formSchema = z.object({
   businessId: z.string({ required_error: "Debes seleccionar una portería." }),
   pickupLocation: z.string().min(5, { message: "El origen debe tener al menos 5 caracteres."}),
   paymentMethod: z.string({ required_error: "Debes seleccionar un método de pago." }),
 });
+
+const getStatusVariant = (status: string) => {
+  switch (status) {
+    case 'completed':
+      return 'secondary';
+    case 'pending':
+      return 'default';
+    case 'accepted':
+    case 'arrived':
+    case 'started':
+      return 'default';
+    case 'cancelled':
+      return 'destructive';
+    default:
+      return 'outline';
+  }
+};
+
+const getStatusText = (status: string) => {
+  switch (status) {
+    case 'completed':
+      return 'Finalizado';
+    case 'pending':
+      return 'Buscando';
+    case 'accepted':
+      return 'Aceptado';
+    case 'arrived':
+      return 'Ha llegado';
+    case 'started':
+      return 'En curso';
+    case 'cancelled':
+      return 'Cancelado';
+    default:
+      return status;
+  }
+};
+
+function RecentActivity() {
+    const firestore = useFirestore();
+    const requestsQuery = useMemoFirebase(() =>
+        firestore
+            ? query(collection(firestore, 'taxi_requests'), orderBy('requestTime', 'desc'), limit(10))
+            : null,
+        [firestore]
+    );
+    const { data: requests, isLoading } = useCollection(requestsQuery);
+
+    if (isLoading) {
+        return (
+            <div className="flex items-center justify-center h-full">
+                <Loader2 className="h-6 w-6 animate-spin" />
+            </div>
+        );
+    }
+
+    if (!requests || requests.length === 0) {
+        return (
+            <div className="flex items-center justify-center h-full">
+                <p className="text-muted-foreground">No hay actividad reciente.</p>
+            </div>
+        );
+    }
+
+    return (
+        <ScrollArea className="h-full">
+            <Table>
+                <TableHeader>
+                    <TableRow>
+                        <TableHead>Portería</TableHead>
+                        <TableHead>Estado</TableHead>
+                        <TableHead className="text-right">Hace</TableHead>
+                    </TableRow>
+                </TableHeader>
+                <TableBody>
+                    {requests.map(req => (
+                        <TableRow key={req.id}>
+                            <TableCell>
+                                <div className="font-medium">{req.businessName}</div>
+                                {req.driverName && (
+                                     <div className="text-xs text-muted-foreground">{req.driverName} &bull; {req.driverVehiclePlate}</div>
+                                )}
+                            </TableCell>
+                            <TableCell>
+                                <Badge variant={getStatusVariant(req.status)}>{getStatusText(req.status)}</Badge>
+                            </TableCell>
+                            <TableCell className="text-right text-xs text-muted-foreground">
+                                {req.requestTime ? formatDistanceToNow(req.requestTime.toDate(), { locale: es, addSuffix: true }) : '...'}
+                            </TableCell>
+                        </TableRow>
+                    ))}
+                </TableBody>
+            </Table>
+        </ScrollArea>
+    );
+}
 
 export default function NuevoServicioPage() {
     const firestore = useFirestore();
@@ -75,7 +175,7 @@ export default function NuevoServicioPage() {
     }, [firestore, toast]);
 
     const filteredBusinesses = useMemo(() => {
-        if (!searchTerm) return businesses; // show all when search is empty
+        if (!searchTerm) return businesses;
         if (!businesses) return [];
         return businesses.filter(business =>
             business.name.toLowerCase().includes(searchTerm.toLowerCase())
@@ -85,7 +185,6 @@ export default function NuevoServicioPage() {
     const selectedBusinessId = form.watch('businessId');
     const selectedBusiness = useMemo(() => businesses?.find(b => b.id === selectedBusinessId), [businesses, selectedBusinessId]);
 
-    // Auto-select business if search filters to one result
     useEffect(() => {
         if (filteredBusinesses.length === 1 && searchTerm) {
             const singleBusiness = filteredBusinesses[0];
@@ -95,7 +194,6 @@ export default function NuevoServicioPage() {
         }
     }, [filteredBusinesses, searchTerm, form]);
 
-    // Autocomplete address when a business is selected
     useEffect(() => {
         if (selectedBusiness) {
             form.setValue('pickupLocation', selectedBusiness.address);
@@ -149,120 +247,130 @@ export default function NuevoServicioPage() {
     }
 
     return (
-        <div className="p-4 h-full flex flex-col space-y-6">
-            <div className="space-y-1">
+        <div className="p-4 h-full flex flex-col">
+            <div className="space-y-1 mb-4">
                 <h1 className="text-2xl font-bold font-headline tracking-tight">Despachar Nuevo Servicio</h1>
-                <p className="text-muted-foreground">Crea una solicitud de taxi manualmente para una portería.</p>
+                <p className="text-muted-foreground">Crea una solicitud de taxi y visualiza la actividad reciente.</p>
             </div>
-
-            <Card>
-                <CardHeader>
-                    <CardTitle>Solicitar Servicio</CardTitle>
-                    <CardDescription>Busca la portería por nombre, los datos se autocompletarán si hay una sola coincidencia.</CardDescription>
-                </CardHeader>
-                <CardContent>
-                    <Form {...form}>
-                        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-                             <FormField
-                                control={form.control}
-                                name="businessId"
-                                render={({ field }) => (
-                                    <FormItem>
-                                        <FormLabel>Portería / Negocio</FormLabel>
-                                        <Input
-                                            placeholder="Buscar portería por nombre..."
-                                            onChange={(e) => {
-                                                setSearchTerm(e.target.value);
-                                                // If user clears search, deselect business
-                                                if(e.target.value === '') {
-                                                    field.onChange('');
-                                                    form.setValue('pickupLocation', '');
-                                                }
-                                            }}
-                                            value={searchTerm}
-                                            className="mb-2"
-                                        />
-                                        <Select 
-                                            onValueChange={(value) => {
-                                                field.onChange(value);
-                                                const business = businesses.find(b => b.id === value);
-                                                if (business) {
-                                                    setSearchTerm(business.name);
-                                                }
-                                            }} 
-                                            value={field.value} 
-                                            disabled={isLoadingBusinesses}
-                                        >
+            
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 flex-1">
+                 <Card>
+                    <CardHeader>
+                        <CardTitle>Solicitar Servicio</CardTitle>
+                        <CardDescription>Busca la portería por nombre, los datos se autocompletarán si hay una sola coincidencia.</CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <Form {...form}>
+                            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+                                 <FormField
+                                    control={form.control}
+                                    name="businessId"
+                                    render={({ field }) => (
+                                        <FormItem>
+                                            <FormLabel>Portería / Negocio</FormLabel>
+                                            <Input
+                                                placeholder="Buscar portería por nombre..."
+                                                onChange={(e) => {
+                                                    setSearchTerm(e.target.value);
+                                                    if(e.target.value === '') {
+                                                        field.onChange('');
+                                                        form.setValue('pickupLocation', '');
+                                                    }
+                                                }}
+                                                value={searchTerm}
+                                                className="mb-2"
+                                            />
+                                            <Select 
+                                                onValueChange={(value) => {
+                                                    field.onChange(value);
+                                                    const business = businesses.find(b => b.id === value);
+                                                    if (business) {
+                                                        setSearchTerm(business.name);
+                                                    }
+                                                }} 
+                                                value={field.value} 
+                                                disabled={isLoadingBusinesses}
+                                            >
+                                                <FormControl>
+                                                    <SelectTrigger>
+                                                        <SelectValue placeholder={isLoadingBusinesses ? "Cargando porterías..." : "Selecciona una portería"} />
+                                                    </SelectTrigger>
+                                                </FormControl>
+                                                <SelectContent>
+                                                    {filteredBusinesses?.map(b => (
+                                                        <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
+                                                    ))}
+                                                     {filteredBusinesses.length === 0 && !isLoadingBusinesses && (
+                                                        <div className="p-2 text-center text-sm text-muted-foreground">
+                                                            No se encontraron porterías.
+                                                        </div>
+                                                    )}
+                                                </SelectContent>
+                                            </Select>
+                                            <FormMessage />
+                                        </FormItem>
+                                    )}
+                                />
+                                
+                                <FormField
+                                    control={form.control}
+                                    name="pickupLocation"
+                                    render={({ field }) => (
+                                        <FormItem>
+                                            <FormLabel>Origen (Dirección de Recogida)</FormLabel>
                                             <FormControl>
-                                                <SelectTrigger>
-                                                    <SelectValue placeholder={isLoadingBusinesses ? "Cargando porterías..." : "Selecciona una portería"} />
-                                                </SelectTrigger>
+                                                <Input placeholder="La dirección de la portería se llenará aquí..." {...field} />
                                             </FormControl>
-                                            <SelectContent>
-                                                {filteredBusinesses?.map(b => (
-                                                    <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
-                                                ))}
-                                                 {filteredBusinesses.length === 0 && !isLoadingBusinesses && (
-                                                    <div className="p-2 text-center text-sm text-muted-foreground">
-                                                        No se encontraron porterías.
-                                                    </div>
-                                                )}
-                                            </SelectContent>
-                                        </Select>
-                                        <FormMessage />
-                                    </FormItem>
-                                )}
-                            />
-                            
-                            <FormField
-                                control={form.control}
-                                name="pickupLocation"
-                                render={({ field }) => (
-                                    <FormItem>
-                                        <FormLabel>Origen (Dirección de Recogida)</FormLabel>
-                                        <FormControl>
-                                            <Input placeholder="La dirección de la portería se llenará aquí..." {...field} />
-                                        </FormControl>
-                                        <FormMessage />
-                                    </FormItem>
-                                )}
-                            />
+                                            <FormMessage />
+                                        </FormItem>
+                                    )}
+                                />
 
-                            <FormField
-                                control={form.control}
-                                name="paymentMethod"
-                                render={({ field }) => (
-                                    <FormItem>
-                                        <FormLabel>Método de Pago</FormLabel>
-                                        <Select onValueChange={field.onChange} value={field.value}>
-                                            <FormControl>
-                                                <SelectTrigger>
-                                                    <SelectValue placeholder="Selecciona un método de pago" />
-                                                </SelectTrigger>
-                                            </FormControl>
-                                            <SelectContent>
-                                                <SelectItem value="Efectivo">Efectivo</SelectItem>
-                                                <SelectItem value="Transferencia">Transferencia</SelectItem>
-                                                <SelectItem value="Corporativo">Corporativo</SelectItem>
-                                            </SelectContent>
-                                        </Select>
-                                        <FormMessage />
-                                    </FormItem>
-                                )}
-                            />
+                                <FormField
+                                    control={form.control}
+                                    name="paymentMethod"
+                                    render={({ field }) => (
+                                        <FormItem>
+                                            <FormLabel>Método de Pago</FormLabel>
+                                            <Select onValueChange={field.onChange} value={field.value}>
+                                                <FormControl>
+                                                    <SelectTrigger>
+                                                        <SelectValue placeholder="Selecciona un método de pago" />
+                                                    </SelectTrigger>
+                                                </FormControl>
+                                                <SelectContent>
+                                                    <SelectItem value="Efectivo">Efectivo</SelectItem>
+                                                    <SelectItem value="Transferencia">Transferencia</SelectItem>
+                                                    <SelectItem value="Corporativo">Corporativo</SelectItem>
+                                                </SelectContent>
+                                            </Select>
+                                            <FormMessage />
+                                        </FormItem>
+                                    )}
+                                />
 
-                            <Button type="submit" className="w-full" disabled={isSending || !selectedBusinessId}>
-                                {isSending ? (
-                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                ) : (
-                                    <Send className="mr-2 h-4 w-4" />
-                                )}
-                                Solicitar Servicio
-                            </Button>
-                        </form>
-                    </Form>
-                </CardContent>
-            </Card>
+                                <Button type="submit" className="w-full" disabled={isSending || !selectedBusinessId}>
+                                    {isSending ? (
+                                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                    ) : (
+                                        <Send className="mr-2 h-4 w-4" />
+                                    )}
+                                    Solicitar Servicio
+                                </Button>
+                            </form>
+                        </Form>
+                    </CardContent>
+                </Card>
+                <Card className="flex flex-col">
+                    <CardHeader>
+                        <CardTitle>Actividad Reciente</CardTitle>
+                        <CardDescription>Resumen de las últimas solicitudes de la plataforma.</CardDescription>
+                    </CardHeader>
+                    <CardContent className="flex-1 overflow-auto">
+                        <RecentActivity />
+                    </CardContent>
+                </Card>
+            </div>
         </div>
     );
 }
