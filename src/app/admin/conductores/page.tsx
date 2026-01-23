@@ -35,6 +35,7 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Badge } from '@/components/ui/badge';
+import { DatePicker } from '@/components/ui/date-picker';
 
 
 function DriversTable({ drivers, isLoading, onStatusChange, onEdit }: { drivers: any[], isLoading: boolean, onStatusChange: (id: string, active: boolean) => void, onEdit: (driver: any) => void }) {
@@ -88,6 +89,8 @@ const createDriverSchema = z.object({
     licensePlate: z.string().min(1, "La placa es obligatoria."),
     nationalId: z.string().min(1, "La cédula es obligatoria."),
     mobileNumber: z.string().min(1, "El número de móvil es obligatorio."),
+    licenseExpirationDate: z.date().optional(),
+    soatExpirationDate: z.date().optional(),
 });
 
 const editDriverSchema = z.object({
@@ -95,6 +98,8 @@ const editDriverSchema = z.object({
     licensePlate: z.string().min(1, "La placa es obligatoria."),
     nationalId: z.string().min(1, "La cédula es obligatoria."),
     mobileNumber: z.string().min(1, "El número de móvil es obligatorio."),
+    licenseExpirationDate: z.date().optional(),
+    soatExpirationDate: z.date().optional(),
 });
 
 
@@ -154,6 +159,8 @@ export default function ConductoresPage() {
                 licensePlate: editingDriver.licensePlate || '',
                 nationalId: editingDriver.nationalId || '',
                 mobileNumber: editingDriver.mobileNumber || '',
+                licenseExpirationDate: editingDriver.licenseExpirationDate ? new Date(editingDriver.licenseExpirationDate + 'T00:00:00') : undefined,
+                soatExpirationDate: editingDriver.soatExpirationDate ? new Date(editingDriver.soatExpirationDate + 'T00:00:00') : undefined,
             });
         }
     }, [editingDriver, editForm]);
@@ -196,12 +203,18 @@ export default function ConductoresPage() {
     const handleSaveChanges = (values: z.infer<typeof editDriverSchema>) => {
         if (!firestore || !editingDriver) return;
 
+        const dataToUpdate = {
+            ...values,
+            licenseExpirationDate: values.licenseExpirationDate?.toISOString().split('T')[0],
+            soatExpirationDate: values.soatExpirationDate?.toISOString().split('T')[0],
+        };
+
         const driverDocRef = doc(firestore, 'taxi_drivers', editingDriver.id);
-        updateDocumentNonBlocking(driverDocRef, values);
+        updateDocumentNonBlocking(driverDocRef, dataToUpdate);
         
         // Optimistically update UI
         setDrivers(currentDrivers =>
-            currentDrivers.map(d => d.id === editingDriver.id ? { ...d, ...values } : d)
+            currentDrivers.map(d => d.id === editingDriver.id ? { ...d, ...dataToUpdate } : d)
         );
 
         toast({
@@ -239,6 +252,8 @@ export default function ConductoresPage() {
               mobileNumber: values.mobileNumber,
               nationalId: values.nationalId,
               active: true, // Drivers created by admin are active by default
+              licenseExpirationDate: values.licenseExpirationDate?.toISOString().split('T')[0],
+              soatExpirationDate: values.soatExpirationDate?.toISOString().split('T')[0],
             };
     
             // Create document in Firestore
@@ -386,6 +401,34 @@ export default function ConductoresPage() {
                                             </FormItem>
                                         )}
                                     />
+                                    <FormField
+                                        control={createForm.control}
+                                        name="licenseExpirationDate"
+                                        render={({ field }) => (
+                                            <FormItem className="flex flex-col">
+                                                <FormLabel>Vencimiento Licencia</FormLabel>
+                                                <DatePicker
+                                                    date={field.value}
+                                                    setDate={field.onChange}
+                                                />
+                                                <FormMessage />
+                                            </FormItem>
+                                        )}
+                                    />
+                                    <FormField
+                                        control={createForm.control}
+                                        name="soatExpirationDate"
+                                        render={({ field }) => (
+                                            <FormItem className="flex flex-col">
+                                                <FormLabel>Vencimiento SOAT</FormLabel>
+                                                <DatePicker
+                                                    date={field.value}
+                                                    setDate={field.onChange}
+                                                />
+                                                <FormMessage />
+                                            </FormItem>
+                                        )}
+                                    />
                                     <Button type="submit" className="w-full" disabled={isCreating}>
                                         {isCreating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                                         Crear Conductor
@@ -452,6 +495,34 @@ export default function ConductoresPage() {
                                         </FormItem>
                                     )}
                                 />
+                                <FormField
+                                    control={editForm.control}
+                                    name="licenseExpirationDate"
+                                    render={({ field }) => (
+                                        <FormItem className="flex flex-col">
+                                            <FormLabel>Vencimiento Licencia</FormLabel>
+                                            <DatePicker
+                                                date={field.value}
+                                                setDate={field.onChange}
+                                            />
+                                            <FormMessage />
+                                        </FormItem>
+                                    )}
+                                />
+                                <FormField
+                                    control={editForm.control}
+                                    name="soatExpirationDate"
+                                    render={({ field }) => (
+                                        <FormItem className="flex flex-col">
+                                            <FormLabel>Vencimiento SOAT</FormLabel>
+                                            <DatePicker
+                                                date={field.value}
+                                                setDate={field.onChange}
+                                            />
+                                            <FormMessage />
+                                        </FormItem>
+                                    )}
+                                />
                                 <DialogFooter className="!mt-6">
                                     <Button type="button" variant="outline" onClick={handleCloseDialog}>Cancelar</Button>
                                     <Button type="submit">Guardar Cambios</Button>
@@ -464,3 +535,5 @@ export default function ConductoresPage() {
         </div>
     );
 }
+
+    

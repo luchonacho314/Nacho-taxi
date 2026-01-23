@@ -1,7 +1,8 @@
+
 "use client";
 
 import { useState, useEffect } from 'react';
-import { ArrowLeft, User, Car, Loader2 } from 'lucide-react';
+import { ArrowLeft, User, Car, Loader2, Calendar } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { MobileFrame } from '@/components/ui/mobile-frame';
@@ -12,6 +13,8 @@ import { useDriver } from '@/context/DriverContext';
 import { useUser, useFirestore, updateDocumentNonBlocking } from '@/firebase';
 import { doc } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
+import { format } from 'date-fns';
+import { es } from 'date-fns/locale';
 
 const ProfileItem = ({ label, value }: { label: string; value: string }) => (
   <div className="flex justify-between items-center py-3">
@@ -126,6 +129,21 @@ export default function ProfilePage() {
                         <ProfileItem label="Placa" value={driverData.licensePlate} />
                     </div>
                  </div>
+                 <div className="mt-4">
+                    <h3 className="text-sm font-semibold flex items-center gap-2 pt-2 text-muted-foreground my-2">
+                        <Calendar className="h-5 w-5"/> Vencimientos
+                    </h3>
+                    <div className="divide-y rounded-md border">
+                        <ProfileItem 
+                            label="Vencimiento Licencia" 
+                            value={driverData.licenseExpirationDate ? format(new Date(driverData.licenseExpirationDate + 'T00:00:00'), 'dd MMMM, yyyy', { locale: es }) : 'No establecido'} 
+                        />
+                        <ProfileItem 
+                            label="Vencimiento SOAT" 
+                            value={driverData.soatExpirationDate ? format(new Date(driverData.soatExpirationDate + 'T00:00:00'), 'dd MMMM, yyyy', { locale: es }) : 'No establecido'} 
+                        />
+                    </div>
+                 </div>
               </CardContent>
             </Card>
           </main>
@@ -134,3 +152,5 @@ export default function ProfilePage() {
     </div>
   );
 }
+
+    

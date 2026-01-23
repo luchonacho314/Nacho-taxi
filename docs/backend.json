@@ -57,7 +57,9 @@
         "active": { "type": "boolean", "description": "Indicates if the driver's account is active. Controlled by an administrator." },
         "zone": { "type": "string", "description": "The current zone the driver is working in." },
         "nationalId": { "type": "string", "description": "The driver's national identification number (cédula)." },
-        "mobileNumber": { "type": "string", "description": "The driver's mobile phone number." }
+        "mobileNumber": { "type": "string", "description": "The driver's mobile phone number." },
+        "licenseExpirationDate": { "type": "string", "format": "date", "description": "The expiration date of the driver's license." },
+        "soatExpirationDate": { "type": "string", "format": "date", "description": "The expiration date of the vehicle's SOAT insurance." }
       },
       "required": ["id", "name", "licensePlate", "email", "nationalId", "mobileNumber"]
     },
@@ -227,3 +229,5 @@
     "reasoning": "The Firestore structure has been flattened to support efficient, real-time querying. A single root-level `/taxi_requests` collection is used for drivers to query available jobs across all businesses. Admins are stored in a root-level `/admins` collection to easily verify administrative privileges. Driver-specific and business-specific data are stored in their respective root-level collections, keyed by user ID for secure access. A new `/payout_requests` collection is added for admins to manage business payout requests. A `/notifications` collection is added for admins to broadcast messages. This structure supports role-based access control and efficient queries for all user types (business, driver, admin)."
   }
 }
+
+    
