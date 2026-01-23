@@ -21,11 +21,10 @@ service cloud.firestore {
     }
     
     function isAdmin() {
-      // Use get() instead of exists() for a more robust check.
-      // This checks that the document exists AND that the user has the 'admin' role.
-      // Defensively check for existence before accessing data to prevent race conditions.
-      let docPath = /databases/$(database)/documents/admins/$(request.auth.uid);
-      return isSignedIn() && exists(docPath) && get(docPath).data.role == 'admin';
+      // Use a direct `get()` and null check, which is more robust for rule evaluation.
+      // It reads the admin document and verifies the 'role' field in a single, reliable step.
+      let adminDoc = get(/databases/$(database)/documents/admins/$(request.auth.uid));
+      return request.auth != null && adminDoc != null && adminDoc.data.role == 'admin';
     }
     
     // APP CONFIG
