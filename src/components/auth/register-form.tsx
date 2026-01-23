@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { createUserWithEmailAndPassword } from 'firebase/auth';
-import { doc } from 'firebase/firestore';
+import { collection, doc } from 'firebase/firestore';
 import { useAuth, useFirestore, setDocumentNonBlocking } from '@/firebase';
 
 import { Button } from "@/components/ui/button";
@@ -304,7 +304,7 @@ export function RegisterForm() {
                   name="zone"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Zona del Negocio</FormLabel>
+                      <FormLabel>Zona</FormLabel>
                       <FormControl><Input placeholder="Ej: Poblado" {...field} value={field.value ?? ''} /></FormControl>
                       <FormMessage />
                     </FormItem>
