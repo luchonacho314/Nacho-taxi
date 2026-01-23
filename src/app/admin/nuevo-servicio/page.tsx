@@ -2,12 +2,12 @@
 "use client";
 
 import { useState, useEffect, useMemo } from 'react';
-import { useFirestore, addDocumentNonBlocking, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, serverTimestamp, getDocs, query, orderBy, limit } from 'firebase/firestore';
+import { useFirestore, addDocumentNonBlocking, useCollection, useMemoFirebase, updateDocumentNonBlocking } from '@/firebase';
+import { collection, serverTimestamp, getDocs, query, orderBy, limit, doc } from 'firebase/firestore';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { Loader2, Send } from 'lucide-react';
+import { Loader2, Send, XCircle } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
 
@@ -33,6 +33,17 @@ import { useToast } from '@/hooks/use-toast';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from '@/components/ui/scroll-area';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+
 
 const formSchema = z.object({
   businessId: z.string({ required_error: "Debes seleccionar una portería." }),
@@ -78,6 +89,7 @@ const getStatusText = (status: string) => {
 
 function RecentActivity() {
     const firestore = useFirestore();
+    const { toast } = useToast();
     const requestsQuery = useMemoFirebase(() =>
         firestore
             ? query(collection(firestore, 'taxi_requests'), orderBy('requestTime', 'desc'), limit(10))
@@ -85,6 +97,15 @@ function RecentActivity() {
         [firestore]
     );
     const { data: requests, isLoading } = useCollection(requestsQuery);
+    const [requestToCancel, setRequestToCancel] = useState<any | null>(null);
+
+    const handleConfirmCancel = () => {
+        if (!firestore || !requestToCancel) return;
+        const requestDocRef = doc(firestore, 'taxi_requests', requestToCancel.id);
+        updateDocumentNonBlocking(requestDocRef, { status: 'cancelled' });
+        toast({ title: "Servicio Cancelado", description: "La solicitud ha sido cancelada." });
+        setRequestToCancel(null);
+    };
 
     if (isLoading) {
         return (
@@ -103,35 +124,65 @@ function RecentActivity() {
     }
 
     return (
-        <ScrollArea className="h-full">
-            <Table>
-                <TableHeader>
-                    <TableRow>
-                        <TableHead>Portería</TableHead>
-                        <TableHead>Estado</TableHead>
-                        <TableHead className="text-right">Hace</TableHead>
-                    </TableRow>
-                </TableHeader>
-                <TableBody>
-                    {requests.map(req => (
-                        <TableRow key={req.id}>
-                            <TableCell>
-                                <div className="font-medium">{req.businessName}</div>
-                                {req.driverName && (
-                                     <div className="text-xs text-muted-foreground">{req.driverName} &bull; {req.driverVehiclePlate}</div>
-                                )}
-                            </TableCell>
-                            <TableCell>
-                                <Badge variant={getStatusVariant(req.status)}>{getStatusText(req.status)}</Badge>
-                            </TableCell>
-                            <TableCell className="text-right text-xs text-muted-foreground">
-                                {req.requestTime ? formatDistanceToNow(req.requestTime.toDate(), { locale: es, addSuffix: true }) : '...'}
-                            </TableCell>
+        <>
+            <ScrollArea className="h-full">
+                <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead>Portería</TableHead>
+                            <TableHead>Estado</TableHead>
+                            <TableHead>Hace</TableHead>
+                            <TableHead className="text-right">Acciones</TableHead>
                         </TableRow>
-                    ))}
-                </TableBody>
-            </Table>
-        </ScrollArea>
+                    </TableHeader>
+                    <TableBody>
+                        {requests.map(req => (
+                            <TableRow key={req.id}>
+                                <TableCell>
+                                    <div className="font-medium">{req.businessName}</div>
+                                    {req.driverName && (
+                                        <div className="text-xs text-muted-foreground">{req.driverName} &bull; {req.driverVehiclePlate}</div>
+                                    )}
+                                </TableCell>
+                                <TableCell>
+                                    <Badge variant={getStatusVariant(req.status)}>{getStatusText(req.status)}</Badge>
+                                </TableCell>
+                                <TableCell className="text-xs text-muted-foreground">
+                                    {req.requestTime ? formatDistanceToNow(req.requestTime.toDate(), { locale: es, addSuffix: false }) : '...'}
+                                </TableCell>
+                                <TableCell className="text-right">
+                                     {['pending', 'accepted', 'arrived', 'started'].includes(req.status) && (
+                                        <Button
+                                            variant="ghost"
+                                            size="icon"
+                                            onClick={() => setRequestToCancel(req)}
+                                            className="h-8 w-8"
+                                        >
+                                            <XCircle className="h-4 w-4 text-destructive" />
+                                            <span className="sr-only">Cancelar Servicio</span>
+                                        </Button>
+                                    )}
+                                </TableCell>
+                            </TableRow>
+                        ))}
+                    </TableBody>
+                </Table>
+            </ScrollArea>
+             <AlertDialog open={!!requestToCancel} onOpenChange={(open) => !open && setRequestToCancel(null)}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>¿Estás seguro?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            Esta acción cancelará el servicio para el conductor y la portería. No se puede deshacer.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Volver</AlertDialogCancel>
+                        <AlertDialogAction onClick={handleConfirmCancel}>Sí, Cancelar Servicio</AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+        </>
     );
 }
 
