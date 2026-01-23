@@ -2,8 +2,8 @@
 "use client";
 
 import { useState, useEffect } from 'react';
-import { useFirestore, useCollection, useMemoFirebase, addDocumentNonBlocking } from '@/firebase';
-import { collection, serverTimestamp } from 'firebase/firestore';
+import { useFirestore, addDocumentNonBlocking } from '@/firebase';
+import { collection, serverTimestamp, getDocs } from 'firebase/firestore';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -39,11 +39,32 @@ export default function NuevoServicioPage() {
     const firestore = useFirestore();
     const { toast } = useToast();
     const [isSending, setIsSending] = useState(false);
+    
+    const [businesses, setBusinesses] = useState<any[]>([]);
+    const [isLoadingBusinesses, setIsLoadingBusinesses] = useState(true);
 
-    const businessesQuery = useMemoFirebase(() =>
-        firestore ? collection(firestore, 'businesses') : null
-    , [firestore]);
-    const { data: businesses, isLoading: isLoadingBusinesses } = useCollection(businessesQuery);
+    useEffect(() => {
+        if (!firestore) return;
+        async function fetchBusinesses() {
+            setIsLoadingBusinesses(true);
+            try {
+                const businessesSnapshot = await getDocs(collection(firestore, 'businesses'));
+                const businessesData = businessesSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                setBusinesses(businessesData);
+            } catch (error: any) {
+                console.error("Error fetching businesses for new service page:", error);
+                toast({
+                    variant: "destructive",
+                    title: "Error al cargar porterías",
+                    description: "No se pudieron cargar los datos. Revisa tus permisos.",
+                });
+            } finally {
+                setIsLoadingBusinesses(false);
+            }
+        }
+        fetchBusinesses();
+    }, [firestore, toast]);
+
 
     const form = useForm<z.infer<typeof formSchema>>({
         resolver: zodResolver(formSchema),
@@ -87,22 +108,23 @@ export default function NuevoServicioPage() {
             driverVehiclePlate: null,
         };
 
-        try {
-            await addDocumentNonBlocking(collection(firestore, 'taxi_requests'), newRequest);
+        const taxiRequestsCollectionRef = collection(firestore, 'taxi_requests');
+        addDocumentNonBlocking(taxiRequestsCollectionRef, newRequest)
+          .then(() => {
             toast({
                 title: "Servicio Solicitado",
                 description: "Se ha notificado a los conductores disponibles en la zona.",
             });
             form.reset({ businessId: '', pickupLocation: '', paymentMethod: '' });
-        } catch (error: any) {
+          }).catch ((error: any) => {
             toast({
                 variant: "destructive",
                 title: "Error al solicitar el servicio",
                 description: error.message || "No se pudo crear la solicitud.",
             });
-        } finally {
+          }).finally(() => {
             setIsSending(false);
-        }
+          });
     }
 
     return (
