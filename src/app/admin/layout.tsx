@@ -1,3 +1,4 @@
+
 'use client';
 
 import Link from 'next/link';
@@ -16,7 +17,7 @@ import { Button } from '@/components/ui/button';
 import { useDriver } from '@/context/DriverContext';
 
 const menuItems = [
-  { href: '/admin/dashboard', label: 'Dashboard', icon: Home },
+  { href: '/admin/dashboard', label: 'Panel', icon: Home },
   { href: '/admin/porterias', label: 'Porterías', icon: Building },
   { href: '/admin/conductores', label: 'Conductores', icon: Car },
   { href: '/admin/billetera', label: 'Billetera', icon: CreditCard },

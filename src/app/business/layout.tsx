@@ -1,3 +1,4 @@
+
 'use client';
 
 import Link from 'next/link';
@@ -57,7 +58,7 @@ export default function BusinessLayout({
                     <DropdownMenuItem asChild>
                         <Link href="/business/dashboard">
                             <Home className="mr-2 h-4 w-4" />
-                            <span>Dashboard</span>
+                            <span>Panel</span>
                         </Link>
                     </DropdownMenuItem>
                     <DropdownMenuItem asChild>

@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useFirestore } from '@/firebase';
@@ -70,7 +71,7 @@ export default function AdminDashboardPage() {
     return (
         <div className="p-4 space-y-4">
             <div className="space-y-1">
-                <h1 className="text-2xl font-bold font-headline tracking-tight">Dashboard</h1>
+                <h1 className="text-2xl font-bold font-headline tracking-tight">Panel</h1>
                 <p className="text-muted-foreground">Una vista general de la actividad de la plataforma.</p>
             </div>
             <div className="grid gap-4 md:grid-cols-2">
