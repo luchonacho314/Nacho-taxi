@@ -1,4 +1,3 @@
-
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -8,8 +7,8 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { createUserWithEmailAndPassword } from 'firebase/auth';
-import { collection, doc } from 'firebase/firestore';
-import { useAuth, useFirestore, setDocumentNonBlocking, useCollection, useMemoFirebase } from '@/firebase';
+import { doc } from 'firebase/firestore';
+import { useAuth, useFirestore, setDocumentNonBlocking } from '@/firebase';
 
 import { Button } from "@/components/ui/button";
 import {
@@ -83,9 +82,6 @@ export function RegisterForm() {
   const { toast } = useToast();
   const auth = useAuth();
   const firestore = useFirestore();
-
-  const zonesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'zones') : null, [firestore]);
-  const { data: zones, isLoading: isLoadingZones } = useCollection(zonesQuery);
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -309,20 +305,7 @@ export function RegisterForm() {
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>Zona del Negocio</FormLabel>
-                      <Select onValueChange={field.onChange} defaultValue={field.value}>
-                        <FormControl>
-                          <SelectTrigger disabled={isLoadingZones}>
-                            <SelectValue placeholder={isLoadingZones ? "Cargando..." : "Selecciona una zona"} />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          {zones?.map((zone) => (
-                            <SelectItem key={zone.id} value={zone.name}>
-                              {zone.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <FormControl><Input placeholder="Ej: Poblado" {...field} value={field.value ?? ''} /></FormControl>
                       <FormMessage />
                     </FormItem>
                   )}
