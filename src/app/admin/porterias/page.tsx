@@ -1,9 +1,9 @@
 "use client";
 
-import { useFirestore, useAuth, updateDocumentNonBlocking, setDocumentNonBlocking, useCollection, useMemoFirebase } from '@/firebase';
+import { useFirestore, useAuth, updateDocumentNonBlocking, setDocumentNonBlocking, useCollection, useMemoFirebase, deleteDocumentNonBlocking } from '@/firebase';
 import { collection, doc } from 'firebase/firestore';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
-import { Loader2, Edit } from 'lucide-react';
+import { Loader2, Edit, Trash } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -16,7 +16,7 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/com
 import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -25,6 +25,16 @@ import {
   DialogDescription,
   DialogFooter
 } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import {
   Form,
   FormControl,
@@ -64,7 +74,7 @@ const createBusinessSchema = z.object({
 });
 
 
-function BusinessesTable({ businesses, isLoading, onStatusChange, onEdit }: { businesses: any[], isLoading: boolean, onStatusChange: (id: string, active: boolean) => void, onEdit: (business: any) => void }) {
+function BusinessesTable({ businesses, isLoading, onStatusChange, onEdit, onDelete }: { businesses: any[], isLoading: boolean, onStatusChange: (id: string, active: boolean) => void, onEdit: (business: any) => void, onDelete: (business: any) => void }) {
     if (isLoading) return <div className="flex justify-center items-center p-8 h-64"><Loader2 className="h-6 w-6 animate-spin" /></div>;
     if (!businesses || businesses.length === 0) return <p className="text-center text-muted-foreground p-8">No hay porterías registradas.</p>;
     
@@ -101,6 +111,10 @@ function BusinessesTable({ businesses, isLoading, onStatusChange, onEdit }: { bu
                                     <Edit className="h-4 w-4" />
                                     <span className="sr-only">Editar</span>
                                 </Button>
+                                <Button variant="ghost" size="icon" onClick={() => onDelete(biz)}>
+                                    <Trash className="h-4 w-4 text-destructive" />
+                                    <span className="sr-only">Eliminar</span>
+                                </Button>
                              </div>
                         </TableCell>
                     </TableRow>
@@ -120,6 +134,8 @@ export default function PorteriasPage() {
     const [isCreating, setIsCreating] = useState(false);
     const [editingBusiness, setEditingBusiness] = useState<any | null>(null);
     const [businesses, setBusinesses] = useState<any[]>([]);
+    const [businessToDelete, setBusinessToDelete] = useState<any | null>(null);
+    const [isDeleting, setIsDeleting] = useState(false);
 
     const businessesQuery = useMemoFirebase(() =>
         firestore ? collection(firestore, 'businesses') : null
@@ -192,6 +208,32 @@ export default function PorteriasPage() {
         setEditingBusiness(business);
     };
 
+    const handleDeleteClick = (business: any) => {
+        setBusinessToDelete(business);
+    };
+
+    const handleConfirmDelete = () => {
+        if (!firestore || !businessToDelete) return;
+
+        setIsDeleting(true);
+
+        const businessDocRef = doc(firestore, 'businesses', businessToDelete.id);
+        
+        deleteDocumentNonBlocking(businessDocRef);
+
+        setBusinesses(currentBusinesses =>
+            currentBusinesses.filter(b => b.id !== businessToDelete.id)
+        );
+
+        toast({
+            title: "Portería Eliminada",
+            description: `La cuenta de ${businessToDelete.name} ha sido eliminada.`,
+        });
+
+        setBusinessToDelete(null);
+        setIsDeleting(false);
+    };
+
     const handleCloseDialog = () => {
         setEditingBusiness(null);
     };
@@ -236,7 +278,7 @@ export default function PorteriasPage() {
                 address: values.address,
                 contactPhone: values.contactPhone,
                 email: values.email,
-                contactName: values.contactName,
+                contactName: values.contactName, 
                 zone: values.zone,
                 active: true, // New businesses created by admin are active by default
             };
@@ -300,6 +342,7 @@ export default function PorteriasPage() {
                                     isLoading={isLoadingBusinesses} 
                                     onStatusChange={handleStatusChange} 
                                     onEdit={handleEdit}
+                                    onDelete={handleDeleteClick}
                                 />
                             </ScrollArea>
                         </CardContent>
@@ -502,6 +545,28 @@ export default function PorteriasPage() {
                     )}
                 </DialogContent>
             </Dialog>
+
+            <AlertDialog open={!!businessToDelete} onOpenChange={(isOpen) => !isOpen && setBusinessToDelete(null)}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>¿Estás absolutamente seguro?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            Esta acción es irreversible y eliminará permanentemente la cuenta de la portería. No podrás recuperar sus datos.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel onClick={() => setBusinessToDelete(null)} disabled={isDeleting}>Cancelar</AlertDialogCancel>
+                        <AlertDialogAction
+                            onClick={handleConfirmDelete}
+                            disabled={isDeleting}
+                            className={buttonVariants({ variant: "destructive" })}
+                        >
+                            {isDeleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                            Sí, eliminar
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </div>
     );
 }
