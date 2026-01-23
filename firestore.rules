@@ -51,7 +51,7 @@ service cloud.firestore {
         allow write: if isOwner(taxiDriverId) || isAdmin();
 
         match /transactions/{transactionId} {
-            allow read, create: if isOwner(taxiDriverId);
+            allow read, create: if isOwner(taxiDriverId) || isAdmin();
         }
         match /service_history/{historyId} {
             allow read, create: if isOwner(taxiDriverId);
