@@ -44,6 +44,13 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -107,6 +114,7 @@ const createDriverSchema = z.object({
     licensePlate: z.string().min(1, "La placa es obligatoria."),
     nationalId: z.string().min(1, "La cédula es obligatoria."),
     mobileNumber: z.string().min(1, "El número de móvil es obligatorio."),
+    zone: z.string({ required_error: "La zona es obligatoria." }),
     licenseExpirationDate: z.date().optional(),
     soatExpirationDate: z.date().optional(),
 });
@@ -116,6 +124,7 @@ const editDriverSchema = z.object({
     licensePlate: z.string().min(1, "La placa es obligatoria."),
     nationalId: z.string().min(1, "La cédula es obligatoria."),
     mobileNumber: z.string().min(1, "El número de móvil es obligatorio."),
+    zone: z.string().min(1, "La zona es obligatoria."),
     licenseExpirationDate: z.date().optional(),
     soatExpirationDate: z.date().optional(),
 });
@@ -139,6 +148,9 @@ export default function ConductoresPage() {
         firestore ? collection(firestore, 'taxi_drivers') : null
     , [firestore]);
     const { data: driversFromHook, isLoading: isLoadingDrivers, error: driversError } = useCollection(driversQuery);
+
+    const { data: zones, isLoading: isLoadingZones } = useCollection(useMemoFirebase(() => firestore ? collection(firestore, 'zones') : null, [firestore]));
+
 
     useEffect(() => {
         if (driversFromHook) {
@@ -166,6 +178,7 @@ export default function ConductoresPage() {
             licensePlate: '',
             nationalId: '',
             mobileNumber: '',
+            zone: undefined,
         },
     });
 
@@ -180,6 +193,7 @@ export default function ConductoresPage() {
                 licensePlate: editingDriver.licensePlate || '',
                 nationalId: editingDriver.nationalId || '',
                 mobileNumber: editingDriver.mobileNumber || '',
+                zone: editingDriver.zone || '',
                 licenseExpirationDate: editingDriver.licenseExpirationDate ? new Date(editingDriver.licenseExpirationDate + 'T00:00:00') : undefined,
                 soatExpirationDate: editingDriver.soatExpirationDate ? new Date(editingDriver.soatExpirationDate + 'T00:00:00') : undefined,
             });
@@ -260,7 +274,7 @@ export default function ConductoresPage() {
 
         const driverDocRef = doc(firestore, 'taxi_drivers', editingDriver.id);
         
-        setDocumentNonBlocking(driverDocRef, dataToUpdate, { merge: true });
+        updateDocumentNonBlocking(driverDocRef, dataToUpdate);
 
         // Optimistic update
         setDrivers(currentDrivers =>
@@ -303,6 +317,7 @@ export default function ConductoresPage() {
               vehicle: "",
               mobileNumber: values.mobileNumber,
               nationalId: values.nationalId,
+              zone: values.zone,
               active: true, // Drivers created by admin are active by default
               licenseExpirationDate: values.licenseExpirationDate?.toISOString().split('T')[0],
               soatExpirationDate: values.soatExpirationDate?.toISOString().split('T')[0],
@@ -456,6 +471,28 @@ export default function ConductoresPage() {
                                     />
                                     <FormField
                                         control={createForm.control}
+                                        name="zone"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormLabel>Zona</FormLabel>
+                                                <Select onValueChange={field.onChange} value={field.value} disabled={isLoadingZones}>
+                                                    <FormControl>
+                                                        <SelectTrigger>
+                                                            <SelectValue placeholder="Selecciona una zona" />
+                                                        </SelectTrigger>
+                                                    </FormControl>
+                                                    <SelectContent>
+                                                        {zones?.map(zone => (
+                                                            <SelectItem key={zone.id} value={zone.name}>{zone.name}</SelectItem>
+                                                        ))}
+                                                    </SelectContent>
+                                                </Select>
+                                                <FormMessage />
+                                            </FormItem>
+                                        )}
+                                    />
+                                    <FormField
+                                        control={createForm.control}
                                         name="licenseExpirationDate"
                                         render={({ field }) => (
                                             <FormItem className="flex flex-col">
@@ -545,6 +582,28 @@ export default function ConductoresPage() {
                                             <FormItem>
                                                 <FormLabel>Placa del Vehículo</FormLabel>
                                                 <FormControl><Input {...field} /></FormControl>
+                                                <FormMessage />
+                                            </FormItem>
+                                        )}
+                                    />
+                                     <FormField
+                                        control={editForm.control}
+                                        name="zone"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormLabel>Zona</FormLabel>
+                                                <Select onValueChange={field.onChange} value={field.value} disabled={isLoadingZones}>
+                                                    <FormControl>
+                                                        <SelectTrigger>
+                                                            <SelectValue placeholder="Selecciona una zona" />
+                                                        </SelectTrigger>
+                                                    </FormControl>
+                                                    <SelectContent>
+                                                        {zones?.map(zone => (
+                                                            <SelectItem key={zone.id} value={zone.name}>{zone.name}</SelectItem>
+                                                        ))}
+                                                    </SelectContent>
+                                                </Select>
                                                 <FormMessage />
                                             </FormItem>
                                         )}

@@ -44,6 +44,13 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 
 
@@ -61,7 +68,7 @@ const createBusinessSchema = z.object({
     name: z.string().min(1, "El nombre es obligatorio."),
     address: z.string().min(1, "La dirección es obligatoria."),
     contactPhone: z.string().min(1, "El teléfono es obligatorio."),
-    zone: z.string().min(1, "La zona es obligatoria."),
+    zone: z.string({ required_error: "La zona es obligatoria." }),
     contactName: z.string().min(1, "El nombre de contacto es obligatorio."),
 });
 
@@ -135,6 +142,8 @@ export default function PorteriasPage() {
         firestore ? collection(firestore, 'businesses') : null
     , [firestore]);
     const { data: businessesFromHook, isLoading: isLoadingBusinesses, error: businessesError } = useCollection(businessesQuery);
+    
+    const { data: zones, isLoading: isLoadingZones } = useCollection(useMemoFirebase(() => firestore ? collection(firestore, 'zones') : null, [firestore]));
 
 
     useEffect(() => {
@@ -177,7 +186,7 @@ export default function PorteriasPage() {
             name: '',
             address: '',
             contactPhone: '',
-            zone: '',
+            zone: undefined,
             contactName: '',
         },
     });
@@ -248,7 +257,7 @@ export default function PorteriasPage() {
         setIsSaving(true);
         const businessDocRef = doc(firestore, 'businesses', editingBusiness.id);
 
-        setDocumentNonBlocking(businessDocRef, values, { merge: true });
+        updateDocumentNonBlocking(businessDocRef, values);
 
         // Optimistic update
         setBusinesses(currentBusinesses =>
@@ -442,7 +451,18 @@ export default function PorteriasPage() {
                                         render={({ field }) => (
                                             <FormItem>
                                                 <FormLabel>Zona</FormLabel>
-                                                <FormControl><Input placeholder="Ej: Poblado" {...field} /></FormControl>
+                                                <Select onValueChange={field.onChange} value={field.value} disabled={isLoadingZones}>
+                                                    <FormControl>
+                                                        <SelectTrigger>
+                                                            <SelectValue placeholder="Selecciona una zona" />
+                                                        </SelectTrigger>
+                                                    </FormControl>
+                                                    <SelectContent>
+                                                        {zones?.map(zone => (
+                                                            <SelectItem key={zone.id} value={zone.name}>{zone.name}</SelectItem>
+                                                        ))}
+                                                    </SelectContent>
+                                                </Select>
                                                 <FormMessage />
                                             </FormItem>
                                         )}
@@ -519,7 +539,18 @@ export default function PorteriasPage() {
                                         render={({ field }) => (
                                             <FormItem>
                                                 <FormLabel>Zona</FormLabel>
-                                                <FormControl><Input {...field} /></FormControl>
+                                                <Select onValueChange={field.onChange} value={field.value} disabled={isLoadingZones}>
+                                                    <FormControl>
+                                                        <SelectTrigger>
+                                                            <SelectValue placeholder="Selecciona una zona" />
+                                                        </SelectTrigger>
+                                                    </FormControl>
+                                                    <SelectContent>
+                                                        {zones?.map(zone => (
+                                                            <SelectItem key={zone.id} value={zone.name}>{zone.name}</SelectItem>
+                                                        ))}
+                                                    </SelectContent>
+                                                </Select>
                                                 <FormMessage />
                                             </FormItem>
                                         )}

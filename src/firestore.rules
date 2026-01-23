@@ -130,5 +130,10 @@ service cloud.firestore {
     match /notifications {
         allow list: if isSignedIn();
     }
+    // ZONES
+    match /zones/{zoneId} {
+      allow list, read: if isSignedIn();
+      allow create, update, delete: if isAdmin();
+    }
   }
 }
