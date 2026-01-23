@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Building, Car, CreditCard, Home, MessageSquare, Shield, Menu, Sun, Moon, LogOut, Settings, Send } from 'lucide-react';
+import { Building, Car, CreditCard, Home, MessageSquare, Menu, Sun, Moon, LogOut, Settings, Send } from 'lucide-react';
 import { MobileFrame } from '@/components/ui/mobile-frame';
 import { cn } from '@/lib/utils';
 import {
@@ -40,8 +40,10 @@ export default function AdminLayout({
         <div className="flex min-h-screen w-full items-center justify-center bg-zinc-100 dark:bg-zinc-950 p-4">
           <MobileFrame className="flex flex-col p-0">
               <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between border-b bg-card px-4">
-                  <div className="flex items-center gap-2">
-                      <Shield className="h-6 w-6 text-primary" />
+                  <div className="flex items-center gap-3">
+                      <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-foreground bg-muted">
+                        <span className="font-logo text-xs font-bold leading-none text-center">Nacho<br/>taxi</span>
+                      </div>
                       <h1 className="text-lg font-semibold font-headline">Admin Panel</h1>
                   </div>
                   <DropdownMenu>
@@ -86,8 +88,10 @@ export default function AdminLayout({
       <div className="hidden md:flex min-h-screen w-full">
         <aside className="w-64 flex-shrink-0 border-r bg-card flex flex-col">
             <div className="flex h-16 items-center border-b px-6">
-                <Link href="/admin/dashboard" className="flex items-center gap-2 font-semibold">
-                    <Shield className="h-6 w-6 text-primary" />
+                <Link href="/admin/dashboard" className="flex items-center gap-3 font-semibold">
+                    <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-foreground bg-muted">
+                        <span className="font-logo text-xs font-bold leading-none text-center">Nacho<br/>taxi</span>
+                    </div>
                     <span>Admin Panel</span>
                 </Link>
             </div>
