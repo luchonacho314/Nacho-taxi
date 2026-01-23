@@ -7,8 +7,8 @@ import { es } from 'date-fns/locale';
 import { MapPin, LogOut, Moon, Sun, Menu, User, Wallet, History, MessageSquare, Check, X, Navigation, Loader2 } from 'lucide-react';
 import { useDriver } from '@/context/DriverContext';
 import { useToast } from "@/hooks/use-toast";
-import { useUser, useFirestore, useDoc, useCollection, useMemoFirebase, updateDocumentNonBlocking } from '@/firebase';
-import { collection, doc, query, where, orderBy, limit } from 'firebase/firestore';
+import { useUser, useFirestore, useDoc, useCollection, useMemoFirebase, updateDocumentNonBlocking, setDocumentNonBlocking, deleteDocumentNonBlocking } from '@/firebase';
+import { collection, doc, query, where, orderBy, limit, serverTimestamp } from 'firebase/firestore';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -37,7 +37,7 @@ export default function DashboardPage() {
   const firestore = useFirestore();
   
   const [isTurnoActive, setIsTurnoActive] = useState(false);
-  const [selectedZone, setSelectedZone] = useState<string | undefined>(undefined);
+  const [selectedZone, setSelectedZone] = useState<string | undefined>(driverData?.zone);
   const [serviceStage, setServiceStage] = useState<'request' | 'accepted' | 'arrived' | 'started' | 'ignored' | null>(null);
   const [waitTime, setWaitTime] = useState(300); // 5 minutes = 300 seconds
   const [isTimerRunning, setIsTimerRunning] = useState(false);
@@ -49,14 +49,36 @@ export default function DashboardPage() {
   
   const [showExpiredDocumentDialog, setShowExpiredDocumentDialog] = useState(false);
   const [expiredDocumentMessage, setExpiredDocumentMessage] = useState("");
+  
+  const [turno, setTurno] = useState<number | null>(null); // State for queue position
 
   const audioRef = useRef<HTMLAudioElement>(null);
 
   const { data: zones, isLoading: isLoadingZones } = useCollection(useMemoFirebase(() => firestore ? collection(firestore, 'zones') : null, [firestore]));
 
-  // Query for a pending taxi request. Simplified to improve stability.
+  // Listen to the queue of on-duty drivers in the selected zone
+  const onDutyDriversQuery = useMemoFirebase(() => {
+    if (isTurnoActive && selectedZone) {
+      return query(collection(firestore, 'zones', selectedZone, 'drivers_on_duty'), orderBy('startTime'));
+    }
+    return null;
+  }, [firestore, isTurnoActive, selectedZone]);
+
+  const { data: onDutyDrivers, isLoading: isLoadingTurno } = useCollection(onDutyDriversQuery);
+
+  // Calculate driver's position in the queue
+  useEffect(() => {
+    if (user && onDutyDrivers) {
+      const myIndex = onDutyDrivers.findIndex(d => d.id === user.uid);
+      setTurno(myIndex !== -1 ? myIndex + 1 : null);
+    } else {
+      setTurno(null);
+    }
+  }, [onDutyDrivers, user]);
+
+  // Query for a pending taxi request, only if the driver is #1 in the queue
   const pendingRequestQuery = useMemoFirebase(() => {
-    if (isTurnoActive && !serviceRequest && selectedZone) {
+    if (isTurnoActive && !serviceRequest && selectedZone && turno === 1) {
       return query(
         collection(firestore, 'taxi_requests'), 
         where('status', '==', 'pending'),
@@ -65,7 +87,7 @@ export default function DashboardPage() {
       );
     }
     return null;
-  }, [firestore, isTurnoActive, serviceRequest, selectedZone]);
+  }, [firestore, isTurnoActive, serviceRequest, selectedZone, turno]);
 
   const { data: pendingRequests } = useCollection(pendingRequestQuery);
 
@@ -196,8 +218,25 @@ export default function DashboardPage() {
     return () => clearTimeout(timeoutId);
   }, [serviceStage, serviceRequest]);
 
+  // Cleanup effect to remove driver from queue on unmount/disconnect
+  useEffect(() => {
+    const handleUnload = () => {
+        if (user && firestore && selectedZone && isTurnoActive) {
+            const onDutyRef = doc(firestore, 'zones', selectedZone, 'drivers_on_duty', user.uid);
+            deleteDocumentNonBlocking(onDutyRef);
+        }
+    };
+    window.addEventListener('beforeunload', handleUnload);
+    return () => {
+        window.removeEventListener('beforeunload', handleUnload);
+        handleUnload();
+    }
+  }, [user, firestore, selectedZone, isTurnoActive]);
+
 
   const handleTurnoChange = (checked: boolean) => {
+    if (!user || !firestore) return;
+
     if (checked) {
       if (driverData?.active === false) {
         let hasExpiredDoc = false;
@@ -228,12 +267,10 @@ export default function DashboardPage() {
             });
         }
         
-        setIsTurnoActive(false);
         return;
       }
       if (balance < SERVICE_FEE) {
         setShowInsufficientBalanceDialog(true);
-        setIsTurnoActive(false);
         return;
       }
       if (!selectedZone) {
@@ -242,17 +279,25 @@ export default function DashboardPage() {
             title: "Selecciona una zona",
             description: "Debes elegir una zona de trabajo para activarte.",
           });
-          setIsTurnoActive(false);
           return;
       }
+      
+      const onDutyRef = doc(firestore, 'zones', selectedZone, 'drivers_on_duty', user.uid);
+      setDocumentNonBlocking(onDutyRef, { startTime: serverTimestamp() }, {});
       setIsTurnoActive(true);
+
     } else {
+      if (selectedZone) {
+        const onDutyRef = doc(firestore, 'zones', selectedZone, 'drivers_on_duty', user.uid);
+        deleteDocumentNonBlocking(onDutyRef);
+      }
       setIsTurnoActive(false);
       setServiceRequest(null);
       setServiceStage(null);
       setIsTimerRunning(false);
       setShowCancelOption(false);
-      setIgnoredRequestIds([]); // Clear ignored requests when going offline
+      setIgnoredRequestIds([]);
+      setTurno(null);
     }
   };
   
@@ -501,16 +546,28 @@ export default function DashboardPage() {
                             <span className={`relative inline-flex rounded-full h-3 w-3 ${isTurnoActive ? 'bg-primary' : 'bg-muted-foreground'}`}></span>
                             </span>
                             {isTurnoActive ? (
-                            <div className="flex flex-col font-medium leading-tight">
-                                <span>Buscando en Zona</span>
-                                <span className="text-base font-bold">{selectedZone || '...'}</span>
-                            </div>
+                                <div className="flex items-center gap-6">
+                                    <div>
+                                        <p className="text-xs text-muted-foreground">ZONA</p>
+                                        <p className="text-lg font-bold">{selectedZone}</p>
+                                    </div>
+                                    <div>
+                                        <p className="text-xs text-muted-foreground">TURNO</p>
+                                        {isLoadingTurno ? (
+                                            <Loader2 className="h-5 w-5 animate-spin" />
+                                        ) : (
+                                            <p className="text-lg font-bold">{turno || '-'}</p>
+                                        )}
+                                    </div>
+                                </div>
                             ) : (
                             <p className="font-medium">Fuera de línea</p>
                             )}
                         </div>
-                        {isTurnoActive && (
-                            <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                         {isTurnoActive && turno === 1 && !serviceRequest && (
+                            <div className="text-right">
+                                <p className="text-xs text-primary font-bold animate-pulse">BUSCANDO</p>
+                            </div>
                         )}
                     </div>
                     
@@ -538,13 +595,12 @@ export default function DashboardPage() {
                       <p className="text-sm text-muted-foreground">Elige tu zona para empezar a recibir solicitudes.</p>
                     </div>
 
-                    {isTurnoActive && !selectedZone && (
-                        <p className="text-sm text-center text-muted-foreground">No tienes una zona asignada. Contacta a soporte.</p>
+                    {isTurnoActive && turno !== 1 && (
+                        <p className="text-sm text-center text-muted-foreground">Estás en la fila. Esperando tu turno para recibir un servicio...</p>
                     )}
-                     {isTurnoActive && selectedZone && (
-                        <p className="text-sm text-center text-muted-foreground">Esperando nueva solicitud de servicio...</p>
+                     {isTurnoActive && turno === 1 && !serviceRequest && (
+                        <p className="text-sm text-center text-muted-foreground">¡Es tu turno! Esperando nueva solicitud de servicio...</p>
                     )}
-
                 </CardContent>
                 </Card>
             )}
