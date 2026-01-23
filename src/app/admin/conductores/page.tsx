@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useFirestore, useAuth, setDocumentNonBlocking, useCollection, useMemoFirebase } from '@/firebase';
@@ -465,80 +464,82 @@ export default function ConductoresPage() {
                     </DialogHeader>
                     {editingDriver && (
                          <Form {...editForm}>
-                            <form onSubmit={editForm.handleSubmit(handleSaveChanges)} className="space-y-4 pt-4">
-                               <FormField
-                                    control={editForm.control}
-                                    name="name"
-                                    render={({ field }) => (
-                                        <FormItem>
-                                            <FormLabel>Nombre Completo</FormLabel>
-                                            <FormControl><Input {...field} /></FormControl>
-                                            <FormMessage />
-                                        </FormItem>
-                                    )}
-                                />
-                                <FormField
-                                    control={editForm.control}
-                                    name="nationalId"
-                                    render={({ field }) => (
-                                        <FormItem>
-                                            <FormLabel>Cédula</FormLabel>
-                                            <FormControl><Input {...field} /></FormControl>
-                                            <FormMessage />
-                                        </FormItem>
-                                    )}
-                                />
-                                <FormField
-                                    control={editForm.control}
-                                    name="mobileNumber"
-                                    render={({ field }) => (
-                                        <FormItem>
-                                            <FormLabel>Número de Móvil</FormLabel>
-                                            <FormControl><Input {...field} /></FormControl>
-                                            <FormMessage />
-                                        </FormItem>
-                                    )}
-                                />
-                                <FormField
-                                    control={editForm.control}
-                                    name="licensePlate"
-                                    render={({ field }) => (
-                                        <FormItem>
-                                            <FormLabel>Placa del Vehículo</FormLabel>
-                                            <FormControl><Input {...field} /></FormControl>
-                                            <FormMessage />
-                                        </FormItem>
-                                    )}
-                                />
-                                <FormField
-                                    control={editForm.control}
-                                    name="licenseExpirationDate"
-                                    render={({ field }) => (
-                                        <FormItem className="flex flex-col">
-                                            <FormLabel>Vencimiento Licencia</FormLabel>
-                                            <DatePicker
-                                                date={field.value}
-                                                setDate={field.onChange}
-                                            />
-                                            <FormMessage />
-                                        </FormItem>
-                                    )}
-                                />
-                                <FormField
-                                    control={editForm.control}
-                                    name="soatExpirationDate"
-                                    render={({ field }) => (
-                                        <FormItem className="flex flex-col">
-                                            <FormLabel>Vencimiento SOAT</FormLabel>
-                                            <DatePicker
-                                                date={field.value}
-                                                setDate={field.onChange}
-                                            />
-                                            <FormMessage />
-                                        </FormItem>
-                                    )}
-                                />
-                                <DialogFooter className="!mt-6">
+                            <form onSubmit={editForm.handleSubmit(handleSaveChanges)}>
+                                <div className="space-y-4 pt-4 max-h-[60vh] overflow-y-auto pr-4">
+                                   <FormField
+                                        control={editForm.control}
+                                        name="name"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormLabel>Nombre Completo</FormLabel>
+                                                <FormControl><Input {...field} /></FormControl>
+                                                <FormMessage />
+                                            </FormItem>
+                                        )}
+                                    />
+                                    <FormField
+                                        control={editForm.control}
+                                        name="nationalId"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormLabel>Cédula</FormLabel>
+                                                <FormControl><Input {...field} /></FormControl>
+                                                <FormMessage />
+                                            </FormItem>
+                                        )}
+                                    />
+                                    <FormField
+                                        control={editForm.control}
+                                        name="mobileNumber"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormLabel>Número de Móvil</FormLabel>
+                                                <FormControl><Input {...field} /></FormControl>
+                                                <FormMessage />
+                                            </FormItem>
+                                        )}
+                                    />
+                                    <FormField
+                                        control={editForm.control}
+                                        name="licensePlate"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormLabel>Placa del Vehículo</FormLabel>
+                                                <FormControl><Input {...field} /></FormControl>
+                                                <FormMessage />
+                                            </FormItem>
+                                        )}
+                                    />
+                                    <FormField
+                                        control={editForm.control}
+                                        name="licenseExpirationDate"
+                                        render={({ field }) => (
+                                            <FormItem className="flex flex-col">
+                                                <FormLabel>Vencimiento Licencia</FormLabel>
+                                                <DatePicker
+                                                    date={field.value}
+                                                    setDate={field.onChange}
+                                                />
+                                                <FormMessage />
+                                            </FormItem>
+                                        )}
+                                    />
+                                    <FormField
+                                        control={editForm.control}
+                                        name="soatExpirationDate"
+                                        render={({ field }) => (
+                                            <FormItem className="flex flex-col">
+                                                <FormLabel>Vencimiento SOAT</FormLabel>
+                                                <DatePicker
+                                                    date={field.value}
+                                                    setDate={field.onChange}
+                                                />
+                                                <FormMessage />
+                                            </FormItem>
+                                        )}
+                                    />
+                                </div>
+                                <DialogFooter className="mt-6 border-t pt-4">
                                     <Button type="button" variant="outline" onClick={handleCloseDialog} disabled={isSaving}>Cancelar</Button>
                                     <Button type="submit" disabled={isSaving}>
                                         {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -552,7 +553,5 @@ export default function ConductoresPage() {
             </Dialog>
         </div>
     );
-
-    
-
+}
     
