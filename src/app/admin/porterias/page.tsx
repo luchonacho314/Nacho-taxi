@@ -44,13 +44,6 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 
 
 const editBusinessSchema = z.object({
@@ -141,9 +134,6 @@ export default function PorteriasPage() {
         firestore ? collection(firestore, 'businesses') : null
     , [firestore]);
     const { data: businessesFromHook, isLoading: isLoadingBusinesses, error: businessesError } = useCollection(businessesQuery);
-    
-    const zonesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'zones') : null, [firestore]);
-    const { data: zones, isLoading: isLoadingZones } = useCollection(zonesQuery);
 
 
     useEffect(() => {
@@ -450,24 +440,11 @@ export default function PorteriasPage() {
                                         name="zone"
                                         render={({ field }) => (
                                             <FormItem>
-                                              <FormLabel>Zona</FormLabel>
-                                              <Select onValueChange={field.onChange} value={field.value}>
-                                                <FormControl>
-                                                  <SelectTrigger disabled={isLoadingZones}>
-                                                    <SelectValue placeholder={isLoadingZones ? "Cargando..." : "Selecciona una zona"} />
-                                                  </SelectTrigger>
-                                                </FormControl>
-                                                <SelectContent>
-                                                  {zones?.map((zone) => (
-                                                    <SelectItem key={zone.id} value={zone.name}>
-                                                      {zone.name}
-                                                    </SelectItem>
-                                                  ))}
-                                                </SelectContent>
-                                              </Select>
-                                              <FormMessage />
+                                                <FormLabel>Zona</FormLabel>
+                                                <FormControl><Input placeholder="Ej: Poblado" {...field} /></FormControl>
+                                                <FormMessage />
                                             </FormItem>
-                                          )}
+                                        )}
                                     />
                                     <Button type="submit" className="w-full" disabled={isCreating}>
                                         {isCreating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -540,22 +517,9 @@ export default function PorteriasPage() {
                                         name="zone"
                                         render={({ field }) => (
                                             <FormItem>
-                                            <FormLabel>Zona</FormLabel>
-                                            <Select onValueChange={field.onChange} value={field.value}>
-                                                <FormControl>
-                                                  <SelectTrigger disabled={isLoadingZones}>
-                                                    <SelectValue placeholder={isLoadingZones ? "Cargando..." : "Selecciona una zona"} />
-                                                  </SelectTrigger>
-                                                </FormControl>
-                                                <SelectContent>
-                                                  {zones?.map((zone) => (
-                                                    <SelectItem key={zone.id} value={zone.name}>
-                                                      {zone.name}
-                                                    </SelectItem>
-                                                  ))}
-                                                </SelectContent>
-                                            </Select>
-                                            <FormMessage />
+                                                <FormLabel>Zona</FormLabel>
+                                                <FormControl><Input {...field} /></FormControl>
+                                                <FormMessage />
                                             </FormItem>
                                         )}
                                     />

@@ -20,7 +20,6 @@ const menuItems = [
   { href: '/admin/porterias', label: 'Porterías', icon: Building },
   { href: '/admin/conductores', label: 'Conductores', icon: Car },
   { href: '/admin/billetera', label: 'Billetera', icon: CreditCard },
-  { href: '/admin/zonas', label: 'Zonas', icon: Map },
   { href: '/admin/nuevo-servicio', label: 'Nuevo Servicio', icon: Send },
   { href: '/admin/mensajes', label: 'Mensajes', icon: MessageSquare },
   { href: '/admin/configuracion', label: 'Configuración', icon: Settings },

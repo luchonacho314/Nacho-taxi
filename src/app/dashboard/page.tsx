@@ -14,7 +14,6 @@ import { collection, doc, query, where, orderBy, limit } from 'firebase/firestor
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
 import { MobileFrame } from '@/components/ui/mobile-frame';
@@ -52,9 +51,6 @@ export default function DashboardPage() {
   const [expiredDocumentMessage, setExpiredDocumentMessage] = useState("");
 
   const audioRef = useRef<HTMLAudioElement>(null);
-
-  const zonesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'zones') : null, [firestore]);
-  const { data: zones, isLoading: isLoadingZones } = useCollection(zonesQuery);
 
   // Query for a pending taxi request. Simplified to improve stability.
   const pendingRequestQuery = useMemoFirebase(() => {
@@ -245,6 +241,15 @@ export default function DashboardPage() {
         setIsTurnoActive(false);
         return;
       }
+      if (!selectedZone) {
+          toast({
+            variant: "destructive",
+            title: "Selecciona una zona",
+            description: "Debes elegir una zona de trabajo para activarte.",
+          });
+          setIsTurnoActive(false);
+          return;
+      }
       setIsTurnoActive(true);
     } else {
       setIsTurnoActive(false);
@@ -353,14 +358,6 @@ export default function DashboardPage() {
     setCancellationReason('');
     setIsTimerRunning(false);
     setShowCancelOption(false);
-  };
-
-  const handleZoneChange = (zoneName: string) => {
-    if (!user || !driverData) return;
-    setSelectedZone(zoneName);
-
-    const driverDocRef = doc(firestore, 'taxi_drivers', user.uid);
-    updateDocumentNonBlocking(driverDocRef, { zone: zoneName });
   };
 
   const getServiceCardContent = () => {
@@ -510,7 +507,7 @@ export default function DashboardPage() {
                             </span>
                             {isTurnoActive ? (
                             <div className="flex flex-col font-medium leading-tight">
-                                <span>{selectedZone ? `Buscando en Zona` : 'Selecciona una zona'}</span>
+                                <span>Buscando en Zona</span>
                                 <span className="text-base font-bold">{selectedZone || '...'}</span>
                             </div>
                             ) : (
@@ -525,19 +522,12 @@ export default function DashboardPage() {
                     <Separator />
                     
                     <div className="grid gap-2">
-                    <Label htmlFor="zone-select" className="flex items-center gap-2 text-base"><MapPin className="text-muted-foreground" /><span>Seleccionar Zona</span></Label>
-                    <Select onValueChange={handleZoneChange} value={selectedZone} disabled={!isTurnoActive}>
-                        <SelectTrigger id="zone-select" className="w-full" disabled={isLoadingZones}>
-                            <SelectValue placeholder={isLoadingZones ? "Cargando..." : "Elige una zona..."} />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {zones?.map((zone) => (<SelectItem key={zone.id} value={zone.name}>{zone.name}</SelectItem>))}
-                        </SelectContent>
-                    </Select>
+                        <Label htmlFor="zone-select" className="flex items-center gap-2 text-base"><MapPin className="text-muted-foreground" /><span>Zona de Trabajo</span></Label>
+                        <p className="text-sm text-muted-foreground">Tu zona es asignada por el administrador. Para cambiarla, por favor contacta a soporte.</p>
                     </div>
                     
                     {isTurnoActive && !selectedZone && (
-                        <p className="text-sm text-center text-muted-foreground">Debes seleccionar una zona para empezar a recibir servicios.</p>
+                        <p className="text-sm text-center text-muted-foreground">No tienes una zona asignada. Contacta a soporte.</p>
                     )}
                      {isTurnoActive && selectedZone && (
                         <p className="text-sm text-center text-muted-foreground">Esperando nueva solicitud de servicio...</p>
