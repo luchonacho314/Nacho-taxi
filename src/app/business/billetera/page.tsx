@@ -1,12 +1,11 @@
 "use client";
 
 import { useMemo, useState, useEffect } from 'react';
-import { useUser, useFirestore, updateDocumentNonBlocking, addDocumentNonBlocking } from '@/firebase';
+import { useUser, useFirestore, updateDocumentNonBlocking, addDocumentNonBlocking, useDoc, useMemoFirebase } from '@/firebase';
 import { collection, query, where, getDocs, doc, serverTimestamp } from 'firebase/firestore';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Wallet, Loader2, CheckCircle2, XCircle, Clock, Banknote, Edit, Save, X as XIcon, Send, Eye, EyeOff } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import { useDriver } from '@/context/DriverContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -43,8 +42,10 @@ const InfoItem = ({ label, value }: { label: string, value: string | undefined }
 export default function BilleteraPage() {
     const { user } = useUser();
     const firestore = useFirestore();
+    const businessDocRef = useMemoFirebase(() => user ? doc(firestore, 'businesses', user.uid) : null, [firestore, user]);
+    const { data: businessData } = useDoc(businessDocRef);
+
     const { toast } = useToast();
-    const { businessData } = useDriver();
     const [services, setServices] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [isEditing, setIsEditing] = useState(false);

@@ -3,11 +3,10 @@
 import { Building, MapPin, Phone, User, Edit, Save, X, Loader2 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
-import { useDriver } from '@/context/DriverContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useState, useEffect } from 'react';
-import { useUser, useFirestore, updateDocumentNonBlocking } from '@/firebase';
+import { useUser, useFirestore, updateDocumentNonBlocking, useDoc, useMemoFirebase } from '@/firebase';
 import { doc } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 
@@ -38,9 +37,10 @@ const EditableProfileItem = ({ label, name, value, onChange, icon: Icon }: { lab
 
 
 export default function BusinessProfilePage() {
-  const { businessData } = useDriver();
   const { user } = useUser();
   const firestore = useFirestore();
+  const businessDocRef = useMemoFirebase(() => user ? doc(firestore, 'businesses', user.uid) : null, [firestore, user]);
+  const { data: businessData } = useDoc(businessDocRef);
   const { toast } = useToast();
   
   const [isEditing, setIsEditing] = useState(false);
@@ -88,14 +88,11 @@ export default function BusinessProfilePage() {
       description: 'Los datos de tu negocio han sido guardados.',
     });
     
-    // Firestore listener in context will update the UI automatically.
-    // Exit editing mode.
     setIsSaving(false);
     setIsEditing(false);
   };
   
   const handleCancel = () => {
-      // Reset form data to original state from context
       if (businessData) {
         setFormData({
             name: businessData.name || '',

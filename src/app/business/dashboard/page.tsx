@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
@@ -10,12 +9,11 @@ import { es } from 'date-fns/locale';
 import { collection, query, where, serverTimestamp, orderBy, getDocs, doc, updateDoc } from 'firebase/firestore';
 import { Clock, CarTaxiFront, Plus, Loader2, MessageSquare, X } from 'lucide-react';
 
-import { useUser, useFirestore, addDocumentNonBlocking, updateDocumentNonBlocking, useCollection, useMemoFirebase } from '@/firebase';
+import { useUser, useFirestore, addDocumentNonBlocking, updateDocumentNonBlocking, useCollection, useMemoFirebase, useDoc } from '@/firebase';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
-import { useDriver } from '@/context/DriverContext';
 import { Badge } from '@/components/ui/badge';
 import { Form, FormControl, FormField, FormItem, FormMessage } from '@/components/ui/form';
 import { useToast } from '@/hooks/use-toast';
@@ -76,16 +74,16 @@ const getStatusText = (status: string) => {
 };
 
 export default function BusinessDashboardPage() {
-  const { businessData } = useDriver();
   const { user } = useUser();
   const firestore = useFirestore();
+  const businessDocRef = useMemoFirebase(() => user ? doc(firestore, 'businesses', user.uid) : null, [firestore, user]);
+  const { data: businessData } = useDoc(businessDocRef);
+  
   const { toast } = useToast();
   const [chattingServiceId, setChattingServiceId] = useState<string | null>(null);
   const [selectedService, setSelectedService] = useState<any | null>(null);
   const [showCancelDialog, setShowCancelDialog] = useState(false);
   const [requestToCancel, setRequestToCancel] = useState<any | null>(null);
-  const [processedStaleRequests, setProcessedStaleRequests] = useState<string[]>([]);
-
 
   const requestsQuery = useMemoFirebase(() =>
       (user && firestore)
@@ -93,68 +91,6 @@ export default function BusinessDashboardPage() {
           : null
   , [user, firestore]);
   const { data: taxiRequests, isLoading: isLoadingRequests } = useCollection(requestsQuery);
-
-  const onDutyDriversQuery = useMemoFirebase(() =>
-      (firestore && businessData)
-          ? collection(firestore, 'zones', businessData.zone, 'drivers_on_duty')
-          : null
-  , [firestore, businessData]);
-  const { data: onDutyDrivers } = useCollection(onDutyDriversQuery);
-
-
-  // Effect to monitor stale/unanswered requests
-  useEffect(() => {
-    if (!onDutyDrivers || !taxiRequests || !firestore) return;
-
-    const pendingRequests = taxiRequests.filter(r => r.status === 'pending');
-    const onDutyCount = onDutyDrivers.length;
-
-    for (const request of pendingRequests) {
-        if (processedStaleRequests.includes(request.id)) continue;
-
-        const now = new Date().getTime();
-        const requestTime = request.requestTime?.toDate().getTime() || now;
-        const isOld = (now - requestTime) > 45000; // 45 seconds old
-
-        // Case 1: Request is old and there are no drivers online anymore.
-        if (onDutyCount === 0 && isOld) {
-            setProcessedStaleRequests(prev => [...prev, request.id]);
-            toast({
-                variant: 'destructive',
-                title: 'No hay conductores',
-                description: `No quedan conductores en tu zona. Se cancelará la solicitud.`,
-            });
-            const requestDocRef = doc(firestore, 'taxi_requests', request.id);
-            updateDocumentNonBlocking(requestDocRef, { status: 'cancelled' });
-            continue; // Move to next request
-        }
-        
-        // Case 2: All available drivers have ignored the request.
-        if (onDutyCount > 0 && (request.ignoredBy?.length || 0) >= onDutyCount) {
-            setProcessedStaleRequests(prev => [...prev, request.id]); // Mark as processed for this cycle
-            
-            toast({
-                variant: 'destructive',
-                title: 'Solicitud no aceptada',
-                description: `Ningún conductor aceptó tu servicio. Se reintentará automáticamente en unos segundos.`,
-                duration: 8000,
-            });
-
-            const requestDocRef = doc(firestore, 'taxi_requests', request.id);
-            
-            // After a delay, re-queue the request by clearing ignoredBy and updating timestamp
-            setTimeout(() => {
-                updateDoc(requestDocRef, { // Using updateDoc directly for serverTimestamp
-                    ignoredBy: [],
-                    requestTime: serverTimestamp()
-                }).then(() => {
-                     setProcessedStaleRequests(prev => prev.filter(id => id !== request.id));
-                });
-            }, 5000); // 5-second delay before re-queueing
-        }
-    }
-  }, [taxiRequests, onDutyDrivers, firestore, toast, processedStaleRequests]);
-
 
   const handleCancelRequest = (service: any) => {
     setRequestToCancel(service);
@@ -194,18 +130,6 @@ export default function BusinessDashboardPage() {
       return;
     }
 
-    const driversOnDutyRef = collection(firestore, 'zones', businessData.zone, 'drivers_on_duty');
-    const driversOnDutySnapshot = await getDocs(driversOnDutyRef);
-
-    if (driversOnDutySnapshot.empty) {
-        toast({
-            variant: "destructive",
-            title: "No hay conductores disponibles",
-            description: `Actualmente no hay conductores activos en la zona ${businessData.zone}. Por favor, intente más tarde.`,
-        });
-        return;
-    }
-
     const newRequest = {
       businessId: user.uid,
       businessName: businessData.name,
@@ -217,7 +141,6 @@ export default function BusinessDashboardPage() {
       driverId: null,
       driverName: null,
       driverVehiclePlate: null,
-      ignoredBy: [],
     };
 
     addDocumentNonBlocking(collection(firestore, 'taxi_requests'), newRequest);
@@ -383,5 +306,3 @@ export default function BusinessDashboardPage() {
     </div>
   );
 }
-
-    

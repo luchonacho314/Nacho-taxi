@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useEffect } from 'react';
@@ -9,8 +8,7 @@ import { MobileFrame } from '@/components/ui/mobile-frame';
 import Link from 'next/link';
 import { Separator } from '@/components/ui/separator';
 import { Input } from '@/components/ui/input';
-import { useDriver } from '@/context/DriverContext';
-import { useUser, useFirestore, updateDocumentNonBlocking } from '@/firebase';
+import { useUser, useFirestore, updateDocumentNonBlocking, useDoc, useMemoFirebase } from '@/firebase';
 import { doc } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import { format } from 'date-fns';
@@ -24,9 +22,11 @@ const ProfileItem = ({ label, value }: { label: string; value: string }) => (
 );
 
 export default function ProfilePage() {
-  const { driverData } = useDriver();
   const { user } = useUser();
   const firestore = useFirestore();
+  const driverDocRef = useMemoFirebase(() => user ? doc(firestore, 'taxi_drivers', user.uid) : null, [firestore, user]);
+  const { data: driverData, isLoading: isLoadingDriver } = useDoc(driverDocRef);
+
   const { toast } = useToast();
 
   const [isEditing, setIsEditing] = useState(false);
@@ -59,7 +59,7 @@ export default function ProfilePage() {
     setIsEditing(false);
   };
 
-  if (!driverData) {
+  if (isLoadingDriver || !driverData) {
     return (
       <div className="flex min-h-screen w-full items-center justify-center bg-zinc-100 dark:bg-zinc-950 p-4">
         <MobileFrame>
@@ -152,5 +152,3 @@ export default function ProfilePage() {
     </div>
   );
 }
-
-    

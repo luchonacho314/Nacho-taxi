@@ -2,7 +2,6 @@
 
 import Link from 'next/link';
 import { ArrowLeft, TrendingUp, PlusCircle, Copy, Loader2 } from 'lucide-react';
-import { useDriver } from '@/context/DriverContext';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { MobileFrame } from '@/components/ui/mobile-frame';
@@ -10,6 +9,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { format } from 'date-fns';
+import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { collection, query, orderBy } from 'firebase/firestore';
+import { useMemo } from 'react';
 import {
   Accordion,
   AccordionContent,
@@ -17,10 +19,24 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 
+export type Transaction = {
+  id: string;
+  date: any; // Firestore Timestamp
+  description: string;
+  amount: number; // positive for income, negative for expense
+};
 
 export default function WalletPage() {
-  const { balance, transactions, isLoadingTransactions } = useDriver();
+  const { user } = useUser();
+  const firestore = useFirestore();
   const { toast } = useToast();
+
+  const transactionsQuery = useMemoFirebase(() => 
+    user ? query(collection(firestore, 'taxi_drivers', user.uid, 'transactions'), orderBy('date', 'desc')) : null
+  , [firestore, user]);
+  const { data: transactions, isLoading: isLoadingTransactions } = useCollection<Transaction>(transactionsQuery);
+
+  const balance = useMemo(() => transactions?.reduce((acc, t) => acc + t.amount, 0) || 0, [transactions]);
 
   const accountNumber = '3146852417';
 
@@ -117,7 +133,7 @@ export default function WalletPage() {
                             </TableRow>
                           </TableHeader>
                           <TableBody>
-                            {transactions.length > 0 ? (
+                            {transactions && transactions.length > 0 ? (
                                 transactions.map((item) => (
                                 <TableRow key={item.id}>
                                     <TableCell className="text-xs text-muted-foreground">{item.date ? format(item.date.toDate(), 'yyyy-MM-dd') : '...'}</TableCell>

@@ -1,4 +1,3 @@
-
 'use client';
 
 import Link from 'next/link';
@@ -13,18 +12,66 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
-import { useDriver } from '@/context/DriverContext';
-import { useUser } from '@/firebase';
+import { useUser, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
+import { useEffect, useState, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
+import { doc } from 'firebase/firestore';
+import { useToast } from '@/hooks/use-toast';
 
 export default function BusinessLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const { isDarkMode, toggleDarkMode, businessData } = useDriver();
-  const { isUserLoading } = useUser();
+  const { user, isUserLoading } = useUser();
+  const firestore = useFirestore();
+  const router = useRouter();
+  const { toast } = useToast();
 
-  if (isUserLoading || !businessData) {
+  const businessDocRef = useMemoFirebase(() => user ? doc(firestore, 'businesses', user.uid) : null, [firestore, user]);
+  const { data: businessData, isLoading: isBusinessDataLoading } = useDoc(businessDocRef);
+
+  const [isDarkMode, setIsDarkMode] = useState(false);
+
+  useEffect(() => {
+    const isDark = localStorage.getItem('darkMode') === 'true';
+    if (isDark) {
+        document.documentElement.classList.add('dark');
+    }
+    setIsDarkMode(isDark);
+  }, []);
+
+  const toggleDarkMode = useCallback(() => {
+    setIsDarkMode(prev => {
+        const newIsDark = !prev;
+        if (newIsDark) {
+            document.documentElement.classList.add('dark');
+            localStorage.setItem('darkMode', 'true');
+        } else {
+            document.documentElement.classList.remove('dark');
+            localStorage.setItem('darkMode', 'false');
+        }
+        return newIsDark;
+    });
+  }, []);
+
+
+  useEffect(() => {
+    if (isUserLoading || isBusinessDataLoading) return;
+
+    if (!user) {
+      router.replace('/login');
+    } else if (!businessData) {
+      toast({
+        variant: "destructive",
+        title: "Acceso Denegado",
+        description: "No tienes permiso para acceder a esta página."
+      });
+      router.replace('/login');
+    }
+  }, [user, isUserLoading, businessData, isBusinessDataLoading, router, toast]);
+
+  if (isUserLoading || isBusinessDataLoading || !businessData) {
     return (
       <div className="flex min-h-screen w-full items-center justify-center bg-zinc-100 dark:bg-zinc-950 p-4">
         <MobileFrame>

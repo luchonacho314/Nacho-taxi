@@ -1,14 +1,12 @@
-
 "use client";
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { formatDistanceToNow, format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { MapPin, LogOut, Moon, Sun, Menu, User, Wallet, History, MessageSquare, Check, X, Navigation, Loader2 } from 'lucide-react';
-import { useDriver } from '@/context/DriverContext';
 import { useToast } from "@/hooks/use-toast";
-import { useUser, useFirestore, useDoc, useCollection, useMemoFirebase, updateDocumentNonBlocking, setDocumentNonBlocking, deleteDocumentNonBlocking } from '@/firebase';
+import { useUser, useFirestore, useDoc, useCollection, useMemoFirebase, updateDocumentNonBlocking, setDocumentNonBlocking, deleteDocumentNonBlocking, addDocumentNonBlocking } from '@/firebase';
 import { collection, doc, query, where, orderBy, limit, serverTimestamp, arrayUnion } from 'firebase/firestore';
 
 import { Button } from '@/components/ui/button';
@@ -32,11 +30,64 @@ const CANCELLATION_REASONS = [
 ];
 
 export default function DashboardPage() {
-  const { balance, addTransaction, addServiceToHistory, serviceRequest, setServiceRequest, isDarkMode, toggleDarkMode, driverData } = useDriver();
   const { toast } = useToast();
   const { user, isUserLoading } = useUser();
   const firestore = useFirestore();
+
+  // Re-implementing state formerly in context
+  const [serviceRequest, setServiceRequest] = useState<any | null>(null);
+  const [isDarkMode, setIsDarkMode] = useState(false);
+
+  const driverDocRef = useMemoFirebase(() => user ? doc(firestore, 'taxi_drivers', user.uid) : null, [firestore, user]);
+  const { data: driverData } = useDoc(driverDocRef);
+
+  const transactionsQuery = useMemoFirebase(() => user ? query(collection(firestore, 'taxi_drivers', user.uid, 'transactions'), orderBy('date', 'desc')) : null, [firestore, user]);
+  const { data: transactionsData } = useCollection(transactionsQuery);
+  const balance = useMemo(() => transactionsData?.reduce((acc, t) => acc + t.amount, 0) || 0, [transactionsData]);
+
+  const addTransaction = useCallback((transaction: {amount: number, description: string}) => {
+    if (!user) return;
+    const transactionsColRef = collection(firestore, 'taxi_drivers', user.uid, 'transactions');
+    addDocumentNonBlocking(transactionsColRef, {
+        ...transaction,
+        date: serverTimestamp(),
+    });
+  }, [user, firestore]);
+
+  const addServiceToHistory = useCallback((service: any, status: 'Finalizado' | 'Cancelado') => {
+    if (!user || !service) return;
+    const historyColRef = collection(firestore, 'taxi_drivers', user.uid, 'service_history');
+    addDocumentNonBlocking(historyColRef, {
+      taxiRequestId: service.id,
+      status: status,
+      completionTime: serverTimestamp(),
+      pickupLocation: service.pickupLocation,
+    });
+  }, [user, firestore]);
   
+  const toggleDarkMode = useCallback(() => {
+    setIsDarkMode(prev => {
+        const newIsDark = !prev;
+        if (newIsDark) {
+            document.documentElement.classList.add('dark');
+            localStorage.setItem('darkMode', 'true');
+        } else {
+            document.documentElement.classList.remove('dark');
+            localStorage.setItem('darkMode', 'false');
+        }
+        return newIsDark;
+    });
+  }, []);
+
+  useEffect(() => {
+    const isDark = localStorage.getItem('darkMode') === 'true';
+    if (isDark) {
+      document.documentElement.classList.add('dark');
+    }
+    setIsDarkMode(isDark);
+  }, []);
+
+  // Component-specific state
   const [isTurnoActive, setIsTurnoActive] = useState(false);
   const [selectedZone, setSelectedZone] = useState<string | undefined>(driverData?.zone);
   const [serviceStage, setServiceStage] = useState<'request' | 'accepted' | 'arrived' | 'started' | 'ignored' | null>(null);
@@ -50,63 +101,45 @@ export default function DashboardPage() {
   const [showExpiredDocumentDialog, setShowExpiredDocumentDialog] = useState(false);
   const [expiredDocumentMessage, setExpiredDocumentMessage] = useState("");
   
-  const [turno, setTurno] = useState<number | null>(null); // State for queue position
-
   const audioRef = useRef<HTMLAudioElement>(null);
 
   const { data: zones, isLoading: isLoadingZones } = useCollection(useMemoFirebase(() => firestore ? collection(firestore, 'zones') : null, [firestore]));
 
-  // Listen to the queue of on-duty drivers in the selected zone
-  const onDutyDriversQuery = useMemoFirebase(() => {
-    if (isTurnoActive && selectedZone) {
-      return query(collection(firestore, 'zones', selectedZone, 'drivers_on_duty'), orderBy('startTime'));
-    }
-    return null;
-  }, [firestore, isTurnoActive, selectedZone]);
-
-  const { data: onDutyDrivers, isLoading: isLoadingTurno } = useCollection(onDutyDriversQuery);
-
-  // Calculate driver's position in the queue
-  useEffect(() => {
-    if (user && onDutyDrivers) {
-      const myIndex = onDutyDrivers.findIndex(d => d.id === user.uid);
-      setTurno(myIndex !== -1 ? myIndex + 1 : null);
-    } else {
-      setTurno(null);
-    }
-  }, [onDutyDrivers, user]);
-
-  // Query for a pending taxi request, only if the driver is #1 in the queue
+  // Simplified query for any pending request in the selected zone
   const pendingRequestQuery = useMemoFirebase(() => {
-    if (isTurnoActive && !serviceRequest && selectedZone && turno === 1) {
+    if (isTurnoActive && !serviceRequest && selectedZone) {
       return query(
         collection(firestore, 'taxi_requests'), 
         where('status', '==', 'pending'),
         where('zone', '==', selectedZone),
         orderBy('requestTime', 'asc'),
-        limit(1)
+        limit(10) // Fetch more than 1 to check for ignored ones
       );
     }
     return null;
-  }, [firestore, isTurnoActive, serviceRequest, selectedZone, turno]);
-
+  }, [firestore, isTurnoActive, serviceRequest, selectedZone]);
   const { data: pendingRequests } = useCollection(pendingRequestQuery);
+
+  useEffect(() => {
+    if(driverData && driverData.zone && !selectedZone) {
+        setSelectedZone(driverData.zone);
+    }
+  }, [driverData, selectedZone]);
+
 
   // Effect to handle incoming new service request
   useEffect(() => {
-    if (!user) return;
-    
-    const availableRequest = pendingRequests?.find(req => {
-        return !req.ignoredBy || !req.ignoredBy.includes(user.uid);
-    });
-
-    if (availableRequest && !serviceRequest) {
-      setServiceRequest(availableRequest);
-      setServiceStage('request');
-      audioRef.current?.play().catch(error => console.error("Error al reproducir sonido:", error));
-      showNotification();
+    if (user && pendingRequests && pendingRequests.length > 0 && !serviceRequest) {
+      // Find the first request not ignored by the current user
+      const availableRequest = pendingRequests.find(req => !req.ignoredBy?.includes(user.uid));
+      if (availableRequest) {
+        setServiceRequest(availableRequest);
+        setServiceStage('request');
+        audioRef.current?.play().catch(error => console.error("Error al reproducir sonido:", error));
+        showNotification();
+      }
     }
-  }, [pendingRequests, serviceRequest, setServiceRequest, user]);
+  }, [pendingRequests, serviceRequest, user]);
 
   // Real-time listener for the active service request (e.g., to detect cancellation)
   const activeServiceRequestRef = useMemoFirebase(() => {
@@ -129,15 +162,13 @@ export default function DashboardPage() {
         
         addServiceToHistory(liveServiceRequestData, 'Cancelado');
 
-        // Reset the driver's UI to the dashboard state
         setServiceRequest(null);
         setServiceStage(null);
         setIsTimerRunning(false);
         setShowCancelOption(false);
     }
-  }, [liveServiceRequestData, addServiceToHistory, setServiceRequest, toast]);
+  }, [liveServiceRequestData, addServiceToHistory, toast]);
 
-  // Request notification permissions on component mount
   useEffect(() => {
     if (typeof window !== 'undefined' && 'Notification' in window) {
       if (Notification.permission !== "granted" && Notification.permission !== "denied") {
@@ -146,11 +177,10 @@ export default function DashboardPage() {
     }
   }, []);
 
-  // Check for expired documents on load and when driver data changes
   useEffect(() => {
     if (driverData && user && firestore) {
         const today = new Date();
-        today.setHours(0, 0, 0, 0); // Compare dates only
+        today.setHours(0, 0, 0, 0); 
 
         const licenseExpDateStr = driverData.licenseExpirationDate;
         const soatExpDateStr = driverData.soatExpirationDate;
@@ -223,55 +253,12 @@ export default function DashboardPage() {
     return () => clearTimeout(timeoutId);
   }, [serviceStage, serviceRequest]);
 
-  // Cleanup effect to remove driver from queue on unmount/disconnect
-  useEffect(() => {
-    const handleUnload = () => {
-        if (user && firestore && selectedZone && isTurnoActive) {
-            const onDutyRef = doc(firestore, 'zones', selectedZone, 'drivers_on_duty', user.uid);
-            deleteDocumentNonBlocking(onDutyRef);
-        }
-    };
-    window.addEventListener('beforeunload', handleUnload);
-    return () => {
-        window.removeEventListener('beforeunload', handleUnload);
-        handleUnload();
-    }
-  }, [user, firestore, selectedZone, isTurnoActive]);
-
-
   const handleTurnoChange = (checked: boolean) => {
     if (!user || !firestore) return;
 
     if (checked) {
       if (driverData?.active === false) {
-        let hasExpiredDoc = false;
-        let message = "Tu cuenta ha sido desactivada por un administrador.";
-        if (driverData) {
-            const today = new Date();
-            today.setHours(0, 0, 0, 0);
-            const licenseExpDateStr = driverData.licenseExpirationDate;
-            const soatExpDateStr = driverData.soatExpirationDate;
-
-            if (licenseExpDateStr && new Date(licenseExpDateStr + 'T00:00:00') < today) {
-                hasExpiredDoc = true;
-                message = `Tu licencia de conducción ha vencido.`;
-            } else if (soatExpDateStr && new Date(soatExpDateStr + 'T00:00:00') < today) {
-                hasExpiredDoc = true;
-                message = `Tu SOAT ha vencido.`;
-            }
-        }
-        
-        if (hasExpiredDoc) {
-            setExpiredDocumentMessage(message + " Por favor, actualiza tu información para poder activarte.");
-            setShowExpiredDocumentDialog(true);
-        } else {
-             toast({
-                variant: "destructive",
-                title: "Cuenta Inactiva",
-                description: message,
-            });
-        }
-        
+        toast({ variant: "destructive", title: "Cuenta Inactiva", description: "Tu cuenta ha sido desactivada por un administrador."});
         return;
       }
       if (balance < SERVICE_FEE) {
@@ -287,21 +274,14 @@ export default function DashboardPage() {
           return;
       }
       
-      const onDutyRef = doc(firestore, 'zones', selectedZone, 'drivers_on_duty', user.uid);
-      setDocumentNonBlocking(onDutyRef, { startTime: serverTimestamp() }, {});
       setIsTurnoActive(true);
 
     } else {
-      if (selectedZone) {
-        const onDutyRef = doc(firestore, 'zones', selectedZone, 'drivers_on_duty', user.uid);
-        deleteDocumentNonBlocking(onDutyRef);
-      }
       setIsTurnoActive(false);
       setServiceRequest(null);
       setServiceStage(null);
       setIsTimerRunning(false);
       setShowCancelOption(false);
-      setTurno(null);
     }
   };
   
@@ -372,11 +352,6 @@ export default function DashboardPage() {
         updateDocumentNonBlocking(requestDocRef, {
             ignoredBy: arrayUnion(user.uid)
         });
-        
-        if (selectedZone) {
-            const onDutyRef = doc(firestore, 'zones', selectedZone, 'drivers_on_duty', user.uid);
-            updateDocumentNonBlocking(onDutyRef, { startTime: serverTimestamp() });
-        }
     }
 
     setServiceRequest(null);
@@ -413,24 +388,13 @@ export default function DashboardPage() {
   };
 
    const handleZoneChange = (newZone: string) => {
-    if (!user || !firestore) return;
-
-    if (isTurnoActive) {
-      if (selectedZone) {
-        const oldOnDutyRef = doc(firestore, 'zones', selectedZone, 'drivers_on_duty', user.uid);
-        deleteDocumentNonBlocking(oldOnDutyRef);
-      }
-
-      const newOnDutyRef = doc(firestore, 'zones', newZone, 'drivers_on_duty', user.uid);
-      setDocumentNonBlocking(newOnDutyRef, { startTime: serverTimestamp() }, {});
-      
+    setSelectedZone(newZone);
+    if(isTurnoActive) {
       toast({
         title: 'Zona Actualizada',
-        description: `Te has movido a la zona ${newZone}.`,
+        description: `Estás buscando servicios en la zona ${newZone}.`,
       });
     }
-
-    setSelectedZone(newZone);
   };
 
   const getServiceCardContent = () => {
@@ -577,16 +541,6 @@ export default function DashboardPage() {
                             <p className="font-medium">Fuera de línea</p>
                             )}
                         </div>
-                        {isTurnoActive && (
-                             <div className="ml-auto border-4 border-primary rounded-lg p-2 text-center">
-                                <p className="text-xs text-muted-foreground">TURNO</p>
-                                {isLoadingTurno ? (
-                                    <Loader2 className="h-5 w-5 animate-spin mx-auto" />
-                                ) : (
-                                    <p className="text-lg font-bold">{turno || '-'}</p>
-                                )}
-                            </div>
-                        )}
                     </div>
                     
                     <Separator />
@@ -613,11 +567,8 @@ export default function DashboardPage() {
                       <p className="text-sm text-muted-foreground">Elige tu zona para empezar a recibir solicitudes.</p>
                     </div>
 
-                    {isTurnoActive && turno !== 1 && !serviceRequest && (
-                        <p className="text-sm text-center text-muted-foreground">Estás en la fila. Esperando tu turno para recibir un servicio...</p>
-                    )}
-                     {isTurnoActive && turno === 1 && !serviceRequest && (
-                        <p className="text-sm text-center text-muted-foreground">¡Es tu turno! Esperando nueva solicitud de servicio...</p>
+                    {isTurnoActive && !serviceRequest && (
+                        <p className="text-sm text-center text-muted-foreground">Esperando nueva solicitud de servicio...</p>
                     )}
                 </CardContent>
                 </Card>
@@ -674,5 +625,3 @@ export default function DashboardPage() {
     </div>
   );
 }
-
-    

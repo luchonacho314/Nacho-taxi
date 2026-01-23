@@ -3,7 +3,6 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Clock } from 'lucide-react';
-import { useDriver } from '@/context/DriverContext';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { MobileFrame } from '@/components/ui/mobile-frame';
@@ -12,9 +11,25 @@ import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { Badge } from '@/components/ui/badge';
 import { Loader2 } from 'lucide-react';
+import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { collection, query, orderBy } from 'firebase/firestore';
+
+export type ServiceHistoryItem = {
+  id: string;
+  pickupLocation: string;
+  completionTime: any; // Firestore Timestamp
+  status: 'Finalizado' | 'Cancelado';
+};
 
 export default function HistoryPage() {
-  const { serviceHistory, isLoadingHistory } = useDriver();
+  const { user } = useUser();
+  const firestore = useFirestore();
+
+  const historyQuery = useMemoFirebase(() =>
+    user ? query(collection(firestore, 'taxi_drivers', user.uid, 'service_history'), orderBy('completionTime', 'desc')) : null
+  , [firestore, user]);
+  const { data: serviceHistory, isLoading: isLoadingHistory } = useCollection<ServiceHistoryItem>(historyQuery);
+
   const [isClient, setIsClient] = useState(false);
 
   useEffect(() => {
@@ -43,7 +58,7 @@ export default function HistoryPage() {
                     <Loader2 className="h-8 w-8 animate-spin mx-auto text-muted-foreground" />
                   </div>
                 )}
-                {!isLoadingHistory && serviceHistory.length > 0 ? (
+                {!isLoadingHistory && serviceHistory && serviceHistory.length > 0 ? (
                   serviceHistory.map((service) => (
                     <Card key={service.id} className="shadow-sm">
                       <CardContent className="p-4">
@@ -62,7 +77,7 @@ export default function HistoryPage() {
                       </CardContent>
                     </Card>
                   ))
-                ) : !isLoadingHistory && serviceHistory.length === 0 ? (
+                ) : !isLoadingHistory && (!serviceHistory || serviceHistory.length === 0) ? (
                   <div className="text-center text-muted-foreground py-16">
                     <p>No has realizado ningún servicio todavía.</p>
                   </div>
