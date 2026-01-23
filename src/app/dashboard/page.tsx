@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
+import { formatDistanceToNow, format } from 'date-fns';
+import { es } from 'date-fns/locale';
 import { MapPin, LogOut, Moon, Sun, Menu, User, Wallet, History, MessageSquare, Check, X, Navigation, Loader2 } from 'lucide-react';
 import { useDriver } from '@/context/DriverContext';
 import { useToast } from "@/hooks/use-toast";
@@ -46,6 +48,9 @@ export default function DashboardPage() {
   const [cancellationReason, setCancellationReason] = useState<string>("");
   const [ignoredRequestIds, setIgnoredRequestIds] = useState<string[]>([]);
   
+  const [showExpiredDocumentDialog, setShowExpiredDocumentDialog] = useState(false);
+  const [expiredDocumentMessage, setExpiredDocumentMessage] = useState("");
+
   const audioRef = useRef<HTMLAudioElement>(null);
 
   // Query for a pending taxi request. Simplified to improve stability.
@@ -112,6 +117,49 @@ export default function DashboardPage() {
     }
   }, []);
 
+  // Check for expired documents on load and when driver data changes
+  useEffect(() => {
+    if (driverData && user && firestore) {
+        const today = new Date();
+        today.setHours(0, 0, 0, 0); // Compare dates only
+
+        const licenseExpDateStr = driverData.licenseExpirationDate;
+        const soatExpDateStr = driverData.soatExpirationDate;
+        
+        let isExpired = false;
+        let message = "";
+
+        if (licenseExpDateStr) {
+            const licenseExpDate = new Date(licenseExpDateStr + 'T00:00:00');
+            if (licenseExpDate < today) {
+                isExpired = true;
+                message = `Tu licencia de conducción venció el ${format(licenseExpDate, 'dd/MM/yyyy', { locale: es })}.`;
+            }
+        }
+        
+        if (soatExpDateStr && !isExpired) {
+            const soatExpDate = new Date(soatExpDateStr + 'T00:00:00');
+            if (soatExpDate < today) {
+                isExpired = true;
+                message = `Tu SOAT venció el ${format(soatExpDate, 'dd/MM/yyyy', { locale: es })}.`;
+            }
+        }
+
+        if (isExpired) {
+            if (isTurnoActive) {
+                setIsTurnoActive(false);
+            }
+            if (driverData.active !== false) {
+                 const driverDocRef = doc(firestore, 'taxi_drivers', user.uid);
+                 updateDocumentNonBlocking(driverDocRef, { active: false });
+                 
+                 setExpiredDocumentMessage(message + " Tu cuenta ha sido desactivada.");
+                 setShowExpiredDocumentDialog(true);
+            }
+        }
+    }
+  }, [driverData, user, firestore, isTurnoActive]);
+
   const showNotification = () => {
     if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === "granted") {
       new Notification("¡Nuevo Servicio!", {
@@ -150,11 +198,34 @@ export default function DashboardPage() {
   const handleTurnoChange = (checked: boolean) => {
     if (checked) {
       if (driverData?.active === false) {
-        toast({
-            variant: "destructive",
-            title: "Cuenta Inactiva",
-            description: "Tu cuenta ha sido desactivada por un administrador. Por favor, contacta a soporte.",
-        });
+        let hasExpiredDoc = false;
+        let message = "Tu cuenta ha sido desactivada por un administrador.";
+        if (driverData) {
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            const licenseExpDateStr = driverData.licenseExpirationDate;
+            const soatExpDateStr = driverData.soatExpirationDate;
+
+            if (licenseExpDateStr && new Date(licenseExpDateStr + 'T00:00:00') < today) {
+                hasExpiredDoc = true;
+                message = `Tu licencia de conducción ha vencido.`;
+            } else if (soatExpDateStr && new Date(soatExpDateStr + 'T00:00:00') < today) {
+                hasExpiredDoc = true;
+                message = `Tu SOAT ha vencido.`;
+            }
+        }
+        
+        if (hasExpiredDoc) {
+            setExpiredDocumentMessage(message + " Por favor, actualiza tu información para poder activarte.");
+            setShowExpiredDocumentDialog(true);
+        } else {
+             toast({
+                variant: "destructive",
+                title: "Cuenta Inactiva",
+                description: message,
+            });
+        }
+        
         setIsTurnoActive(false);
         return;
       }
@@ -174,10 +245,6 @@ export default function DashboardPage() {
     }
   };
   
-  const handleZoneChange = (zone: string) => {
-    setSelectedZone(zone);
-  }
-
   const handleAcceptService = () => {
     audioRef.current?.pause();
     if (audioRef.current) audioRef.current.currentTime = 0;
@@ -482,6 +549,22 @@ export default function DashboardPage() {
                     <AlertDialogFooter>
                         <AlertDialogCancel onClick={() => setCancellationReason('')}>Volver</AlertDialogCancel>
                         <AlertDialogAction onClick={handleConfirmCancellation}>Confirmar</AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+            <AlertDialog open={showExpiredDocumentDialog} onOpenChange={setShowExpiredDocumentDialog}>
+                <AlertDialogContent className="pointer-events-auto">
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Documento Vencido</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            {expiredDocumentMessage}
+                            <br/><br/>
+                            Tu cuenta ha sido puesta inactiva. No podrás recibir servicios hasta que actualices tus documentos.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel asChild><Button variant="outline">Cerrar</Button></AlertDialogCancel>
+                        <Button asChild><Link href="/dashboard/profile">Actualizar Perfil</Link></Button>
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
