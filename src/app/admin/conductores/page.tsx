@@ -2,7 +2,7 @@
 "use client";
 
 import { useFirestore, useAuth, setDocumentNonBlocking, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, doc, updateDoc } from 'firebase/firestore';
+import { collection, doc, setDoc } from 'firebase/firestore';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { Loader2, Edit } from 'lucide-react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -216,7 +216,7 @@ export default function ConductoresPage() {
         const driverDocRef = doc(firestore, 'taxi_drivers', editingDriver.id);
         
         try {
-            await updateDoc(driverDocRef, dataToUpdate);
+            await setDoc(driverDocRef, dataToUpdate, { merge: true });
 
             setDrivers(currentDrivers =>
                 currentDrivers.map(d => d.id === editingDriver.id ? { ...d, ...dataToUpdate } : d)
@@ -552,5 +552,7 @@ export default function ConductoresPage() {
             </Dialog>
         </div>
     );
+
+    
 
     
