@@ -175,7 +175,7 @@ export function RegisterForm() {
           <ArrowLeft className="h-6 w-6" />
           <span className="sr-only">Volver a inicio de sesión</span>
         </Link>
-        <div className="relative mx-auto mb-4 h-24 w-24 overflow-hidden rounded-full bg-muted">
+        <div className="relative mx-auto mb-4 h-24 w-24 overflow-hidden rounded-full bg-muted border-4 border-foreground">
             <Image
                 src={logoUrl}
                 alt="Logo de la aplicación"

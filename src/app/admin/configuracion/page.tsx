@@ -1,3 +1,4 @@
+
 "use client";
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -24,7 +25,7 @@ export default function ConfiguracionPage() {
                     </CardDescription>
                 </CardHeader>
                 <CardContent className="flex flex-col items-center space-y-4">
-                    <div className="relative w-32 h-32 rounded-full border-4 border-dashed border-muted-foreground/30 flex items-center justify-center bg-muted/50">
+                    <div className="relative w-32 h-32 rounded-full border-4 border-foreground flex items-center justify-center bg-muted/50">
                         {displayLogo ? (
                             <Image
                                 src={displayLogo}

@@ -124,7 +124,7 @@ export function LoginForm() {
   return (
     <Card className="w-full max-w-sm shadow-xl">
       <CardHeader className="text-center">
-        <div className="relative mx-auto mb-4 h-24 w-24 overflow-hidden rounded-full bg-muted">
+        <div className="relative mx-auto mb-4 h-24 w-24 overflow-hidden rounded-full bg-muted border-4 border-foreground">
             <Image
                 src={logoUrl}
                 alt="Logo de la aplicación"
