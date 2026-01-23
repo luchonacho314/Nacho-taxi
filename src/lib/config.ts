@@ -1,3 +1,3 @@
 export const AppConfig = {
-  logoUrl: 'https://picsum.photos/seed/taxilogo/200/200',
+  logoUrl: 'https://i.imgur.com/w2n5V0N.png',
 };
