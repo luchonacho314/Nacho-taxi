@@ -47,6 +47,17 @@ export function LoginForm() {
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
     setIsSubmitting(true);
+    
+    if (!auth || !firestore) {
+        toast({
+            variant: "destructive",
+            title: "Error de inicialización",
+            description: "Los servicios de autenticación no están listos. Por favor, recarga la página e intenta de nuevo.",
+        });
+        setIsSubmitting(false);
+        return;
+    }
+
     const email = values.email.toLowerCase();
     const password = values.password;
 
@@ -54,23 +65,22 @@ export function LoginForm() {
       const userCredential = await signInWithEmailAndPassword(auth, email, password);
       const user = userCredential.user;
 
-      // START: One-time fix to ensure admin document exists.
-      // This handles cases where the admin user was created before the register logic was complete.
+      // Ensure the admin document exists in Firestore for the admin user.
+      // This is crucial for the security rules to work correctly.
       if (user.email && user.email.toLowerCase() === 'admin@example.com') {
         const adminDocRef = doc(firestore, 'admins', user.uid);
         const adminDocSnap = await getDoc(adminDocRef);
         if (!adminDocSnap.exists()) {
           // If the admin document does not exist, create it.
-          // This ensures the isAdmin() security rule check will pass going forward.
           await setDoc(adminDocRef, {
             id: user.uid,
             email: user.email,
             role: 'admin',
             name: 'Admin',
+            mobileNumber: 'N/A'
           });
         }
       }
-      // END: One-time fix
 
       // Determine user role from Firestore by checking collections
       const adminDoc = await getDoc(doc(firestore, 'admins', user.uid));
