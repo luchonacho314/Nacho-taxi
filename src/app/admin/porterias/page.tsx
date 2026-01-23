@@ -1,7 +1,7 @@
 "use client";
 
-import { useFirestore, useAuth, updateDocumentNonBlocking, setDocumentNonBlocking } from '@/firebase';
-import { collection, doc, getDocs } from 'firebase/firestore';
+import { useFirestore, useAuth, updateDocumentNonBlocking, setDocumentNonBlocking, useCollection, useMemoFirebase } from '@/firebase';
+import { collection, doc } from 'firebase/firestore';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { Loader2, Edit } from 'lucide-react';
 import { useState, useEffect } from 'react';
@@ -120,29 +120,29 @@ export default function PorteriasPage() {
     const [isCreating, setIsCreating] = useState(false);
     const [editingBusiness, setEditingBusiness] = useState<any | null>(null);
     const [businesses, setBusinesses] = useState<any[]>([]);
-    const [isLoadingBusinesses, setIsLoadingBusinesses] = useState(true);
+
+    const businessesQuery = useMemoFirebase(() =>
+        firestore ? collection(firestore, 'businesses') : null
+    , [firestore]);
+
+    const { data: businessesFromHook, isLoading: isLoadingBusinesses, error: businessesError } = useCollection(businessesQuery);
 
     useEffect(() => {
-        async function fetchBusinesses() {
-            if (!firestore) return;
-            setIsLoadingBusinesses(true);
-            try {
-                const querySnapshot = await getDocs(collection(firestore, 'businesses'));
-                const businessesData = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-                setBusinesses(businessesData);
-            } catch (error: any) {
-                console.error("Error fetching businesses:", error);
-                toast({
-                    variant: "destructive",
-                    title: "Error al cargar porterías",
-                    description: error.message || "No se pudieron cargar los datos de las porterías. Revisa los permisos.",
-                });
-            } finally {
-                setIsLoadingBusinesses(false);
-            }
+        if (businessesFromHook) {
+            setBusinesses(businessesFromHook);
         }
-        fetchBusinesses();
-    }, [firestore, toast]);
+    }, [businessesFromHook]);
+
+    useEffect(() => {
+        if (businessesError) {
+            console.error("Error fetching businesses:", businessesError);
+            toast({
+                variant: "destructive",
+                title: "Error al cargar porterías",
+                description: businessesError.message || "No se pudieron cargar los datos de las porterías. Revisa los permisos.",
+            });
+        }
+    }, [businessesError, toast]);
 
 
     const form = useForm<z.infer<typeof editBusinessSchema>>({

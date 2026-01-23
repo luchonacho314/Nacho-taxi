@@ -1,7 +1,7 @@
 "use client";
 
-import { useFirestore, useAuth, updateDocumentNonBlocking, setDocumentNonBlocking } from '@/firebase';
-import { collection, doc, getDocs } from 'firebase/firestore';
+import { useFirestore, useAuth, updateDocumentNonBlocking, setDocumentNonBlocking, useCollection, useMemoFirebase } from '@/firebase';
+import { collection, doc } from 'firebase/firestore';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { Loader2 } from 'lucide-react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -75,31 +75,30 @@ export default function ConductoresPage() {
     const { toast } = useToast();
     
     const [drivers, setDrivers] = useState<any[]>([]);
-    const [isLoadingDrivers, setIsLoadingDrivers] = useState(true);
     const [activeTab, setActiveTab] = useState("list");
     const [isCreating, setIsCreating] = useState(false);
 
+    const driversQuery = useMemoFirebase(() =>
+        firestore ? collection(firestore, 'taxi_drivers') : null
+    , [firestore]);
+    const { data: driversFromHook, isLoading: isLoadingDrivers, error: driversError } = useCollection(driversQuery);
+
     useEffect(() => {
-        async function fetchDrivers() {
-            if (!firestore) return;
-            setIsLoadingDrivers(true);
-            try {
-                const querySnapshot = await getDocs(collection(firestore, 'taxi_drivers'));
-                const driversData = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-                setDrivers(driversData);
-            } catch (error: any) {
-                console.error("Error fetching drivers:", error);
-                toast({
-                    variant: "destructive",
-                    title: "Error al cargar conductores",
-                    description: error.message || "No se pudieron cargar los datos. Revisa los permisos.",
-                });
-            } finally {
-                setIsLoadingDrivers(false);
-            }
+        if (driversFromHook) {
+            setDrivers(driversFromHook);
         }
-        fetchDrivers();
-    }, [firestore, toast]);
+    }, [driversFromHook]);
+
+    useEffect(() => {
+        if (driversError) {
+             console.error("Error fetching drivers:", driversError);
+            toast({
+                variant: "destructive",
+                title: "Error al cargar conductores",
+                description: driversError.message || "No se pudieron cargar los datos. Revisa los permisos.",
+            });
+        }
+    }, [driversError, toast]);
     
     const createForm = useForm<z.infer<typeof createDriverSchema>>({
         resolver: zodResolver(createDriverSchema),
