@@ -535,6 +535,8 @@ export default function DashboardPage() {
                        <div className="relative bg-secondary rounded-md p-4 space-y-2">
                            {serviceStage === 'request' && (
                             <div className="space-y-2 text-left">
+                              <Label className="text-xs text-muted-foreground">Portería</Label>
+                              <p className="text-base font-bold">{serviceRequest.businessName}</p>
                               <Label className="text-xs text-muted-foreground">Recoger en</Label>
                               <p className="text-base font-bold">{serviceRequest.pickupLocation}</p>
                               <Label className="text-xs text-muted-foreground">Método de pago</Label>
@@ -545,6 +547,8 @@ export default function DashboardPage() {
                                 <p className="text-base font-medium text-center">Recuérdale al usuario revisar sus objetos personales antes de abandonar el vehículo.</p>
                             ) : serviceStage !== 'request' && (
                                 <div className="space-y-2 text-left">
+                                     <Label className="text-xs text-muted-foreground">Portería</Label>
+                                    <p className="text-lg font-bold pr-8">{serviceRequest.businessName}</p>
                                      <Label className="text-xs text-muted-foreground">Recoger en</Label>
                                     <p className="text-lg font-bold pr-8">{serviceRequest.pickupLocation}</p>
                                     <Label className="text-xs text-muted-foreground">Método de pago</Label>
