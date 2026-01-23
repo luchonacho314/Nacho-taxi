@@ -551,10 +551,10 @@ export default function DashboardPage() {
                                         <p className="text-xs text-muted-foreground">ZONA</p>
                                         <p className="text-lg font-bold">{selectedZone}</p>
                                     </div>
-                                    <div>
+                                    <div className="border-4 border-primary rounded-lg p-2 text-center">
                                         <p className="text-xs text-muted-foreground">TURNO</p>
                                         {isLoadingTurno ? (
-                                            <Loader2 className="h-5 w-5 animate-spin" />
+                                            <Loader2 className="h-5 w-5 animate-spin mx-auto" />
                                         ) : (
                                             <p className="text-lg font-bold">{turno || '-'}</p>
                                         )}
@@ -590,7 +590,7 @@ export default function DashboardPage() {
                       <p className="text-sm text-muted-foreground">Elige tu zona para empezar a recibir solicitudes.</p>
                     </div>
 
-                    {isTurnoActive && turno !== 1 && (
+                    {isTurnoActive && turno !== 1 && !serviceRequest && (
                         <p className="text-sm text-center text-muted-foreground">Estás en la fila. Esperando tu turno para recibir un servicio...</p>
                     )}
                      {isTurnoActive && turno === 1 && !serviceRequest && (
