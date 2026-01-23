@@ -82,7 +82,7 @@ export default function NuevoServicioPage() {
     });
 
     const selectedBusinessId = form.watch('businessId');
-    const selectedBusiness = businesses?.find(b => b.id === selectedBusinessId);
+    const selectedBusiness = useMemo(() => businesses?.find(b => b.id === selectedBusinessId), [businesses, selectedBusinessId]);
 
     useEffect(() => {
         if (selectedBusiness) {
