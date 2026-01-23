@@ -47,10 +47,11 @@ export function DatePicker({
           onSelect={setDate}
           initialFocus
           locale={es}
+          captionLayout="dropdown-buttons"
+          fromYear={new Date().getFullYear() - 50}
+          toYear={new Date().getFullYear() + 15}
         />
       </PopoverContent>
     </Popover>
   )
 }
-
-    
