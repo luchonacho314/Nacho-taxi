@@ -1,11 +1,11 @@
+
 "use client";
 
 import { useFirestore, useAuth, updateDocumentNonBlocking, setDocumentNonBlocking, useCollection, useMemoFirebase } from '@/firebase';
 import { collection, doc } from 'firebase/firestore';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Edit } from 'lucide-react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
@@ -18,6 +18,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter
+} from "@/components/ui/dialog";
+import {
   Form,
   FormControl,
   FormField,
@@ -26,9 +34,10 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { Badge } from '@/components/ui/badge';
 
 
-function DriversTable({ drivers, isLoading, onStatusChange }: { drivers: any[], isLoading: boolean, onStatusChange: (id: string, active: boolean) => void }) {
+function DriversTable({ drivers, isLoading, onStatusChange, onEdit }: { drivers: any[], isLoading: boolean, onStatusChange: (id: string, active: boolean) => void, onEdit: (driver: any) => void }) {
     if (isLoading) return <div className="flex justify-center items-center p-8 h-64"><Loader2 className="h-6 w-6 animate-spin" /></div>;
     if (!drivers || drivers.length === 0) return <p className="text-center text-muted-foreground p-8">No se encontraron conductores.</p>;
 
@@ -38,7 +47,8 @@ function DriversTable({ drivers, isLoading, onStatusChange }: { drivers: any[], 
                 <TableRow>
                     <TableHead>Nombre</TableHead>
                     <TableHead>Placa</TableHead>
-                    <TableHead className="text-right">Estado</TableHead>
+                    <TableHead>Estado</TableHead>
+                    <TableHead className="text-right">Acciones</TableHead>
                 </TableRow>
             </TableHeader>
             <TableBody>
@@ -46,12 +56,23 @@ function DriversTable({ drivers, isLoading, onStatusChange }: { drivers: any[], 
                     <TableRow key={driver.id}>
                         <TableCell className="font-medium">{driver.name}</TableCell>
                         <TableCell>{driver.licensePlate}</TableCell>
+                         <TableCell>
+                            <Badge variant={driver.active === false ? 'destructive' : 'secondary'}>
+                                {driver.active === false ? 'Inactivo' : 'Activo'}
+                            </Badge>
+                        </TableCell>
                         <TableCell className="text-right">
-                           <Switch
-                                checked={driver.active ?? false}
-                                onCheckedChange={(checked) => onStatusChange(driver.id, checked)}
-                                aria-label={`Activar o desactivar cuenta de ${driver.name}`}
-                            />
+                           <div className="flex items-center justify-end gap-2">
+                               <Switch
+                                   checked={driver.active ?? false}
+                                   onCheckedChange={(checked) => onStatusChange(driver.id, checked)}
+                                   aria-label={`Activar o desactivar cuenta de ${driver.name}`}
+                               />
+                                <Button variant="ghost" size="icon" onClick={() => onEdit(driver)}>
+                                    <Edit className="h-4 w-4" />
+                                    <span className="sr-only">Editar</span>
+                                </Button>
+                           </div>
                         </TableCell>
                     </TableRow>
                 ))}
@@ -69,6 +90,14 @@ const createDriverSchema = z.object({
     mobileNumber: z.string().min(1, "El número de móvil es obligatorio."),
 });
 
+const editDriverSchema = z.object({
+    name: z.string().min(1, "El nombre es obligatorio."),
+    licensePlate: z.string().min(1, "La placa es obligatoria."),
+    nationalId: z.string().min(1, "La cédula es obligatoria."),
+    mobileNumber: z.string().min(1, "El número de móvil es obligatorio."),
+});
+
+
 export default function ConductoresPage() {
     const firestore = useFirestore();
     const auth = useAuth();
@@ -78,6 +107,7 @@ export default function ConductoresPage() {
     const [activeTab, setActiveTab] = useState("list");
     const [isCreating, setIsCreating] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
+    const [editingDriver, setEditingDriver] = useState<any | null>(null);
 
     const driversQuery = useMemoFirebase(() =>
         firestore ? collection(firestore, 'taxi_drivers') : null
@@ -113,6 +143,22 @@ export default function ConductoresPage() {
         },
     });
 
+    const editForm = useForm<z.infer<typeof editDriverSchema>>({
+        resolver: zodResolver(editDriverSchema),
+    });
+
+    useEffect(() => {
+        if (editingDriver) {
+            editForm.reset({
+                name: editingDriver.name || '',
+                licensePlate: editingDriver.licensePlate || '',
+                nationalId: editingDriver.nationalId || '',
+                mobileNumber: editingDriver.mobileNumber || '',
+            });
+        }
+    }, [editingDriver, editForm]);
+
+
     const filteredDrivers = useMemo(() => {
         if (!searchTerm.trim()) {
             return drivers;
@@ -138,6 +184,33 @@ export default function ConductoresPage() {
             description: `La cuenta del conductor ha sido ${active ? 'activada' : 'desactivada'}.`,
         });
     };
+
+    const handleEdit = (driver: any) => {
+        setEditingDriver(driver);
+    };
+
+    const handleCloseDialog = () => {
+        setEditingDriver(null);
+    };
+
+    const handleSaveChanges = (values: z.infer<typeof editDriverSchema>) => {
+        if (!firestore || !editingDriver) return;
+
+        const driverDocRef = doc(firestore, 'taxi_drivers', editingDriver.id);
+        updateDocumentNonBlocking(driverDocRef, values);
+        
+        // Optimistically update UI
+        setDrivers(currentDrivers =>
+            currentDrivers.map(d => d.id === editingDriver.id ? { ...d, ...values } : d)
+        );
+
+        toast({
+            title: "Conductor Actualizado",
+            description: "Los detalles del conductor han sido guardados.",
+        });
+        handleCloseDialog();
+    };
+
 
     const handleCreateDriver = async (values: z.infer<typeof createDriverSchema>) => {
         if (!auth || !firestore) {
@@ -217,7 +290,7 @@ export default function ConductoresPage() {
                     <Card className="h-full flex flex-col">
                          <CardHeader>
                             <CardTitle>Conductores Registrados</CardTitle>
-                            <CardDescription>Activa o desactiva las cuentas para que puedan recibir servicios.</CardDescription>
+                            <CardDescription>Activa, desactiva o edita las cuentas para que puedan recibir servicios.</CardDescription>
                         </CardHeader>
                         <CardContent className="flex-1 flex flex-col overflow-hidden">
                              <div className="px-1 pb-4">
@@ -232,6 +305,7 @@ export default function ConductoresPage() {
                                     drivers={filteredDrivers || []} 
                                     isLoading={isLoadingDrivers}
                                     onStatusChange={handleStatusChange} 
+                                    onEdit={handleEdit}
                                 />
                             </ScrollArea>
                         </CardContent>
@@ -322,6 +396,71 @@ export default function ConductoresPage() {
                     </Card>
                  </TabsContent>
             </Tabs>
+
+            <Dialog open={!!editingDriver} onOpenChange={(isOpen) => !isOpen && handleCloseDialog()}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Editar Conductor</DialogTitle>
+                        <DialogDescription>
+                            Actualiza los detalles del conductor. Los cambios se guardarán inmediatamente.
+                        </DialogDescription>
+                    </DialogHeader>
+                    {editingDriver && (
+                         <Form {...editForm}>
+                            <form onSubmit={editForm.handleSubmit(handleSaveChanges)} className="space-y-4 pt-4">
+                               <FormField
+                                    control={editForm.control}
+                                    name="name"
+                                    render={({ field }) => (
+                                        <FormItem>
+                                            <FormLabel>Nombre Completo</FormLabel>
+                                            <FormControl><Input {...field} /></FormControl>
+                                            <FormMessage />
+                                        </FormItem>
+                                    )}
+                                />
+                                <FormField
+                                    control={editForm.control}
+                                    name="nationalId"
+                                    render={({ field }) => (
+                                        <FormItem>
+                                            <FormLabel>Cédula</FormLabel>
+                                            <FormControl><Input {...field} /></FormControl>
+                                            <FormMessage />
+                                        </FormItem>
+                                    )}
+                                />
+                                <FormField
+                                    control={editForm.control}
+                                    name="mobileNumber"
+                                    render={({ field }) => (
+                                        <FormItem>
+                                            <FormLabel>Número de Móvil</FormLabel>
+                                            <FormControl><Input {...field} /></FormControl>
+                                            <FormMessage />
+                                        </FormItem>
+                                    )}
+                                />
+                                <FormField
+                                    control={editForm.control}
+                                    name="licensePlate"
+                                    render={({ field }) => (
+                                        <FormItem>
+                                            <FormLabel>Placa del Vehículo</FormLabel>
+                                            <FormControl><Input {...field} /></FormControl>
+                                            <FormMessage />
+                                        </FormItem>
+                                    )}
+                                />
+                                <DialogFooter className="!mt-6">
+                                    <Button type="button" variant="outline" onClick={handleCloseDialog}>Cancelar</Button>
+                                    <Button type="submit">Guardar Cambios</Button>
+                                </DialogFooter>
+                            </form>
+                        </Form>
+                    )}
+                </DialogContent>
+            </Dialog>
         </div>
     );
 }
