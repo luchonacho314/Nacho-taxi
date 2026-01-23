@@ -1,10 +1,11 @@
+
 "use client";
 
 import { useFirestore, useAuth, updateDocumentNonBlocking, setDocumentNonBlocking, useCollection, useMemoFirebase, deleteDocumentNonBlocking } from '@/firebase';
 import { collection, doc, setDoc } from 'firebase/firestore';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { Loader2, Edit, Trash } from 'lucide-react';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -137,6 +138,7 @@ export default function PorteriasPage() {
     const [businesses, setBusinesses] = useState<any[]>([]);
     const [businessToDelete, setBusinessToDelete] = useState<any | null>(null);
     const [isDeleting, setIsDeleting] = useState(false);
+    const [searchTerm, setSearchTerm] = useState('');
 
     const businessesQuery = useMemoFirebase(() =>
         firestore ? collection(firestore, 'businesses') : null
@@ -160,6 +162,16 @@ export default function PorteriasPage() {
             });
         }
     }, [businessesError, toast]);
+
+    const filteredBusinesses = useMemo(() => {
+        if (!searchTerm.trim()) {
+            return businesses;
+        }
+        return businesses.filter(biz =>
+            biz.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+            biz.contactPhone?.toLowerCase().includes(searchTerm.toLowerCase())
+        );
+    }, [businesses, searchTerm]);
 
 
     const form = useForm<z.infer<typeof editBusinessSchema>>({
@@ -347,10 +359,17 @@ export default function PorteriasPage() {
                             <CardTitle>Lista de Porterías</CardTitle>
                             <CardDescription>Activa, desactiva o edita las porterías para que puedan solicitar servicios.</CardDescription>
                         </CardHeader>
-                        <CardContent className="flex-1 overflow-hidden">
-                             <ScrollArea className="h-full">
+                        <CardContent className="flex-1 flex flex-col overflow-hidden">
+                             <div className="px-1 pb-4">
+                                <Input
+                                    placeholder="Buscar por nombre o teléfono..."
+                                    value={searchTerm}
+                                    onChange={(e) => setSearchTerm(e.target.value)}
+                                />
+                             </div>
+                             <ScrollArea className="flex-1">
                                 <BusinessesTable 
-                                    businesses={businesses || []} 
+                                    businesses={filteredBusinesses || []} 
                                     isLoading={isLoadingBusinesses} 
                                     onStatusChange={handleStatusChange} 
                                     onEdit={handleEdit}
@@ -470,7 +489,7 @@ export default function PorteriasPage() {
                 </TabsContent>
             </Tabs>
             <Dialog open={!!editingBusiness} onOpenChange={(isOpen) => !isOpen && handleCloseDialog()}>
-                <DialogContent className="max-h-[90vh] overflow-y-auto">
+                <DialogContent className="overflow-y-auto max-h-[90svh]">
                     <DialogHeader>
                         <DialogTitle>Editar Portería</DialogTitle>
                         <DialogDescription>
@@ -587,3 +606,5 @@ export default function PorteriasPage() {
         </div>
     );
 }
+
+    
