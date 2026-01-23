@@ -539,7 +539,7 @@ export default function DashboardPage() {
                     <CardTitle className="text-xl font-headline">Control de Turno</CardTitle>
                 </CardHeader>
                 <CardContent className="grid gap-6 px-0">
-                    <div className="flex items-center justify-between rounded-lg border-2 border-double border-foreground p-4">
+                    <div className="flex items-center justify-start rounded-lg border-2 border-double border-foreground p-4">
                         <div className="flex items-center space-x-3">
                             <span className="relative flex h-3 w-3">
                             {isTurnoActive && <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>}
@@ -564,11 +564,6 @@ export default function DashboardPage() {
                             <p className="font-medium">Fuera de línea</p>
                             )}
                         </div>
-                         {isTurnoActive && turno === 1 && !serviceRequest && (
-                            <div className="text-right">
-                                <p className="text-xs text-primary font-bold animate-pulse">BUSCANDO</p>
-                            </div>
-                        )}
                     </div>
                     
                     <Separator />
