@@ -2,7 +2,7 @@
 "use client";
 
 import { useFirestore, useAuth, updateDocumentNonBlocking, setDocumentNonBlocking, useCollection, useMemoFirebase, deleteDocumentNonBlocking } from '@/firebase';
-import { collection, doc, setDoc } from 'firebase/firestore';
+import { collection, doc } from 'firebase/firestore';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { Loader2, Edit, Trash } from 'lucide-react';
 import { useState, useEffect, useMemo } from 'react';
@@ -53,8 +53,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-
-const ZONES = ['Norte', 'Sur', 'Este', 'Oeste', 'Centro', 'Laureles'];
 
 const editBusinessSchema = z.object({
   name: z.string().min(1, "El nombre es obligatorio."),
@@ -143,8 +141,11 @@ export default function PorteriasPage() {
     const businessesQuery = useMemoFirebase(() =>
         firestore ? collection(firestore, 'businesses') : null
     , [firestore]);
-
     const { data: businessesFromHook, isLoading: isLoadingBusinesses, error: businessesError } = useCollection(businessesQuery);
+    
+    const zonesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'zones') : null, [firestore]);
+    const { data: zones, isLoading: isLoadingZones } = useCollection(zonesQuery);
+
 
     useEffect(() => {
         if (businessesFromHook) {
@@ -462,14 +463,14 @@ export default function PorteriasPage() {
                                               <FormLabel>Zona</FormLabel>
                                               <Select onValueChange={field.onChange} value={field.value}>
                                                 <FormControl>
-                                                  <SelectTrigger>
-                                                    <SelectValue placeholder="Selecciona una zona" />
+                                                  <SelectTrigger disabled={isLoadingZones}>
+                                                    <SelectValue placeholder={isLoadingZones ? "Cargando..." : "Selecciona una zona"} />
                                                   </SelectTrigger>
                                                 </FormControl>
                                                 <SelectContent>
-                                                  {ZONES.map((zone) => (
-                                                    <SelectItem key={zone} value={zone}>
-                                                      Zona {zone}
+                                                  {zones?.map((zone) => (
+                                                    <SelectItem key={zone.id} value={zone.name}>
+                                                      {zone.name}
                                                     </SelectItem>
                                                   ))}
                                                 </SelectContent>
@@ -552,16 +553,16 @@ export default function PorteriasPage() {
                                             <FormLabel>Zona</FormLabel>
                                             <Select onValueChange={field.onChange} value={field.value}>
                                                 <FormControl>
-                                                <SelectTrigger>
-                                                    <SelectValue placeholder="Selecciona una zona" />
-                                                </SelectTrigger>
+                                                  <SelectTrigger disabled={isLoadingZones}>
+                                                    <SelectValue placeholder={isLoadingZones ? "Cargando..." : "Selecciona una zona"} />
+                                                  </SelectTrigger>
                                                 </FormControl>
                                                 <SelectContent>
-                                                {ZONES.map((zone) => (
-                                                    <SelectItem key={zone} value={zone}>
-                                                    Zona {zone}
+                                                  {zones?.map((zone) => (
+                                                    <SelectItem key={zone.id} value={zone.name}>
+                                                      {zone.name}
                                                     </SelectItem>
-                                                ))}
+                                                  ))}
                                                 </SelectContent>
                                             </Select>
                                             <FormMessage />

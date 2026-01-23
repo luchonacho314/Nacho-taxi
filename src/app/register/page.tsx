@@ -1,3 +1,4 @@
+
 import { RegisterForm } from '@/components/auth/register-form';
 import { MobileFrame } from '@/components/ui/mobile-frame';
 

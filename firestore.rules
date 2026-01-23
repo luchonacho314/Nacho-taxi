@@ -3,13 +3,7 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Global Admin Catch-All: If the user is an admin, grant them full read/write access everywhere.
-    // This rule is evaluated first. If it passes, no other rules for read/write are checked.
-    match /{path=**} {
-      allow read, write: if request.auth != null && request.auth.token.email == 'admin@example.com';
-    }
-
-    // HELPER FUNCTIONS (for non-admin users)
+    // HELPER FUNCTIONS
     function isSignedIn() {
       return request.auth != null;
     }
@@ -26,56 +20,77 @@ service cloud.firestore {
       return isSignedIn() && exists(/databases/$(database)/documents/businesses/$(request.auth.uid));
     }
     
-    // APP CONFIG (read for anyone, write for admin is handled by global rule)
+    // Checks if the authenticated user is the designated administrator via email.
+    // This is a robust way to check for admin privileges in list queries.
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.email == 'admin@example.com';
+    }
+    
+    // APP CONFIG
     match /app_config/{docId} {
       allow get: if true;
+      allow write: if isAdmin();
     }
 
-    // ADMINS (get/write for self. Other admin actions are handled by global rule)
+    // ADMINS
     match /admins/{adminId} {
+      // An admin can read their own document. An admin can create their own document on first login.
       allow get, write: if isOwner(adminId);
+      // Only other admins can list all admin accounts.
+      allow list: if isAdmin();
     }
     
-    // BUSINESSES (specific rules for non-admins)
+    // BUSINESSES
     match /businesses/{businessId} {
-        allow get: if isSignedIn(); // Any signed in user can view a business profile
-        // Write access for the owner of the business profile. Admin write is handled by global rule.
-        allow write: if isOwner(businessId);
+        allow get: if isSignedIn();
+        // An admin can edit any business profile. A business can edit their own.
+        allow write: if isAdmin() || isOwner(businessId);
+    }
+    // Only admins can list all businesses.
+    match /businesses {
+        allow list: if isAdmin();
     }
     
-    // TAXI DRIVERS (specific rules for non-admins)
+    // TAXI DRIVERS
     match /taxi_drivers/{taxiDriverId} {
-        allow get: if isSignedIn(); // Any signed in user can view a driver profile
-        // Write access for the owner of the driver profile. Admin write is handled by global rule.
-        allow write: if isOwner(taxiDriverId);
+        allow get: if isSignedIn();
+        // An admin can edit any driver profile. A driver can edit their own.
+        allow write: if isOwner(taxiDriverId) || isAdmin();
 
         match /transactions/{transactionId} {
-            // Read/create for the driver. Admin access is handled by global rule.
-            allow read, create: if isOwner(taxiDriverId);
+            // An admin can add/read transactions (e.g. manual top-up). A driver can read their own.
+            allow read, create: if isOwner(taxiDriverId) || isAdmin();
         }
         match /service_history/{historyId} {
-            // Read/create for the driver. Admin access is handled by global rule.
+            // A driver can create and read their own history. Admins do not need write access here.
             allow read, create: if isOwner(taxiDriverId);
         }
+    }
+    // Only admins can list all drivers.
+    match /taxi_drivers {
+        allow list: if isAdmin();
     }
     
     // TAXI REQUESTS
     match /taxi_requests/{taxiRequestId} {
-      // Get access for participants. Admin access is handled by global rule.
-      allow get: if (isBusiness() && request.auth.uid == resource.data.businessId) ||
-                   (isDriver() && request.auth.uid == resource.data.driverId) ||
-                   (isDriver() && resource.data.status == 'pending');
+      // GET: A business can get their own requests. A driver can get requests assigned to them or any pending ones. An admin can get all.
+      // This rule is simplified to avoid using get/exists in query validation for the 'list' equivalent.
+      allow get: if (request.auth.uid == resource.data.businessId) ||
+                   (request.auth.uid == resource.data.driverId) ||
+                   (isDriver() && resource.data.status == 'pending') ||
+                   isAdmin();
 
-      // Create for a business on their own behalf.
+      // WRITES (CREATE, UPDATE, DELETE)
+      // A business can create a request for themselves.
       allow create: if isBusiness() && request.resource.data.businessId == request.auth.uid;
       
-      // Update access for participants. Admin access is handled by global rule.
+      // A business can update/delete their own requests. A driver can claim a request or update one assigned to them.
       allow update: if (isBusiness() && resource.data.businessId == request.auth.uid) || 
                      (isDriver() && resource.data.driverId == request.auth.uid) ||
-                     (isDriver() && resource.data.driverId == null && request.resource.data.driverId == request.auth.uid);
+                     (isDriver() && resource.data.driverId == null && request.resource.data.driverId == request.auth.uid) ||
+                     isAdmin(); // Admin can update any request
 
-      // Delete access for the business. Admin access is handled by global rule.
-      allow delete: if isBusiness() && resource.data.businessId == request.auth.uid;
+      allow delete: if (isBusiness() && resource.data.businessId == request.auth.uid) || isAdmin();
 
       // Chat messages
       match /messages/{messageId} {
@@ -83,32 +98,49 @@ service cloud.firestore {
           let requestDoc = get(/databases/$(database)/documents/taxi_requests/$(taxiRequestId));
           return request.auth.uid == requestDoc.data.businessId || request.auth.uid == requestDoc.data.driverId;
         }
-        // Read access for participants. Admin access is handled by global rule.
-        allow read: if isChatParticipant();
-        // Create access for participants as themselves.
+        // A user can read a message if they are part of the service (business or assigned driver) or an admin.
+        allow read: if isAdmin() || isChatParticipant();
+        // A user can only create messages as themselves.
         allow create: if request.resource.data.senderId == request.auth.uid && isChatParticipant();
       }
     }
     
-    // For non-admins, list is allowed, but document-level 'get' rules will secure the data
-    // For admins, the global rule already grants list access.
     match /taxi_requests {
+      // LISTS: Any signed-in user can attempt to list requests. 
+      // The 'get' rule on the document path provides the actual document-level security.
       allow list: if isSignedIn();
     }
 
-    // PAYOUT REQUESTS (specific rules for non-admins)
+    // PAYOUT REQUESTS
     match /payout_requests/{payoutRequestId} {
+      // A business can create a request for themselves.
       allow create: if isBusiness() && request.resource.data.businessId == request.auth.uid;
-      // Admin read/update is handled by global rule.
+      // An admin can read and update (to complete) any request.
+      allow read, update: if isAdmin();
     }
-    
-    // NOTIFICATIONS (specific rules for non-admins)
+    match /payout_requests {
+        allow list: if isAdmin();
+    }
+
+    // NOTIFICATIONS
     match /notifications/{notificationId} {
       allow read: if isSignedIn();
-      // Admin create is handled by the global rule.
+      allow create: if isAdmin();
     }
     match /notifications {
         allow list: if isSignedIn();
+    }
+    
+    // ZONES
+    match /zones/{zoneId} {
+      // Any signed in user can read a zone.
+      allow read: if isSignedIn();
+      // Only admins can create, update, or delete zones.
+      allow write: if isAdmin();
+    }
+    match /zones {
+      // Any signed in user can list zones.
+      allow list: if isSignedIn();
     }
   }
 }

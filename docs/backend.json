@@ -143,6 +143,17 @@
             "timestamp": { "type": "string", "format": "date-time", "description": "The time the notification was sent." }
         },
         "required": ["id", "text", "target", "timestamp"]
+    },
+    "Zone": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Zone",
+      "type": "object",
+      "description": "Represents a geographical operational zone.",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string", "description": "Name of the zone." }
+      },
+      "required": ["name"]
     }
   },
   "auth": {
@@ -224,10 +235,16 @@
             "schema": { "$ref": "#/backend/entities/Notification" },
             "description": "Stores broadcast notifications sent by admins."
         }
+      },
+       {
+        "path": "/zones/{zoneId}",
+        "definition": {
+            "entityName": "Zone",
+            "schema": { "$ref": "#/backend/entities/Zone" },
+            "description": "Stores the operational zones for drivers and businesses."
+        }
       }
     ],
-    "reasoning": "The Firestore structure has been flattened to support efficient, real-time querying. A single root-level `/taxi_requests` collection is used for drivers to query available jobs across all businesses. Admins are stored in a root-level `/admins` collection to easily verify administrative privileges. Driver-specific and business-specific data are stored in their respective root-level collections, keyed by user ID for secure access. A new `/payout_requests` collection is added for admins to manage business payout requests. A `/notifications` collection is added for admins to broadcast messages. This structure supports role-based access control and efficient queries for all user types (business, driver, admin)."
+    "reasoning": "The Firestore structure has been flattened to support efficient, real-time querying. A single root-level `/taxi_requests` collection is used for drivers to query available jobs across all businesses. Admins are stored in a root-level `/admins` collection to easily verify administrative privileges. Driver-specific and business-specific data are stored in their respective root-level collections, keyed by user ID for secure access. A new `/payout_requests` collection is added for admins to manage business payout requests. A `/notifications` collection is added for admins to broadcast messages. A new `/zones` collection is added to allow administrators to dynamically manage operational zones for the application. This structure supports role-based access control and efficient queries for all user types (business, driver, admin)."
   }
 }
-
-    

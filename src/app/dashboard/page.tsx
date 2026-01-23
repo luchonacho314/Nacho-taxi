@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useEffect, useRef } from 'react';
@@ -21,7 +22,6 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/components/ui/alert-dialog";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 
-const ZONES = ['Norte', 'Sur', 'Este', 'Oeste', 'Centro', 'Laureles'];
 const SERVICE_FEE = 1500;
 const CANCELLATION_REASONS = [
   "Usuario no encontrado",
@@ -53,17 +53,21 @@ export default function DashboardPage() {
 
   const audioRef = useRef<HTMLAudioElement>(null);
 
+  const zonesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'zones') : null, [firestore]);
+  const { data: zones, isLoading: isLoadingZones } = useCollection(zonesQuery);
+
   // Query for a pending taxi request. Simplified to improve stability.
   const pendingRequestQuery = useMemoFirebase(() => {
-    if (isTurnoActive && !serviceRequest) {
+    if (isTurnoActive && !serviceRequest && selectedZone) {
       return query(
         collection(firestore, 'taxi_requests'), 
         where('status', '==', 'pending'),
+        where('zone', '==', selectedZone),
         limit(1)
       );
     }
     return null;
-  }, [firestore, isTurnoActive, serviceRequest]);
+  }, [firestore, isTurnoActive, serviceRequest, selectedZone]);
 
   const { data: pendingRequests } = useCollection(pendingRequestQuery);
 
@@ -116,6 +120,13 @@ export default function DashboardPage() {
       }
     }
   }, []);
+
+  // Initialize selected zone from driver data
+  useEffect(() => {
+    if (driverData?.zone) {
+      setSelectedZone(driverData.zone);
+    }
+  }, [driverData]);
 
   // Check for expired documents on load and when driver data changes
   useEffect(() => {
@@ -344,6 +355,14 @@ export default function DashboardPage() {
     setShowCancelOption(false);
   };
 
+  const handleZoneChange = (zoneName: string) => {
+    if (!user || !driverData) return;
+    setSelectedZone(zoneName);
+
+    const driverDocRef = doc(firestore, 'taxi_drivers', user.uid);
+    updateDocumentNonBlocking(driverDocRef, { zone: zoneName });
+  };
+
   const getServiceCardContent = () => {
     if (!serviceRequest || !serviceStage) return null;
 
@@ -508,8 +527,12 @@ export default function DashboardPage() {
                     <div className="grid gap-2">
                     <Label htmlFor="zone-select" className="flex items-center gap-2 text-base"><MapPin className="text-muted-foreground" /><span>Seleccionar Zona</span></Label>
                     <Select onValueChange={handleZoneChange} value={selectedZone} disabled={!isTurnoActive}>
-                        <SelectTrigger id="zone-select" className="w-full"><SelectValue placeholder="Elige una zona..." /></SelectTrigger>
-                        <SelectContent>{ZONES.map((zone) => (<SelectItem key={zone} value={zone}>Zona {zone}</SelectItem>))}</SelectContent>
+                        <SelectTrigger id="zone-select" className="w-full" disabled={isLoadingZones}>
+                            <SelectValue placeholder={isLoadingZones ? "Cargando..." : "Elige una zona..."} />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {zones?.map((zone) => (<SelectItem key={zone.id} value={zone.name}>{zone.name}</SelectItem>))}
+                        </SelectContent>
                     </Select>
                     </div>
                     
