@@ -2,14 +2,70 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // --- Helper Functions ---
+    function isAuth() { return request.auth != null; }
+    function userId() { return request.auth.uid; }
+    function isAdmin() { return isAuth() && exists(/databases/$(database)/documents/admins/$(userId())); }
+    function isDriver() { return isAuth() && exists(/databases/$(database)/documents/taxi_drivers/$(userId())); }
+    function isBusiness() { return isAuth() && exists(/databases/$(database)/documents/businesses/$(userId())); }
 
-    // Regla temporal para estabilizar el desarrollo:
-    // Permite la lectura pública para depurar el problema de permisos.
-    // La escritura sigue requiriendo autenticación.
+    // --- Global Admin Rule ---
     match /{document=**} {
-      allow read: if true;
-      allow write: if request.auth != null;
+      allow read, write: if isAdmin();
     }
 
+    // --- Profile Rules ---
+    match /admins/{uid}      { allow read, write: if isAuth() && uid == userId(); }
+    match /businesses/{uid}  { allow read, write: if isAuth() && uid == userId(); }
+    match /taxi_drivers/{uid}{ allow read, write: if isAuth() && uid == userId(); }
+    
+    // --- Driver Sub-collection Rules ---
+    match /taxi_drivers/{driverId}/{subCollection}/{docId} {
+    	allow read, write: if isAuth() && driverId == userId();
+    }
+    
+    // --- General Collections ---
+    match /zones/{zoneId} { allow read: if isAuth(); }
+    match /zones/{zoneId}/drivers_on_duty/{driverId} {
+      allow read: if isAuth();
+      allow write: if isAuth() && driverId == userId();
+    }
+    match /notifications/{notifId} { allow read: if isAuth(); }
+    match /payout_requests/{payoutId} {
+        allow read, create: if isBusiness() && request.resource.data.businessId == userId();
+    }
+
+    // --- Taxi Request Rules ---
+    match /taxi_requests/{requestId} {
+      // GET: Allow business to get their own request, or assigned driver to get it.
+      // Also allow any driver to get a PENDING request.
+      allow get: if 
+        (isBusiness() && resource.data.businessId == userId()) || 
+        (isDriver() && resource.data.driverId == userId()) ||
+        (isDriver() && resource.data.status == 'pending');
+
+      // LIST: Allow drivers to query for available jobs.
+      // Allow businesses to query for their own jobs (their GET rule implicitly protects this)
+      allow list: if isDriver() || isBusiness();
+
+      // CREATE: Only businesses can create requests for themselves.
+      allow create: if isBusiness() && request.resource.data.businessId == userId();
+
+      // UPDATE: Allow business to cancel, or driver to update status.
+      allow update: if 
+        (isBusiness() && get(/databases/$(database)/documents/taxi_requests/$(requestId)).data.businessId == userId()) || 
+        isDriver();
+      
+      // DELETE: Not allowed for now.
+      allow delete: if false;
+    }
+    
+    // --- Chat Rules ---
+    match /taxi_requests/{requestId}/messages/{messageId} {
+      allow read, write: if isAuth() && (
+        get(/databases/$(database)/documents/taxi_requests/$(requestId)).data.businessId == userId() ||
+        get(/databases/$(database)/documents/taxi_requests/$(requestId)).data.driverId == userId()
+      );
+    }
   }
 }
