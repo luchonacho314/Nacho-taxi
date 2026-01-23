@@ -44,6 +44,14 @@ export default function NuevoServicioPage() {
     const [isLoadingBusinesses, setIsLoadingBusinesses] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
 
+    const form = useForm<z.infer<typeof formSchema>>({
+        resolver: zodResolver(formSchema),
+        defaultValues: {
+            pickupLocation: "",
+            businessId: "",
+        },
+    });
+
     useEffect(() => {
         if (!firestore) return;
         async function fetchBusinesses() {
@@ -67,23 +75,27 @@ export default function NuevoServicioPage() {
     }, [firestore, toast]);
 
     const filteredBusinesses = useMemo(() => {
+        if (!searchTerm) return businesses; // show all when search is empty
         if (!businesses) return [];
         return businesses.filter(business =>
             business.name.toLowerCase().includes(searchTerm.toLowerCase())
         );
     }, [businesses, searchTerm]);
-
-
-    const form = useForm<z.infer<typeof formSchema>>({
-        resolver: zodResolver(formSchema),
-        defaultValues: {
-            pickupLocation: "",
-        },
-    });
-
+    
     const selectedBusinessId = form.watch('businessId');
     const selectedBusiness = useMemo(() => businesses?.find(b => b.id === selectedBusinessId), [businesses, selectedBusinessId]);
 
+    // Auto-select business if search filters to one result
+    useEffect(() => {
+        if (filteredBusinesses.length === 1 && searchTerm) {
+            const singleBusiness = filteredBusinesses[0];
+            if (form.getValues('businessId') !== singleBusiness.id) {
+                form.setValue('businessId', singleBusiness.id);
+            }
+        }
+    }, [filteredBusinesses, searchTerm, form]);
+
+    // Autocomplete address when a business is selected
     useEffect(() => {
         if (selectedBusiness) {
             form.setValue('pickupLocation', selectedBusiness.address);
@@ -146,12 +158,12 @@ export default function NuevoServicioPage() {
             <Card>
                 <CardHeader>
                     <CardTitle>Solicitar Servicio</CardTitle>
-                    <CardDescription>Selecciona la portería, confirma el origen y el método de pago para enviar la solicitud.</CardDescription>
+                    <CardDescription>Busca la portería por nombre, los datos se autocompletarán si hay una sola coincidencia.</CardDescription>
                 </CardHeader>
                 <CardContent>
                     <Form {...form}>
                         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-                            <FormField
+                             <FormField
                                 control={form.control}
                                 name="businessId"
                                 render={({ field }) => (
@@ -159,11 +171,28 @@ export default function NuevoServicioPage() {
                                         <FormLabel>Portería / Negocio</FormLabel>
                                         <Input
                                             placeholder="Buscar portería por nombre..."
-                                            onChange={(e) => setSearchTerm(e.target.value)}
+                                            onChange={(e) => {
+                                                setSearchTerm(e.target.value);
+                                                // If user clears search, deselect business
+                                                if(e.target.value === '') {
+                                                    field.onChange('');
+                                                    form.setValue('pickupLocation', '');
+                                                }
+                                            }}
                                             value={searchTerm}
                                             className="mb-2"
                                         />
-                                        <Select onValueChange={field.onChange} value={field.value} disabled={isLoadingBusinesses}>
+                                        <Select 
+                                            onValueChange={(value) => {
+                                                field.onChange(value);
+                                                const business = businesses.find(b => b.id === value);
+                                                if (business) {
+                                                    setSearchTerm(business.name);
+                                                }
+                                            }} 
+                                            value={field.value} 
+                                            disabled={isLoadingBusinesses}
+                                        >
                                             <FormControl>
                                                 <SelectTrigger>
                                                     <SelectValue placeholder={isLoadingBusinesses ? "Cargando porterías..." : "Selecciona una portería"} />
