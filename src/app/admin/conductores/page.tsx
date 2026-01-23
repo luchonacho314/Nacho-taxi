@@ -1,7 +1,7 @@
 "use client";
 
 import { useFirestore, useAuth, setDocumentNonBlocking, useCollection, useMemoFirebase, deleteDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase';
-import { collection, doc, setDoc } from 'firebase/firestore';
+import { collection, doc } from 'firebase/firestore';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { Loader2, Edit, Trash } from 'lucide-react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -12,6 +12,8 @@ import { useState, useEffect, useMemo } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
+import { format } from 'date-fns';
+import { es } from 'date-fns/locale';
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
@@ -42,10 +44,13 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
-import { Input } from "@/components/ui/input";
+import { Input } from "@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { DatePicker } from '@/components/ui/date-picker';
-
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Calendar } from '@/components/ui/calendar';
+import { CalendarIcon } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 function DriversTable({ drivers, isLoading, onStatusChange, onEdit, onDelete }: { drivers: any[], isLoading: boolean, onStatusChange: (id: string, active: boolean) => void, onEdit: (driver: any) => void, onDelete: (driver: any) => void }) {
     if (isLoading) return <div className="flex justify-center items-center p-8 h-64"><Loader2 className="h-6 w-6 animate-spin" /></div>;
@@ -223,9 +228,6 @@ export default function ConductoresPage() {
 
         const driverDocRef = doc(firestore, 'taxi_drivers', driverToDelete.id);
         
-        // This is a non-blocking operation. The UI will update optimistically.
-        // The actual user account in Firebase Auth is not deleted, only the firestore record.
-        // This effectively removes them from the app.
         deleteDocumentNonBlocking(driverDocRef);
 
         setDrivers(currentDrivers =>
@@ -245,7 +247,7 @@ export default function ConductoresPage() {
         setEditingDriver(null);
     };
 
-    const handleSaveChanges = async (values: z.infer<typeof editDriverSchema>) => {
+    const handleSaveChanges = (values: z.infer<typeof editDriverSchema>) => {
         if (!firestore || !editingDriver) return;
         
         setIsSaving(true);
@@ -258,28 +260,20 @@ export default function ConductoresPage() {
 
         const driverDocRef = doc(firestore, 'taxi_drivers', editingDriver.id);
         
-        try {
-            await setDoc(driverDocRef, dataToUpdate, { merge: true });
+        setDocumentNonBlocking(driverDocRef, dataToUpdate, { merge: true });
 
-            setDrivers(currentDrivers =>
-                currentDrivers.map(d => d.id === editingDriver.id ? { ...d, ...dataToUpdate } : d)
-            );
+        // Optimistic update
+        setDrivers(currentDrivers =>
+            currentDrivers.map(d => d.id === editingDriver.id ? { ...d, ...dataToUpdate } : d)
+        );
 
-            toast({
-                title: "Conductor Actualizado",
-                description: "Los detalles del conductor han sido guardados.",
-            });
-            handleCloseDialog();
-        } catch (error: any) {
-            console.error("Error updating driver:", error);
-            toast({
-                variant: "destructive",
-                title: "Error al actualizar",
-                description: error.message || "No se pudieron guardar los cambios.",
-            });
-        } finally {
-            setIsSaving(false);
-        }
+        toast({
+            title: "Conductor Actualizado",
+            description: "Los detalles del conductor han sido guardados.",
+        });
+        
+        handleCloseDialog();
+        setIsSaving(false);
     };
 
 
@@ -500,7 +494,7 @@ export default function ConductoresPage() {
             </Tabs>
 
             <Dialog open={!!editingDriver} onOpenChange={(isOpen) => !isOpen && handleCloseDialog()}>
-                <DialogContent>
+                <DialogContent className="overflow-y-auto max-h-[90svh]">
                     <DialogHeader>
                         <DialogTitle>Editar Conductor</DialogTitle>
                         <DialogDescription>
@@ -510,7 +504,7 @@ export default function ConductoresPage() {
                     {editingDriver && (
                          <Form {...editForm}>
                             <form onSubmit={editForm.handleSubmit(handleSaveChanges)}>
-                                <div className="space-y-4 pt-4 max-h-[60vh] overflow-y-auto pr-4">
+                                <div className="space-y-4 pt-4">
                                    <FormField
                                         control={editForm.control}
                                         name="name"
@@ -561,32 +555,10 @@ export default function ConductoresPage() {
                                         render={({ field }) => (
                                             <FormItem className="flex flex-col">
                                                 <FormLabel>Vencimiento Licencia</FormLabel>
-                                                <Popover modal={true}>
-                                                    <PopoverTrigger asChild>
-                                                        <Button
-                                                          variant={"outline"}
-                                                          className={cn(
-                                                            "w-full justify-start text-left font-normal",
-                                                            !field.value && "text-muted-foreground"
-                                                          )}
-                                                        >
-                                                          <CalendarIcon className="mr-2 h-4 w-4" />
-                                                          {field.value ? format(field.value, "PPP", { locale: es }) : <span>Selecciona una fecha</span>}
-                                                        </Button>
-                                                    </PopoverTrigger>
-                                                    <PopoverContent className="w-auto p-0">
-                                                        <Calendar
-                                                            mode="single"
-                                                            selected={field.value}
-                                                            onSelect={field.onChange}
-                                                            initialFocus
-                                                            locale={es}
-                                                            captionLayout="dropdown-buttons"
-                                                            fromYear={new Date().getFullYear() - 50}
-                                                            toYear={new Date().getFullYear() + 15}
-                                                          />
-                                                    </PopoverContent>
-                                                </Popover>
+                                                <DatePicker
+                                                    date={field.value}
+                                                    setDate={field.onChange}
+                                                />
                                                 <FormMessage />
                                             </FormItem>
                                         )}
@@ -597,32 +569,10 @@ export default function ConductoresPage() {
                                         render={({ field }) => (
                                             <FormItem className="flex flex-col">
                                                 <FormLabel>Vencimiento SOAT</FormLabel>
-                                                <Popover modal={true}>
-                                                    <PopoverTrigger asChild>
-                                                        <Button
-                                                          variant={"outline"}
-                                                          className={cn(
-                                                            "w-full justify-start text-left font-normal",
-                                                            !field.value && "text-muted-foreground"
-                                                          )}
-                                                        >
-                                                          <CalendarIcon className="mr-2 h-4 w-4" />
-                                                          {field.value ? format(field.value, "PPP", { locale: es }) : <span>Selecciona una fecha</span>}
-                                                        </Button>
-                                                    </PopoverTrigger>
-                                                    <PopoverContent className="w-auto p-0">
-                                                        <Calendar
-                                                            mode="single"
-                                                            selected={field.value}
-                                                            onSelect={field.onChange}
-                                                            initialFocus
-                                                            locale={es}
-                                                            captionLayout="dropdown-buttons"
-                                                            fromYear={new Date().getFullYear() - 50}
-                                                            toYear={new Date().getFullYear() + 15}
-                                                          />
-                                                    </PopoverContent>
-                                                </Popover>
+                                                <DatePicker
+                                                    date={field.value}
+                                                    setDate={field.onChange}
+                                                />
                                                 <FormMessage />
                                             </FormItem>
                                         )}
@@ -665,4 +615,3 @@ export default function ConductoresPage() {
         </div>
     );
 }
-    

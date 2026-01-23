@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useFirestore, useAuth, updateDocumentNonBlocking, setDocumentNonBlocking, useCollection, useMemoFirebase, deleteDocumentNonBlocking } from '@/firebase';
@@ -252,33 +251,24 @@ export default function PorteriasPage() {
         setEditingBusiness(null);
     };
 
-    const handleSaveChanges = async (values: z.infer<typeof editBusinessSchema>) => {
+    const handleSaveChanges = (values: z.infer<typeof editBusinessSchema>) => {
         if (!firestore || !editingBusiness) return;
 
         setIsSaving(true);
         const businessDocRef = doc(firestore, 'businesses', editingBusiness.id);
 
-        try {
-            await setDoc(businessDocRef, values, { merge: true });
+        setDocumentNonBlocking(businessDocRef, values, { merge: true });
 
-            setBusinesses(currentBusinesses =>
-                currentBusinesses.map(b => b.id === editingBusiness.id ? { ...b, ...values } : b)
-            );
-            toast({
-                title: "Portería Actualizada",
-                description: "Los detalles de la portería han sido guardados.",
-            });
-            handleCloseDialog();
-        } catch (error: any) {
-             console.error("Error updating business:", error);
-            toast({
-                variant: "destructive",
-                title: "Error al actualizar",
-                description: error.message || "No se pudieron guardar los cambios.",
-            });
-        } finally {
-            setIsSaving(false);
-        }
+        // Optimistic update
+        setBusinesses(currentBusinesses =>
+            currentBusinesses.map(b => (b.id === editingBusiness.id ? { ...b, ...values } : b))
+        );
+        toast({
+            title: "Portería Actualizada",
+            description: "Los detalles de la portería han sido guardados.",
+        });
+        handleCloseDialog();
+        setIsSaving(false);
     };
 
     const handleCreateBusiness = async (values: z.infer<typeof createBusinessSchema>) => {
@@ -303,7 +293,7 @@ export default function PorteriasPage() {
                 address: values.address,
                 contactPhone: values.contactPhone,
                 email: values.email,
-                contactName: values.businessName, 
+                contactName: values.contactName, 
                 zone: values.zone,
                 active: true, // New businesses created by admin are active by default
             };
@@ -607,5 +597,3 @@ export default function PorteriasPage() {
         </div>
     );
 }
-
-    
