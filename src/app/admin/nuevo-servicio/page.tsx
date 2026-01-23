@@ -200,6 +200,7 @@ export default function NuevoServicioPage() {
         defaultValues: {
             pickupLocation: "",
             businessId: "",
+            paymentMethod: "Efectivo",
         },
     });
 
@@ -284,7 +285,7 @@ export default function NuevoServicioPage() {
                 title: "Servicio Solicitado",
                 description: "Se ha notificado a los conductores disponibles en la zona.",
             });
-            form.reset({ businessId: '', pickupLocation: '', paymentMethod: '' });
+            form.reset({ businessId: '', pickupLocation: '', paymentMethod: 'Efectivo' });
             setSearchTerm('');
           }).catch ((error: any) => {
             toast({
