@@ -26,10 +26,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
 
 const formSchema = z.object({
   businessId: z.string({ required_error: "Debes seleccionar una portería." }),
+  pickupLocation: z.string().min(5, { message: "El origen debe tener al menos 5 caracteres."}),
   paymentMethod: z.string({ required_error: "Debes seleccionar un método de pago." }),
 });
 
@@ -37,7 +39,6 @@ export default function NuevoServicioPage() {
     const firestore = useFirestore();
     const { toast } = useToast();
     const [isSending, setIsSending] = useState(false);
-    const [selectedBusiness, setSelectedBusiness] = useState<any | null>(null);
 
     const businessesQuery = useMemoFirebase(() =>
         firestore ? collection(firestore, 'businesses') : null
@@ -46,18 +47,19 @@ export default function NuevoServicioPage() {
 
     const form = useForm<z.infer<typeof formSchema>>({
         resolver: zodResolver(formSchema),
+        defaultValues: {
+            pickupLocation: "",
+        },
     });
 
     const selectedBusinessId = form.watch('businessId');
+    const selectedBusiness = businesses?.find(b => b.id === selectedBusinessId);
 
     useEffect(() => {
-        if (selectedBusinessId && businesses) {
-            const business = businesses.find(b => b.id === selectedBusinessId);
-            setSelectedBusiness(business || null);
-        } else {
-            setSelectedBusiness(null);
+        if (selectedBusiness) {
+            form.setValue('pickupLocation', selectedBusiness.address);
         }
-    }, [selectedBusinessId, businesses]);
+    }, [selectedBusiness, form]);
 
 
     async function onSubmit(values: z.infer<typeof formSchema>) {
@@ -65,7 +67,7 @@ export default function NuevoServicioPage() {
             toast({
                 variant: "destructive",
                 title: "Error",
-                description: "No se pudo seleccionar la portería.",
+                description: "No se pudo encontrar la portería seleccionada.",
             });
             return;
         }
@@ -75,7 +77,7 @@ export default function NuevoServicioPage() {
         const newRequest = {
             businessId: selectedBusiness.id,
             businessName: selectedBusiness.name,
-            pickupLocation: selectedBusiness.address,
+            pickupLocation: values.pickupLocation,
             zone: selectedBusiness.zone,
             paymentMethod: values.paymentMethod,
             status: 'pending',
@@ -88,15 +90,14 @@ export default function NuevoServicioPage() {
         try {
             await addDocumentNonBlocking(collection(firestore, 'taxi_requests'), newRequest);
             toast({
-                title: "Servicio Enviado",
-                description: "Se ha notificado a los conductores disponibles.",
+                title: "Servicio Solicitado",
+                description: "Se ha notificado a los conductores disponibles en la zona.",
             });
-            form.reset();
-            setSelectedBusiness(null);
+            form.reset({ businessId: '', pickupLocation: '', paymentMethod: '' });
         } catch (error: any) {
             toast({
                 variant: "destructive",
-                title: "Error al enviar el servicio",
+                title: "Error al solicitar el servicio",
                 description: error.message || "No se pudo crear la solicitud.",
             });
         } finally {
@@ -113,8 +114,8 @@ export default function NuevoServicioPage() {
 
             <Card>
                 <CardHeader>
-                    <CardTitle>Crear Solicitud</CardTitle>
-                    <CardDescription>Selecciona la portería y el método de pago para enviar la solicitud.</CardDescription>
+                    <CardTitle>Solicitar Servicio</CardTitle>
+                    <CardDescription>Selecciona la portería, confirma el origen y el método de pago para enviar la solicitud.</CardDescription>
                 </CardHeader>
                 <CardContent>
                     <Form {...form}>
@@ -142,17 +143,19 @@ export default function NuevoServicioPage() {
                                 )}
                             />
                             
-                            {selectedBusiness && (
-                                <div className="space-y-2 rounded-md border p-4 bg-muted/50">
-                                    <h4 className="font-medium text-sm">Información de Recogida</h4>
-                                    <p className="text-sm text-muted-foreground">
-                                        <span className="font-semibold text-foreground">Dirección:</span> {selectedBusiness.address}
-                                    </p>
-                                    <p className="text-sm text-muted-foreground">
-                                        <span className="font-semibold text-foreground">Zona:</span> {selectedBusiness.zone}
-                                    </p>
-                                </div>
-                            )}
+                            <FormField
+                                control={form.control}
+                                name="pickupLocation"
+                                render={({ field }) => (
+                                    <FormItem>
+                                        <FormLabel>Origen (Dirección de Recogida)</FormLabel>
+                                        <FormControl>
+                                            <Input placeholder="La dirección de la portería se llenará aquí..." {...field} />
+                                        </FormControl>
+                                        <FormMessage />
+                                    </FormItem>
+                                )}
+                            />
 
                             <FormField
                                 control={form.control}
@@ -160,7 +163,7 @@ export default function NuevoServicioPage() {
                                 render={({ field }) => (
                                     <FormItem>
                                         <FormLabel>Método de Pago</FormLabel>
-                                        <Select onValueChange={field.onChange} defaultValue={field.value} disabled={!selectedBusiness}>
+                                        <Select onValueChange={field.onChange} value={field.value}>
                                             <FormControl>
                                                 <SelectTrigger>
                                                     <SelectValue placeholder="Selecciona un método de pago" />
@@ -177,13 +180,13 @@ export default function NuevoServicioPage() {
                                 )}
                             />
 
-                            <Button type="submit" className="w-full" disabled={isSending || !selectedBusiness}>
+                            <Button type="submit" className="w-full" disabled={isSending || !selectedBusinessId}>
                                 {isSending ? (
                                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                                 ) : (
                                     <Send className="mr-2 h-4 w-4" />
                                 )}
-                                Despachar Servicio
+                                Solicitar Servicio
                             </Button>
                         </form>
                     </Form>
