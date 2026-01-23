@@ -470,7 +470,7 @@ export default function PorteriasPage() {
                 </TabsContent>
             </Tabs>
             <Dialog open={!!editingBusiness} onOpenChange={(isOpen) => !isOpen && handleCloseDialog()}>
-                <DialogContent>
+                <DialogContent className="max-h-[90vh] overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle>Editar Portería</DialogTitle>
                         <DialogDescription>
@@ -480,7 +480,7 @@ export default function PorteriasPage() {
                     {editingBusiness && (
                          <Form {...form}>
                             <form onSubmit={form.handleSubmit(handleSaveChanges)}>
-                                <div className="space-y-4 pt-4 max-h-[60vh] overflow-y-auto pr-4">
+                                <div className="space-y-4 pt-4">
                                     <FormField
                                         control={form.control}
                                         name="name"
