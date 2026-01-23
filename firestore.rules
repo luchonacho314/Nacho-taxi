@@ -21,10 +21,10 @@ service cloud.firestore {
     }
     
     function isAdmin() {
-      // Use a direct `get()` and null check, which is more robust for rule evaluation.
-      // It reads the admin document and verifies the 'role' field in a single, reliable step.
-      let adminDoc = get(/databases/$(database)/documents/admins/$(request.auth.uid));
-      return request.auth != null && adminDoc != null && adminDoc.data.role == 'admin';
+      // Checks if the authenticated user is the designated administrator via email.
+      // This is a robust way to check for admin privileges in list queries because it
+      // does not require a cross-collection 'get()' or 'exists()' which are disallowed in 'list' rules.
+      return isSignedIn() && request.auth.token.email == 'admin@example.com';
     }
     
     // APP CONFIG
@@ -47,10 +47,9 @@ service cloud.firestore {
         // An admin can edit any business profile. A business can edit their own.
         allow write: if isAdmin() || isOwner(businessId);
     }
-    // Any signed-in user can list businesses, aligning with the 'get' rule.
-    // Write access is still restricted.
     match /businesses {
-        allow list: if isSignedIn();
+        // Only admins can list all businesses.
+        allow list: if isAdmin();
     }
     
     // TAXI DRIVERS
@@ -68,31 +67,32 @@ service cloud.firestore {
             allow read, create: if isOwner(taxiDriverId);
         }
     }
-    // Any signed-in user can list drivers, aligning with the 'get' rule.
-    // Write access is still restricted.
     match /taxi_drivers {
-        allow list: if isSignedIn();
+        // Only admins can list all drivers.
+        allow list: if isAdmin();
     }
     
     // TAXI REQUESTS
     match /taxi_requests/{taxiRequestId} {
       // GET: A business can get their own requests. A driver can get requests assigned to them or any pending ones. An admin can get all.
-      // This rule is simplified to avoid using get/exists in query validation.
+      // This rule is simplified to avoid using get/exists in query validation for the 'list' equivalent.
       allow get: if (request.auth.uid == resource.data.businessId) ||
                    (request.auth.uid == resource.data.driverId) ||
-                   (resource.data.status == 'pending') || // Allows drivers to see pending, but also any auth user.
+                   (isDriver() && resource.data.status == 'pending') ||
                    isAdmin();
 
       // WRITES (CREATE, UPDATE, DELETE)
       // A business can create a request for themselves.
       allow create: if isBusiness() && request.resource.data.businessId == request.auth.uid;
       
-      // A business can update/delete their own requests. A driver can claim a request or update one assigned to them.
+      // A business can update/delete their own requests. A driver can claim a request or update one assigned to them. An admin can also update.
       allow update: if (isBusiness() && resource.data.businessId == request.auth.uid) || 
                      (isDriver() && resource.data.driverId == request.auth.uid) ||
-                     (isDriver() && resource.data.driverId == null && request.resource.data.driverId == request.auth.uid);
+                     (isDriver() && resource.data.driverId == null && request.resource.data.driverId == request.auth.uid) ||
+                     isAdmin();
 
-      allow delete: if isBusiness() && resource.data.businessId == request.auth.uid;
+      // A business can delete their own request. An admin can delete any request.
+      allow delete: if (isBusiness() && resource.data.businessId == request.auth.uid) || isAdmin();
 
       // Chat messages
       match /messages/{messageId} {
