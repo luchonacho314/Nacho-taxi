@@ -8,7 +8,7 @@ import { Loader2 } from "lucide-react";
 import Link from "next/link";
 import React from "react";
 import { signInWithEmailAndPassword } from 'firebase/auth';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc } from 'firebase/firestore'; // Import getDoc
 import { useAuth, useFirestore } from '@/firebase';
 
 import { Button } from "@/components/ui/button";
@@ -75,8 +75,23 @@ export function LoginForm() {
             name: 'Administrador'
         }, { merge: true });
         
-        router.push("/admin/dashboard");
-        return;
+        // After setting, explicitly get the doc to ensure client is aware of it before navigating.
+        const adminDocSnapshot = await getDoc(adminDocRef);
+
+        if (adminDocSnapshot.exists()) {
+            router.push("/admin/dashboard");
+            return; // Successful admin login
+        } else {
+             // This case should be rare, but handles potential replication delays or issues
+             toast({
+                variant: "destructive",
+                title: "Error de Verificación",
+                description: "No se pudo verificar el rol de administrador. Por favor, intenta iniciar sesión de nuevo.",
+            });
+            await auth.signOut();
+            setIsSubmitting(false);
+            return;
+        }
       }
       
       // For all other users, check which collection their document is in.
