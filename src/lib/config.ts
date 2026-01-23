@@ -1,3 +1,3 @@
 export const AppConfig = {
-  logoUrl: 'https://i.imgur.com/w2n5V0N.png',
+  logoUrl: 'https://placehold.co/200x200/FFFFFF/000000/png?text=Nacho%0Ataxi',
 };
