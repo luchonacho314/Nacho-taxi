@@ -358,16 +358,25 @@ export default function DashboardPage() {
   const handleRejectService = (rejectionMessage = "Buscando el siguiente servicio.") => {
     audioRef.current?.pause();
     if (audioRef.current) audioRef.current.currentTime = 0;
-    
+
     toast({
         title: "Servicio Rechazado",
         description: rejectionMessage,
     });
-    
+
     if (serviceRequest) {
+        // Add to a temporary ignore list so this client doesn't pick it up again immediately
         setIgnoredRequestIds(ids => [...ids, serviceRequest.id]);
+        
+        // Penalize the driver by moving them to the back of the queue
+        if (user && firestore && selectedZone) {
+            const onDutyRef = doc(firestore, 'zones', selectedZone, 'drivers_on_duty', user.uid);
+            // By updating the timestamp, they are moved to the end of the ordered query.
+            updateDocumentNonBlocking(onDutyRef, { startTime: serverTimestamp() });
+        }
     }
 
+    // Reset the UI to its waiting state
     setServiceRequest(null);
     setServiceStage(null);
   };
@@ -580,7 +589,7 @@ export default function DashboardPage() {
                             )}
                         </div>
                         {isTurnoActive && (
-                             <div className="border-4 border-primary rounded-lg p-2 text-center">
+                             <div className="ml-auto border-4 border-primary rounded-lg p-2 text-center">
                                 <p className="text-xs text-muted-foreground">TURNO</p>
                                 {isLoadingTurno ? (
                                     <Loader2 className="h-5 w-5 animate-spin mx-auto" />
