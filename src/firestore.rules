@@ -2,68 +2,38 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+
     // --- Helper Functions ---
-    function isAuth() { return request.auth != null; }
-    function userId() { return request.auth.uid; }
-    
-    // These functions require read access on the respective profile collections.
-    function isAdmin() { return isAuth() && get(/databases/$(database)/documents/admins/$(userId())).data.role == 'admin'; }
-    function isDriver() { return isAuth() && exists(/databases/$(database)/documents/taxi_drivers/$(userId())); }
-    function isBusiness() { return isAuth() && exists(/databases/$(database)/documents/businesses/$(userId())); }
-
-    // --- Profile Rules ---
-    // A user can create, read and update their OWN profile document.
-    // This is the most important rule for a stable login/registration flow.
-    match /admins/{uid}      { allow read, write: if isAuth() && uid == userId(); }
-    match /businesses/{uid}  { allow read, write: if isAuth() && uid == userId(); }
-    match /taxi_drivers/{uid} { allow read, write: if isAuth() && uid == userId(); }
-
-    // --- Admin Full Access Rules ---
-    // If a user is an admin, they can read and write to all main collections.
-    // This rule is checked AFTER the more specific profile rules.
-    match /businesses/{docId} { allow read, write: if isAdmin(); }
-    match /taxi_drivers/{docId}/{path=**} { allow read, write: if isAdmin(); } // Includes subcollections
-    match /payout_requests/{docId} { allow read, write: if isAdmin(); }
-    match /zones/{docId} { allow read, write: if isAdmin(); }
-    match /notifications/{docId} { allow read, write: if isAdmin(); }
-    match /taxi_requests/{docId}/{path=**} { allow read, write: if isAdmin(); } // Includes subcollections
-    
-    // --- App-Specific Rules (for non-admins) ---
-
-    // DRIVERS can read/write their own sub-collections.
-    match /taxi_drivers/{driverId}/{subCollection}/{docId} {
-    	allow read, write: if isDriver() && driverId == userId();
+    function isAuth() {
+      return request.auth != null;
     }
-    
-    // USERS can read shared data like zones and notifications
-    match /zones/{zoneId} { allow read: if isAuth(); }
-    match /notifications/{notifId} { allow read: if isAuth(); }
-
-    // BUSINESSES can create and read their own payout requests.
-    match /payout_requests/{payoutId} {
-        allow read, create: if isBusiness() && request.resource.data.businessId == userId();
+    function isAdmin() {
+      // Check if a document for the user exists in the 'admins' collection.
+      return isAuth() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
 
-    // --- Taxi Request Rules (for non-admins) ---
-    match /taxi_requests/{requestId} {
-      allow get: if 
-        (isBusiness() && resource.data.businessId == userId()) || 
-        (isDriver() && resource.data.driverId == userId()) ||
-        (isDriver() && resource.data.status == 'pending');
-      allow list: if isDriver() || isBusiness();
-      allow create: if isBusiness() && request.resource.data.businessId == userId();
-      allow update: if 
-        (isBusiness() && get(/databases/$(database)/documents/taxi_requests/$(requestId)).data.businessId == userId()) || 
-        isDriver();
-      allow delete: if false;
+    // --- Profile/Role Collection Rules ---
+    // Allow any authenticated user to READ role documents. This is crucial for security rules 
+    // on other collections to be able to check a user's role without failing.
+    // WRITE access is still restricted to the user themselves.
+    match /admins/{userId} {
+      allow read: if isAuth();
+      allow write: if isAuth() && request.auth.uid == userId;
     }
-    
-    // --- Chat Rules (for non-admins) ---
-    match /taxi_requests/{requestId}/messages/{messageId} {
-      allow read, write: if isAuth() && (
-        get(/databases/$(database)/documents/taxi_requests/$(requestId)).data.businessId == userId() ||
-        get(/databases/$(database)/documents/taxi_requests/$(requestId)).data.driverId == userId()
-      );
+    match /businesses/{userId} {
+      allow read: if isAuth();
+      allow write: if isAuth() && request.auth.uid == userId;
+    }
+    match /taxi_drivers/{userId} {
+      allow read: if isAuth();
+      allow write: if isAuth() && request.auth.uid == userId;
+    }
+
+    // --- Admin-Only Full Access ---
+    // The most generic rule is last. If a user is an admin, they get full access
+    // to all other collections not specified above.
+    match /{document=**} {
+      allow read, write: if isAuth() && isAdmin();
     }
   }
 }

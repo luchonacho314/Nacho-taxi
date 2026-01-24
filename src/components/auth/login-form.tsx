@@ -8,7 +8,7 @@ import { Loader2 } from "lucide-react";
 import Link from "next/link";
 import React from "react";
 import { signInWithEmailAndPassword } from 'firebase/auth';
-import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc } from 'firebase/firestore';
 import { useAuth, useFirestore } from '@/firebase';
 
 import { Button } from "@/components/ui/button";
@@ -61,54 +61,44 @@ export function LoginForm() {
     const password = values.password;
 
     try {
+      // 1. Sign in the user
       const userCredential = await signInWithEmailAndPassword(auth, email, password);
       const user = userCredential.user;
 
-      // After successful login, check roles sequentially.
+      // 2. IMPORTANT: Force refresh the token to ensure Firestore rules see the latest auth state.
+      await user.getIdToken(true);
 
-      // 1. Check for Admin
+      // 3. Check for roles sequentially after confirming auth state.
+      
+      // Check for Admin
       const adminRef = doc(firestore, 'admins', user.uid);
-      let adminDoc = await getDoc(adminRef);
-
-      // Special case: if admin@example.com logs in and doesn't have a doc, create it.
-      if (email === 'admin@example.com' && !adminDoc.exists()) {
-        await setDoc(adminRef, {
-            id: user.uid,
-            email: user.email,
-            name: "Admin",
-            role: "admin", // Explicitly set role
-            createdAt: serverTimestamp()
-        });
-        // Re-fetch the document to confirm it exists before navigating
-        adminDoc = await getDoc(adminRef);
+      const adminSnap = await getDoc(adminRef);
+      if (adminSnap.exists()) {
+          router.push("/admin");
+          return;
       }
 
-      if (adminDoc.exists()) {
-        router.push("/admin/dashboard");
-        return;
-      }
-
-      // 2. Check for Business
+      // Check for Business
       const businessRef = doc(firestore, 'businesses', user.uid);
-      const businessDoc = await getDoc(businessRef);
-      if (businessDoc.exists()) {
-        router.push("/business/dashboard");
-        return;
+      const businessSnap = await getDoc(businessRef);
+      if (businessSnap.exists()) {
+          router.push("/business");
+          return;
       }
       
-      // 3. Check for Driver
+      // Check for Driver
       const driverRef = doc(firestore, 'taxi_drivers', user.uid);
-      const driverDoc = await getDoc(driverRef);
-      if (driverDoc.exists()) {
-        router.push("/dashboard");
-        return;
+      const driverSnap = await getDoc(driverRef);
+      if (driverSnap.exists()) {
+          router.push("/dashboard");
+          return;
       }
 
-      // 4. If no role document is found, inform the user.
+      // If no role document is found, it's an error.
       toast({
           variant: "destructive",
-          title: "Error de rol",
-          description: "No se pudo determinar tu rol. Por favor, contacta a soporte si el problema persiste.",
+          title: "Error de Rol",
+          description: "No se ha asignado un rol a tu cuenta. Contacta a soporte.",
       });
       await auth.signOut();
 
