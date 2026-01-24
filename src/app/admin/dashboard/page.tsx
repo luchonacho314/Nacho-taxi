@@ -4,7 +4,19 @@
 import { useFirestore } from '@/firebase';
 import { useToast } from '@/hooks/use-toast';
 import { collection, query, where, getDocs } from 'firebase/firestore';
-import { Loader2, Wallet, Car, CreditCard, DoorOpen } from 'lucide-react';
+import { 
+    Loader2, 
+    Wallet, 
+    CreditCard, 
+    DoorOpen,
+    Building,
+    Users,
+    UserCheck,
+    Send,
+    Clock,
+    XCircle,
+    TrendingUp
+} from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useEffect, useState } from 'react';
 
@@ -26,7 +38,7 @@ function StatCard({ title, value, icon: Icon, isLoading }: { title: string, valu
             </CardHeader>
             <CardContent>
                 {isLoading ? (
-                    <div className="h-8 w-8 flex items-center justify-center">
+                    <div className="h-8 flex items-center">
                         <Loader2 className="h-6 w-6 animate-spin" />
                     </div>
                 ) : (
@@ -41,10 +53,18 @@ export default function AdminDashboardPage() {
     const firestore = useFirestore();
     const { toast } = useToast();
     const [stats, setStats] = useState({
+        // Financial
         totalNetProfit: 0,
         netServiceProfit: 0,
         totalRecharges: 0,
         paymentsToBusinesses: 0,
+        // Operational
+        totalBusinesses: 0,
+        totalDrivers: 0,
+        activeDrivers: 0,
+        totalServices: 0,
+        ongoingServices: 0,
+        cancelledServices: 0,
     });
     const [isLoading, setIsLoading] = useState(true);
 
@@ -53,42 +73,57 @@ export default function AdminDashboardPage() {
             if (!firestore) return;
             setIsLoading(true);
             try {
-                // 1. Fetch completed services to calculate service profit and business payments
-                const requestsQuery = query(collection(firestore, 'taxi_requests'), where('status', '==', 'completed'));
-                const requestsSnap = await getDocs(requestsQuery);
-                const completedServices = requestsSnap.docs.map(doc => doc.data());
+                // 1. Fetch all necessary collections in parallel for efficiency
+                const [
+                    businessesSnap,
+                    driversSnap,
+                    requestsSnap,
+                ] = await Promise.all([
+                    getDocs(collection(firestore, 'businesses')),
+                    getDocs(collection(firestore, 'taxi_drivers')),
+                    getDocs(collection(firestore, 'taxi_requests')),
+                ]);
 
+                // 2. Process drivers data
+                const totalDrivers = driversSnap.size;
+                const activeDrivers = driversSnap.docs.filter(doc => doc.data().available === true).length;
+                
+                // 3. Process businesses data
+                const totalBusinesses = businessesSnap.size;
+
+                // 4. Process requests data
+                const allRequests = requestsSnap.docs.map(doc => doc.data());
+                const totalServices = requestsSnap.size;
+                const ongoingServices = allRequests.filter(r => ['accepted', 'arrived', 'started'].includes(r.status)).length;
+                const cancelledServices = allRequests.filter(r => r.status === 'cancelled').length;
+                const completedServices = allRequests.filter(r => r.status === 'completed');
+                
+                // 5. Calculate service-based financials
                 let totalPlatformCommission = 0;
                 let totalGateFee = 0;
                 
                 completedServices.forEach(service => {
-                    // Fallback to 0 if fields don't exist
                     totalPlatformCommission += service.platformCommission || 0;
-                    totalGateFee += service.gateFee || 900; // Use 900 as fallback
+                    totalGateFee += service.gateFee || 900;
                 });
 
                 const netServiceProfit = totalPlatformCommission - totalGateFee;
                 const paymentsToBusinesses = totalGateFee;
 
-                // 2. Fetch driver transactions to calculate total recharges
-                const driversSnap = await getDocs(collection(firestore, 'taxi_drivers'));
+                // 6. Fetch driver recharges
                 let totalRecharges = 0;
-                
                 const transactionPromises = driversSnap.docs.map(driverDoc => {
-                    // We only sum positive transactions, which represent recharges
                     const transactionsQuery = query(collection(firestore, `taxi_drivers/${driverDoc.id}/transactions`), where('amount', '>', 0));
                     return getDocs(transactionsQuery);
                 });
-                
                 const transactionSnapshots = await Promise.all(transactionPromises);
-
                 transactionSnapshots.forEach(snapshot => {
                     snapshot.forEach(doc => {
                         totalRecharges += doc.data().amount;
                     });
                 });
                 
-                // 3. Calculate total net profit
+                // 7. Calculate total net profit
                 const totalNetProfit = netServiceProfit + totalRecharges;
                 
                 setStats({
@@ -96,6 +131,12 @@ export default function AdminDashboardPage() {
                     netServiceProfit,
                     totalRecharges,
                     paymentsToBusinesses,
+                    totalBusinesses,
+                    totalDrivers,
+                    activeDrivers,
+                    totalServices,
+                    ongoingServices,
+                    cancelledServices,
                 });
 
             } catch (error: any) {
@@ -117,14 +158,23 @@ export default function AdminDashboardPage() {
     return (
         <div className="p-4 space-y-4">
             <div className="space-y-1">
-                <h1 className="text-2xl font-bold font-headline tracking-tight">Panel de Ganancias</h1>
-                <p className="text-muted-foreground">Un resumen financiero de la actividad de la plataforma.</p>
+                <h1 className="text-2xl font-bold font-headline tracking-tight">Dashboard Principal</h1>
+                <p className="text-muted-foreground">Visión general de las métricas operativas y financieras de la plataforma.</p>
             </div>
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-4 grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
+                {/* Financial KPIs */}
                 <StatCard title="Ganancia Total Neta" value={formatCurrency(stats.totalNetProfit)} icon={Wallet} isLoading={isLoading} />
-                <StatCard title="Ganancia Neta por Servicios" value={formatCurrency(stats.netServiceProfit)} icon={Car} isLoading={isLoading} />
+                <StatCard title="Ganancia Neta Servicios" value={formatCurrency(stats.netServiceProfit)} icon={TrendingUp} isLoading={isLoading} />
                 <StatCard title="Ganancia por Recargas" value={formatCurrency(stats.totalRecharges)} icon={CreditCard} isLoading={isLoading} />
                 <StatCard title="Pagos a Porterías" value={formatCurrency(stats.paymentsToBusinesses)} icon={DoorOpen} isLoading={isLoading} />
+                
+                {/* Operational KPIs */}
+                <StatCard title="Porterías" value={stats.totalBusinesses} icon={Building} isLoading={isLoading} />
+                <StatCard title="Conductores" value={stats.totalDrivers} icon={Users} isLoading={isLoading} />
+                <StatCard title="Conductores Activos" value={stats.activeDrivers} icon={UserCheck} isLoading={isLoading} />
+                <StatCard title="Servicios Totales" value={stats.totalServices} icon={Send} isLoading={isLoading} />
+                <StatCard title="Servicios en Curso" value={stats.ongoingServices} icon={Clock} isLoading={isLoading} />
+                <StatCard title="Servicios Cancelados" value={stats.cancelledServices} icon={XCircle} isLoading={isLoading} />
             </div>
 
              <div className="pt-4">
@@ -143,5 +193,3 @@ export default function AdminDashboardPage() {
         </div>
     );
 }
-
-    
