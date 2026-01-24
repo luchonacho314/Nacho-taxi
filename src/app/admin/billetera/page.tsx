@@ -353,6 +353,7 @@ function PayoutRequests() {
     const { toast } = useToast();
     const [requests, setRequests] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(true);
+    const [isClient, setIsClient] = useState(false);
 
     const fetchRequests = async () => {
         if (!firestore) return;
@@ -377,6 +378,10 @@ function PayoutRequests() {
     useEffect(() => {
         fetchRequests();
     }, [firestore, toast]);
+    
+    useEffect(() => {
+        setIsClient(true);
+    }, []);
 
     const handleMarkAsPaid = (requestId: string) => {
         if (!firestore) return;
@@ -419,7 +424,7 @@ function PayoutRequests() {
                         <TableRow key={req.id}>
                             <TableCell className="font-medium">{req.businessName}</TableCell>
                             <TableCell className="text-xs text-muted-foreground text-center">
-                                {req.requestTime ? (
+                                {isClient && req.requestTime ? (
                                     <div className="leading-tight">
                                         <div>{format(req.requestTime.toDate(), 'dd/MM/yyyy')}</div>
                                         <div className="text-[10px] opacity-80">{format(req.requestTime.toDate(), 'hh:mm a')}</div>

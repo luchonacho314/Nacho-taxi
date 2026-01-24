@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useEffect } from 'react';
@@ -26,6 +27,11 @@ export default function ProfilePage() {
   const firestore = useFirestore();
   const driverDocRef = useMemoFirebase(() => user ? doc(firestore, 'taxi_drivers', user.uid) : null, [firestore, user]);
   const { data: driverData, isLoading: isLoadingDriver } = useDoc(driverDocRef);
+  const [isClient, setIsClient] = useState(false);
+
+  useEffect(() => {
+    setIsClient(true);
+  }, []);
 
   const { toast } = useToast();
 
@@ -127,13 +133,13 @@ export default function ProfilePage() {
                             <Calendar className="h-5 w-5"/> Vencimientos
                         </h3>
                         <div className="divide-y rounded-md border">
-                            <ProfileItem 
+                             <ProfileItem 
                                 label="Vencimiento Licencia" 
-                                value={driverData.licenseExpirationDate ? format(new Date(driverData.licenseExpirationDate + 'T00:00:00'), 'dd MMMM, yyyy', { locale: es }) : 'No establecido'} 
+                                value={driverData.licenseExpirationDate ? (isClient ? format(new Date(driverData.licenseExpirationDate + 'T00:00:00'), 'dd MMMM, yyyy', { locale: es }) : '...') : 'No establecido'} 
                             />
                             <ProfileItem 
                                 label="Vencimiento SOAT" 
-                                value={driverData.soatExpirationDate ? format(new Date(driverData.soatExpirationDate + 'T00:00:00'), 'dd MMMM, yyyy', { locale: es }) : 'No establecido'} 
+                                value={driverData.soatExpirationDate ? (isClient ? format(new Date(driverData.soatExpirationDate + 'T00:00:00'), 'dd MMMM, yyyy', { locale: es }) : '...') : 'No establecido'} 
                             />
                         </div>
                     </div>
