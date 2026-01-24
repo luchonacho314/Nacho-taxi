@@ -35,7 +35,7 @@ import { Separator } from "@/components/ui/separator";
 const formSchema = z.object({
   email: z.string().email({ message: "Por favor, introduce un correo electrónico válido." }),
   password: z.string().min(6, { message: "La contraseña debe tener al menos 6 caracteres." }),
-  role: z.enum(["conductor", "negocio"], {
+  role: z.enum(["conductor", "negocio", "admin"], {
     required_error: "Debes seleccionar un tipo de cuenta.",
   }),
   fullName: z.string().optional(),
@@ -77,6 +77,11 @@ const formSchema = z.object({
         }
         if (!data.contactNumber) {
             ctx.addIssue({ code: z.ZodIssueCode.custom, message: "El número de contacto es obligatorio.", path: ['contactNumber'] });
+        }
+    }
+    if (data.role === 'admin') {
+        if (!data.fullName) {
+            ctx.addIssue({ code: z.ZodIssueCode.custom, message: "El nombre completo es obligatorio.", path: ['fullName'] });
         }
     }
 });
@@ -149,6 +154,16 @@ export function RegisterForm() {
             active: true, // New businesses created are active by default
         };
         setDocumentNonBlocking(businessDocRef, businessData, {});
+      } else if (values.role === 'admin') {
+        const adminDocRef = doc(firestore, `admins/${user.uid}`);
+        const adminData = {
+          id: user.uid,
+          name: values.fullName,
+          email: email,
+          role: 'admin',
+          mobileNumber: values.mobileNumber || null,
+        };
+        setDocumentNonBlocking(adminDocRef, adminData, {});
       }
       
       toast({
@@ -229,6 +244,7 @@ export function RegisterForm() {
                     <SelectContent>
                       <SelectItem value="conductor">Conductor</SelectItem>
                       <SelectItem value="negocio">Portería o Negocio</SelectItem>
+                      <SelectItem value="admin">Administrador</SelectItem>
                     </SelectContent>
                   </Select>
                   <FormMessage />
@@ -367,6 +383,33 @@ export function RegisterForm() {
                   )}
                 />
               </>
+            )}
+            
+            {role === 'admin' && (
+                <>
+                  <FormField
+                    control={form.control}
+                    name="fullName"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Nombre completo</FormLabel>
+                        <FormControl><Input placeholder="Nombre del Administrador" {...field} value={field.value ?? ''} /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="mobileNumber"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Número de móvil (Opcional)</FormLabel>
+                        <FormControl><Input placeholder="3001234567" {...field} value={field.value ?? ''} /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </>
             )}
 
             
