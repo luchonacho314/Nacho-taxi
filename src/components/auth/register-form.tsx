@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { createUserWithEmailAndPassword } from 'firebase/auth';
-import { collection, doc } from 'firebase/firestore';
+import { collection, doc, serverTimestamp } from 'firebase/firestore';
 import { useAuth, useFirestore, setDocumentNonBlocking, useCollection, useMemoFirebase } from '@/firebase';
 import { useState } from 'react';
 
@@ -129,39 +129,42 @@ export function RegisterForm() {
         const driverDocRef = doc(firestore, `taxi_drivers/${user.uid}`);
         const driverData = {
           id: user.uid,
+          email: email,
           name: values.fullName,
           licensePlate: values.vehiclePlate,
-          email: email,
-          available: false,
-          currentLocation: "",
-          vehicle: "",
           mobileNumber: values.mobileNumber,
           nationalId: values.nationalId,
           zone: values.driverZone,
           active: false, // Admin must activate them
+          available: false,
+          currentLocation: "",
+          vehicle: "",
+          createdAt: serverTimestamp(),
         };
         setDocumentNonBlocking(driverDocRef, driverData, {});
       } else if (values.role === 'negocio') {
         const businessDocRef = doc(firestore, `businesses/${user.uid}`);
         const businessData = {
             id: user.uid,
+            email: email,
             name: values.businessName,
             address: values.address,
             contactPhone: values.contactNumber,
-            email: email,
             contactName: values.businessName, 
             zone: values.zone,
             active: true, // New businesses created are active by default
+            createdAt: serverTimestamp(),
         };
         setDocumentNonBlocking(businessDocRef, businessData, {});
       } else if (values.role === 'admin') {
         const adminDocRef = doc(firestore, `admins/${user.uid}`);
         const adminData = {
           id: user.uid,
-          name: values.fullName,
           email: email,
+          name: values.fullName,
           role: 'admin',
           mobileNumber: values.mobileNumber || null,
+          createdAt: serverTimestamp(),
         };
         setDocumentNonBlocking(adminDocRef, adminData, {});
       }
