@@ -1,7 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { Building, CreditCard, Home, LogOut, Menu, Moon, Sun, User } from 'lucide-react';
+import { useUser } from '@/firebase';
+import { redirect } from 'next/navigation';
+import { Building, CreditCard, Home, LogOut, Menu, Moon, Sun, User, Loader2 } from 'lucide-react';
 import { MobileFrame } from '@/components/ui/mobile-frame';
 import {
   DropdownMenu,
@@ -20,6 +22,7 @@ export default function BusinessLayout({
   children: React.ReactNode;
 }) {
   const [isDarkMode, setIsDarkMode] = useState(false);
+  const { user, isUserLoading } = useUser();
 
   useEffect(() => {
     const isDark = localStorage.getItem('darkMode') === 'true';
@@ -42,6 +45,18 @@ export default function BusinessLayout({
         return newIsDark;
     });
   }, []);
+
+  if (isUserLoading) {
+      return (
+        <div className="flex h-screen w-full items-center justify-center">
+            <Loader2 className="h-8 w-8 animate-spin" />
+        </div>
+      )
+  }
+
+  if (!user) {
+      redirect('/login');
+  }
 
   return (
      <div className="flex min-h-screen w-full items-center justify-center bg-zinc-100 dark:bg-zinc-950 p-4">

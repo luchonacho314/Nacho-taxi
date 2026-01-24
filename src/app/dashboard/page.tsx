@@ -4,8 +4,9 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { MapPin, LogOut, Moon, Sun, Menu, User, Wallet, History, MessageSquare, Loader2 } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
-import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, orderBy } from 'firebase/firestore';
+import { useUser, useFirestore, useDoc, useCollection, useMemoFirebase, updateDocumentNonBlocking } from '@/firebase';
+import { doc, collection, query, where, getDocs } from 'firebase/firestore';
+import { redirect } from 'next/navigation';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -20,169 +21,227 @@ import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 
 export default function DashboardPage() {
-  const { toast } = useToast();
-  const firestore = useFirestore();
+    const { user, isUserLoading } = useUser();
+    const firestore = useFirestore();
+    const { toast } = useToast();
 
-  const [isDarkMode, setIsDarkMode] = useState(false);
-  const [isTurnoActive, setIsTurnoActive] = useState(false);
-  
-  const driverData = { licensePlate: "...", zone: "...", active: false, licenseExpirationDate: null, soatExpirationDate: null };
-  
-  const [selectedZone, setSelectedZone] = useState<string | undefined>(undefined);
+    const driverDocRef = useMemoFirebase(() => user ? doc(firestore, 'taxi_drivers', user.uid) : null, [firestore, user]);
+    const { data: driverData, isLoading: isLoadingDriver } = useDoc(driverDocRef);
 
-  const { data: zones, isLoading: isLoadingZones } = useCollection(useMemoFirebase(() => firestore ? collection(firestore, 'zones') : null, [firestore]));
+    const { data: zones, isLoading: isLoadingZones } = useCollection(useMemoFirebase(() => firestore ? collection(firestore, 'zones') : null, [firestore]));
 
-  const [showInsufficientBalanceDialog, setShowInsufficientBalanceDialog] = useState(false);
-  const [showExpiredDocumentDialog, setShowExpiredDocumentDialog] = useState(false);
+    const [isDarkMode, setIsDarkMode] = useState(false);
+    const [isTurnoActive, setIsTurnoActive] = useState(driverData?.available || false);
+    const [selectedZone, setSelectedZone] = useState<string | undefined>(undefined);
+    
+    const [showInsufficientBalanceDialog, setShowInsufficientBalanceDialog] = useState(false);
+    const [showExpiredDocumentDialog, setShowExpiredDocumentDialog] = useState(false);
 
-  const toggleDarkMode = useCallback(() => {
-    setIsDarkMode(prev => {
-        const newIsDark = !prev;
-        if (newIsDark) {
-            document.documentElement.classList.add('dark');
-            localStorage.setItem('darkMode', 'true');
-        } else {
-            document.documentElement.classList.remove('dark');
-            localStorage.setItem('darkMode', 'false');
+    useEffect(() => {
+        if (driverData) {
+            setIsTurnoActive(driverData.available || false);
+            if (driverData.zone && !selectedZone) {
+                setSelectedZone(driverData.zone);
+            }
         }
-        return newIsDark;
-    });
-  }, []);
+    }, [driverData, selectedZone]);
+    
+    const toggleDarkMode = useCallback(() => {
+      setIsDarkMode(prev => {
+          const newIsDark = !prev;
+          if (newIsDark) {
+              document.documentElement.classList.add('dark');
+              localStorage.setItem('darkMode', 'true');
+          } else {
+              document.documentElement.classList.remove('dark');
+              localStorage.setItem('darkMode', 'false');
+          }
+          return newIsDark;
+      });
+    }, []);
 
-  useEffect(() => {
-    const isDark = localStorage.getItem('darkMode') === 'true';
-    if (isDark) {
-      document.documentElement.classList.add('dark');
-    }
-    setIsDarkMode(isDark);
-  }, []);
-  
-  useEffect(() => {
-      if (driverData?.zone && !selectedZone) {
-          setSelectedZone(driverData.zone);
+    useEffect(() => {
+      const isDark = localStorage.getItem('darkMode') === 'true';
+      if (isDark) {
+        document.documentElement.classList.add('dark');
       }
-  }, [driverData, selectedZone]);
-  
-  const handleTurnoChange = (checked: boolean) => {
-    toast({ variant: "destructive", title: "Función Desactivada", description: "El inicio de sesión está en mantenimiento. No es posible iniciar turno."});
-    setIsTurnoActive(false); // Always keep it off
-  };
+      setIsDarkMode(isDark);
+    }, []);
 
-  const handleZoneChange = (newZone: string) => {
-    setSelectedZone(newZone);
-  };
-  
-  return (
-    <div className="flex min-h-screen w-full items-center justify-center bg-zinc-100 dark:bg-zinc-950 p-4">
-      <MobileFrame>
-            <div className="relative flex h-full w-full flex-col">
-            <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between border-b bg-card px-4">
-                <div>
-                <div className="inline-block rounded-full border-2 border-double border-foreground px-3 py-1">
-                    <h1 className="text-lg font-semibold font-headline leading-none">{driverData?.licensePlate || '...'}</h1>
-                </div>
-                </div>
-                <div className="flex items-center gap-4">
-                <Switch id="turno-switch" checked={isTurnoActive} onCheckedChange={handleTurnoChange} aria-label="Activar o desactivar turno" />
-                <DropdownMenu>
-                    <DropdownMenuTrigger asChild><Button variant="ghost" size="icon"><Menu className="h-5 w-5" /><span className="sr-only">Abrir menú</span></Button></DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                    <DropdownMenuLabel>Mi Cuenta</DropdownMenuLabel>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem asChild><Link href="/dashboard/profile"><User className="mr-2 h-4 w-4" /><span>Perfil</span></Link></DropdownMenuItem>
-                    <DropdownMenuItem asChild><Link href="/dashboard/wallet"><Wallet className="mr-2 h-4 w-4" /><span>Billetera</span></Link></DropdownMenuItem>
-                    <DropdownMenuItem asChild><Link href="/dashboard/history"><History className="mr-2 h-4 w-4" /><span>Historial</span></Link></DropdownMenuItem>
-                    <DropdownMenuItem asChild><Link href="/dashboard/messages"><MessageSquare className="mr-2 h-4 w-4" /><span>Mensajes</span></Link></DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={toggleDarkMode}>{isDarkMode ? <Sun className="mr-2 h-4 w-4" /> : <Moon className="mr-2 h-4 w-4" />}<span>{isDarkMode ? 'Modo Claro' : 'Modo Oscuro'}</span></DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem asChild><a href="/login"><LogOut className="mr-2 h-4 w-4" /><span>Cerrar Sesión</span></a></DropdownMenuItem>
-                    </DropdownMenuContent>
-                </DropdownMenu>
-                </div>
-            </header>
+    const handleTurnoChange = async (checked: boolean) => {
+        if (!user || !driverData || !firestore) return;
 
-            <main className="flex-1 overflow-y-auto p-4">
-                <Card className="w-full border-none shadow-none">
-                <CardHeader className="px-0">
-                    <CardTitle className="text-xl font-headline">Control de Turno</CardTitle>
-                </CardHeader>
-                <CardContent className="grid gap-6 px-0">
-                    <div className="flex items-center justify-between rounded-lg border-2 border-double border-foreground p-4">
-                        <div className="flex items-center space-x-3">
-                            <span className="relative flex h-3 w-3">
-                            {isTurnoActive && <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>}
-                            <span className={`relative inline-flex rounded-full h-3 w-3 ${isTurnoActive ? 'bg-primary' : 'bg-muted-foreground'}`}></span>
-                            </span>
-                            {isTurnoActive ? (
-                                <div>
-                                    <p className="text-xs text-muted-foreground">BUSCANDO EN</p>
-                                    <p className="text-lg font-bold">{selectedZone}</p>
-                                </div>
-                            ) : (
-                            <p className="font-medium">Fuera de línea</p>
-                            )}
+        // 1. Check if driver account is active
+        if (!driverData.active) {
+            toast({ variant: "destructive", title: "Cuenta Inactiva", description: "Tu cuenta ha sido desactivada. Contacta al administrador."});
+            return;
+        }
+
+        // 2. Check for balance (example: must have positive balance)
+        const transactionsSnapshot = await getDocs(collection(firestore, `taxi_drivers/${user.id}/transactions`));
+        const balance = transactionsSnapshot.docs.reduce((acc, doc) => acc + (doc.data().amount || 0), 0);
+        if (balance <= 0 && checked) {
+            setShowInsufficientBalanceDialog(true);
+            return;
+        }
+
+        // 3. Check for expired documents
+        const today = new Date();
+        today.setHours(0,0,0,0);
+        const licenseExpired = driverData.licenseExpirationDate && new Date(driverData.licenseExpirationDate + 'T00:00:00') < today;
+        const soatExpired = driverData.soatExpirationDate && new Date(driverData.soatExpirationDate + 'T00:00:00') < today;
+
+        if ((licenseExpired || soatExpired) && checked) {
+            if(driverData.active) {
+               updateDocumentNonBlocking(driverDocRef!, { active: false });
+            }
+            setShowExpiredDocumentDialog(true);
+            return;
+        }
+
+        // 4. Update status
+        updateDocumentNonBlocking(driverDocRef!, { available: checked, zone: selectedZone });
+        setIsTurnoActive(checked);
+        toast({
+            title: `Turno ${checked ? 'Iniciado' : 'Finalizado'}`,
+            description: checked ? `Ahora estás visible en la zona ${selectedZone}.` : 'Ya no recibirás solicitudes.',
+        });
+    };
+
+    const handleZoneChange = (newZone: string) => {
+        setSelectedZone(newZone);
+        if (isTurnoActive && driverDocRef) {
+            updateDocumentNonBlocking(driverDocRef, { zone: newZone });
+            toast({
+                title: "Zona Actualizada",
+                description: `Te has movido a la zona ${newZone}.`
+            });
+        }
+    };
+    
+    if (isUserLoading || isLoadingDriver) {
+        return (
+             <div className="flex min-h-screen w-full items-center justify-center bg-zinc-100 dark:bg-zinc-950 p-4">
+                <Loader2 className="h-8 w-8 animate-spin" />
+            </div>
+        )
+    }
+
+    if (!user) {
+        redirect('/login');
+    }
+  
+    return (
+        <div className="flex min-h-screen w-full items-center justify-center bg-zinc-100 dark:bg-zinc-950 p-4">
+        <MobileFrame>
+                <div className="relative flex h-full w-full flex-col">
+                <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between border-b bg-card px-4">
+                    <div>
+                    <div className="inline-block rounded-full border-2 border-double border-foreground px-3 py-1">
+                        <h1 className="text-lg font-semibold font-headline leading-none">{driverData?.licensePlate || '...'}</h1>
+                    </div>
+                    </div>
+                    <div className="flex items-center gap-4">
+                    <Switch id="turno-switch" checked={isTurnoActive} onCheckedChange={handleTurnoChange} aria-label="Activar o desactivar turno" />
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild><Button variant="ghost" size="icon"><Menu className="h-5 w-5" /><span className="sr-only">Abrir menú</span></Button></DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                        <DropdownMenuLabel>Mi Cuenta</DropdownMenuLabel>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem asChild><Link href="/dashboard/profile"><User className="mr-2 h-4 w-4" /><span>Perfil</span></Link></DropdownMenuItem>
+                        <DropdownMenuItem asChild><Link href="/dashboard/wallet"><Wallet className="mr-2 h-4 w-4" /><span>Billetera</span></Link></DropdownMenuItem>
+                        <DropdownMenuItem asChild><Link href="/dashboard/history"><History className="mr-2 h-4 w-4" /><span>Historial</span></Link></DropdownMenuItem>
+                        <DropdownMenuItem asChild><Link href="/dashboard/messages"><MessageSquare className="mr-2 h-4 w-4" /><span>Mensajes</span></Link></DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem onClick={toggleDarkMode}>{isDarkMode ? <Sun className="mr-2 h-4 w-4" /> : <Moon className="mr-2 h-4 w-4" />}<span>{isDarkMode ? 'Modo Claro' : 'Modo Oscuro'}</span></DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem asChild><Link href="/login"><LogOut className="mr-2 h-4 w-4" /><span>Cerrar Sesión</span></Link></DropdownMenuItem>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                    </div>
+                </header>
+
+                <main className="flex-1 overflow-y-auto p-4">
+                    <Card className="w-full border-none shadow-none">
+                    <CardHeader className="px-0">
+                        <CardTitle className="text-xl font-headline">Control de Turno</CardTitle>
+                    </CardHeader>
+                    <CardContent className="grid gap-6 px-0">
+                        <div className="flex items-center justify-between rounded-lg border-2 border-double border-foreground p-4">
+                            <div className="flex items-center space-x-3">
+                                <span className="relative flex h-3 w-3">
+                                {isTurnoActive && <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>}
+                                <span className={`relative inline-flex rounded-full h-3 w-3 ${isTurnoActive ? 'bg-primary' : 'bg-muted-foreground'}`}></span>
+                                </span>
+                                {isTurnoActive ? (
+                                    <div>
+                                        <p className="text-xs text-muted-foreground">BUSCANDO EN</p>
+                                        <p className="text-lg font-bold">{selectedZone}</p>
+                                    </div>
+                                ) : (
+                                <p className="font-medium">Fuera de línea</p>
+                                )}
+                            </div>
                         </div>
-                    </div>
-                    
-                    <Separator />
-                    
-                    <div className="grid gap-2">
-                    <Label htmlFor="zone-select" className="flex items-center gap-2 text-base"><MapPin className="text-muted-foreground" /><span>Zona de Trabajo</span></Label>
-                    <Select
-                        value={selectedZone}
-                        onValueChange={handleZoneChange}
-                        disabled={isLoadingZones || isTurnoActive}
-                    >
-                        <SelectTrigger id="zone-select">
-                            <SelectValue placeholder="Selecciona una zona..." />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {isLoadingZones && <SelectItem value="loading" disabled>Cargando zonas...</SelectItem>}
-                            {zones?.map((zone) => (
-                                <SelectItem key={zone.id} value={zone.name}>
-                                    {zone.name}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
-                    <p className="text-sm text-muted-foreground">Elige tu zona para empezar a recibir solicitudes.</p>
-                    </div>
+                        
+                        <Separator />
+                        
+                        <div className="grid gap-2">
+                        <Label htmlFor="zone-select" className="flex items-center gap-2 text-base"><MapPin className="text-muted-foreground" /><span>Zona de Trabajo</span></Label>
+                        <Select
+                            value={selectedZone}
+                            onValueChange={handleZoneChange}
+                            disabled={isLoadingZones || isTurnoActive}
+                        >
+                            <SelectTrigger id="zone-select">
+                                <SelectValue placeholder="Selecciona una zona..." />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {isLoadingZones && <SelectItem value="loading" disabled>Cargando zonas...</SelectItem>}
+                                {zones?.map((zone) => (
+                                    <SelectItem key={zone.id} value={zone.name}>
+                                        {zone.name}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                        <p className="text-sm text-muted-foreground">Elige tu zona para empezar a recibir solicitudes.</p>
+                        </div>
 
-                    {isTurnoActive && (
-                        <p className="text-sm text-center text-muted-foreground py-8">Esperando nueva solicitud de servicio...</p>
-                    )}
-                </CardContent>
-                </Card>
-            </main>
+                        {isTurnoActive && (
+                            <p className="text-sm text-center text-muted-foreground py-8">Esperando nueva solicitud de servicio...</p>
+                        )}
+                    </CardContent>
+                    </Card>
+                </main>
 
-            <div className="absolute inset-0 z-50 pointer-events-none">
-                <AlertDialog open={showInsufficientBalanceDialog} onOpenChange={setShowInsufficientBalanceDialog}>
-                    <AlertDialogContent className="pointer-events-auto">
-                        <AlertDialogHeader><AlertDialogTitle>Saldo Insuficiente</AlertDialogTitle><AlertDialogDescription>Debes recargar para poder recibir servicios.</AlertDialogDescription></AlertDialogHeader>
-                        <AlertDialogFooter>
-                            <AlertDialogCancel asChild><Button variant="outline">Cerrar</Button></AlertDialogCancel>
-                            <Button asChild><Link href="/dashboard/wallet">Ir a Billetera</Link></Button>
-                        </AlertDialogFooter>
-                    </AlertDialogContent>
-                </AlertDialog>
-                <AlertDialog open={showExpiredDocumentDialog} onOpenChange={setShowExpiredDocumentDialog}>
-                    <AlertDialogContent className="pointer-events-auto">
-                        <AlertDialogHeader>
-                            <AlertDialogTitle>Documento Vencido</AlertDialogTitle>
-                            <AlertDialogDescription>
-                                Un documento ha vencido. Tu cuenta ha sido puesta inactiva. No podrás recibir servicios hasta que actualices tus documentos.
-                            </AlertDialogDescription>
-                        </AlertDialogHeader>
-                        <AlertDialogFooter>
-                            <AlertDialogCancel asChild><Button variant="outline">Cerrar</Button></AlertDialogCancel>
-                            <Button asChild><Link href="/dashboard/profile">Actualizar Perfil</Link></Button>
-                        </AlertDialogFooter>
-                    </AlertDialogContent>
-                </AlertDialog>
-            </div>
-            </div>
-      </MobileFrame>
-    </div>
-  );
+                <div className="absolute inset-0 z-50 pointer-events-none">
+                    <AlertDialog open={showInsufficientBalanceDialog} onOpenChange={setShowInsufficientBalanceDialog}>
+                        <AlertDialogContent className="pointer-events-auto">
+                            <AlertDialogHeader><AlertDialogTitle>Saldo Insuficiente</AlertDialogTitle><AlertDialogDescription>Debes recargar para poder recibir servicios.</AlertDialogDescription></AlertDialogHeader>
+                            <AlertDialogFooter>
+                                <AlertDialogCancel asChild><Button variant="outline">Cerrar</Button></AlertDialogCancel>
+                                <Button asChild><Link href="/dashboard/wallet">Ir a Billetera</Link></Button>
+                            </AlertDialogFooter>
+                        </AlertDialogContent>
+                    </AlertDialog>
+                    <AlertDialog open={showExpiredDocumentDialog} onOpenChange={setShowExpiredDocumentDialog}>
+                        <AlertDialogContent className="pointer-events-auto">
+                            <AlertDialogHeader>
+                                <AlertDialogTitle>Documento Vencido</AlertDialogTitle>
+                                <AlertDialogDescription>
+                                    Un documento ha vencido. Tu cuenta ha sido puesta inactiva. No podrás recibir servicios hasta que actualices tus documentos.
+                                </AlertDialogDescription>
+                            </AlertDialogHeader>
+                            <AlertDialogFooter>
+                                <AlertDialogCancel asChild><Button variant="outline">Cerrar</Button></AlertDialogCancel>
+                                <Button asChild><Link href="/dashboard/profile">Actualizar Perfil</Link></Button>
+                            </AlertDialogFooter>
+                        </AlertDialogContent>
+                    </AlertDialog>
+                </div>
+                </div>
+        </MobileFrame>
+        </div>
+    );
 }

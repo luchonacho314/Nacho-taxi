@@ -2,13 +2,99 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // --- TEMPORARY PUBLIC ACCESS ---
-    // The entire database is temporarily open for read/write access
-    // to allow for development while the login system is being reworked.
-    // This is NOT secure and should be replaced with granular rules
-    // once authentication is re-enabled.
-    match /{document=**} {
-      allow read, write: if true;
+
+    // --- Helper Functions ---
+    function isAuth() {
+      return request.auth != null;
     }
+    function isAdmin() {
+      // Check if a document for the user exists in the 'admins' collection.
+      return isAuth() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+    function isDriver() {
+      return isAuth() && exists(/databases/$(database)/documents/taxi_drivers/$(request.auth.uid));
+    }
+     function isBusiness() {
+      return isAuth() && exists(/databases/$(database)/documents/businesses/$(request.auth.uid));
+    }
+
+    // --- Profile/Role Collection Rules ---
+    // Allow any authenticated user to READ role documents. This is crucial for security rules 
+    // on other collections to be able to check a user's role without failing.
+    // WRITE access is still restricted to the user themselves.
+    match /admins/{userId} {
+      allow read: if isAuth();
+      allow write: if isAuth() && request.auth.uid == userId;
+      allow create: if isAuth() && isAdmin(); // Only admins can create other admins
+    }
+    match /businesses/{userId} {
+      allow read: if isAuth();
+      // Allow user to update their own business profile
+      // Allow Admin to also update any business profile
+      allow write: if isAuth() && (request.auth.uid == userId || isAdmin());
+      // Public users and admins can create business accounts
+      allow create: if isAuth();
+    }
+    match /taxi_drivers/{userId} {
+      allow read: if isAuth();
+      // Allow user to update their own driver profile
+      // Allow Admin to also update any driver profile
+      allow write: if isAuth() && (request.auth.uid == userId || isAdmin());
+       // Public users and admins can create driver accounts
+      allow create: if isAuth();
+    }
+
+    // --- Taxi Requests ---
+    match /taxi_requests/{requestId} {
+      // Allow business to create a request
+      allow create: if isAuth() && (isBusiness() || isAdmin());
+      // Allow business to cancel their own requests
+      // Allow assigned driver to update status
+      // Allow Admin to update anything
+      allow update: if isAuth() && (
+        (isBusiness() && resource.data.businessId == request.auth.uid) ||
+        (isDriver() && resource.data.driverId == request.auth.uid) ||
+        isAdmin()
+      );
+      // Allow business to see their own requests
+      // Allow any active driver to see available requests
+      // Allow admin to see all requests
+      allow read: if isAuth() && (
+        (isBusiness() && resource.data.businessId == request.auth.uid) ||
+        (isDriver() && get(/databases/$(database)/documents/taxi_drivers/$(request.auth.uid)).data.active == true) ||
+        isAdmin()
+      );
+    }
+    
+    // --- Chat Messages for a request ---
+    match /taxi_requests/{requestId}/messages/{messageId} {
+       allow read, write: if isAuth() && (
+         get(/databases/$(database)/documents/taxi_requests/$(requestId)).data.businessId == request.auth.uid ||
+         get(/databases/$(database)/documents/taxi_requests/$(requestId)).data.driverId == request.auth.uid ||
+         isAdmin()
+       );
+    }
+
+    // --- Driver-specific sub-collections ---
+    match /taxi_drivers/{driverId}/{subcollection}/{documentId} {
+      allow read, write: if isAuth() && (request.auth.uid == driverId || isAdmin());
+    }
+
+    // --- Admin-only collections ---
+    match /zones/{zoneId} {
+      allow read, write: if isAuth() && isAdmin();
+    }
+    match /notifications/{notificationId} {
+       allow read, write: if isAuth() && isAdmin();
+    }
+    match /payout_requests/{payoutId} {
+       allow read, write: if isAuth() && isAdmin();
+    }
+
+    // --- Business payout requests (Business can create, admin can manage)
+     match /payout_requests/{payoutRequestId} {
+        allow create: if isAuth() && isBusiness() && request.resource.data.businessId == request.auth.uid;
+        allow read, update: if isAuth() && isAdmin();
+     }
   }
 }

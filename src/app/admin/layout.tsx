@@ -1,9 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, redirect } from 'next/navigation';
 import { useEffect, useState, useCallback } from 'react';
-import { Building, Car, CreditCard, Home, MessageSquare, Menu, Sun, Moon, LogOut, Settings, Send } from 'lucide-react';
+import { Building, Car, CreditCard, Home, MessageSquare, Menu, Sun, Moon, LogOut, Settings, Send, Loader2 } from 'lucide-react';
 import { MobileFrame } from '@/components/ui/mobile-frame';
 import { cn } from '@/lib/utils';
 import {
@@ -14,6 +14,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Button } from '@/components/ui/button';
+import { useUser } from '@/firebase';
+
 
 const menuItems = [
   { href: '/admin/dashboard', label: 'Panel', icon: Home },
@@ -32,6 +34,7 @@ export default function AdminLayout({
 }) {
   const pathname = usePathname();
   const [isDarkMode, setIsDarkMode] = useState(false);
+  const { user, isUserLoading } = useUser();
 
   useEffect(() => {
     const isDark = localStorage.getItem('darkMode') === 'true';
@@ -56,6 +59,18 @@ export default function AdminLayout({
         return newIsDark;
     });
   }, []);
+
+  if (isUserLoading) {
+      return (
+        <div className="flex h-screen w-full items-center justify-center">
+            <Loader2 className="h-8 w-8 animate-spin" />
+        </div>
+      )
+  }
+
+  if (!user) {
+      redirect('/login');
+  }
 
   return (
      <>
