@@ -9,8 +9,16 @@ service cloud.firestore {
     function isDriver() { return isAuth() && exists(/databases/$(database)/documents/taxi_drivers/$(userId())); }
     function isBusiness() { return isAuth() && exists(/databases/$(database)/documents/businesses/$(userId())); }
 
-    // --- Global Admin Rule ---
-    // Admins can read and write anything.
+    // --- TEMPORARY PUBLIC ACCESS ---
+    // To allow admin panel development while login is disabled.
+    match /businesses/{businessId} {
+      allow read, write: if true;
+    }
+    match /zones/{zoneId} {
+      allow read, write: if true;
+    }
+
+    // --- Global Admin Rule (for when auth is re-enabled) ---
     match /{document=**} {
       allow read, write: if isAdmin();
     }
@@ -18,7 +26,6 @@ service cloud.firestore {
     // --- Profile Rules ---
     // Users can read/write their own profile.
     match /admins/{uid}      { allow read, write: if isAuth() && uid == userId(); }
-    match /businesses/{uid}  { allow read, write: if isAuth() && uid == userId(); }
     
     // DRIVERS: allow any authenticated user to READ driver profiles (for exists() checks),
     // but only the driver themselves can WRITE to their profile.
@@ -35,14 +42,7 @@ service cloud.firestore {
     
     // --- General Collections ---
     // Any authenticated user can read zones and notifications.
-    match /zones/{zoneId} { allow read: if isAuth(); }
     match /notifications/{notifId} { allow read: if isAuth(); }
-
-    // Drivers can write their presence to the on_duty collection.
-    match /zones/{zoneId}/drivers_on_duty/{driverId} {
-      allow read: if isAuth();
-      allow write: if isAuth() && driverId == userId();
-    }
 
     // Businesses can create and read their own payout requests.
     match /payout_requests/{payoutId} {
