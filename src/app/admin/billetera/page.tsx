@@ -243,7 +243,6 @@ function BusinessesWallet() {
     const [businessesWithBalance, setBusinessesWithBalance] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [payoutRequests, setPayoutRequests] = useState<any[]>([]);
-    const SERVICE_COMMISSION = 900;
 
     useEffect(() => {
         if (!firestore) return;
@@ -251,27 +250,30 @@ function BusinessesWallet() {
         const fetchBusinessesData = async () => {
             setIsLoading(true);
             try {
-                const businessesSnapshot = await getDocs(collection(firestore, 'businesses'));
-                const businessesData = businessesSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-
-                const requestsSnapshot = await getDocs(query(collection(firestore, 'taxi_requests'), where('status', '==', 'completed')));
+                const [businessesSnapshot, requestsSnapshot, payoutSnapshot] = await Promise.all([
+                    getDocs(collection(firestore, 'businesses')),
+                    getDocs(query(collection(firestore, 'taxi_requests'), where('status', '==', 'completed'))),
+                    getDocs(query(collection(firestore, 'payout_requests'), where('status', '==', 'pending')))
+                ]);
                 
-                const businessServiceCounts = requestsSnapshot.docs.reduce((acc, doc) => {
-                    const businessId = doc.data().businessId;
+                const businessesData = businessesSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                
+                const businessBalances = requestsSnapshot.docs.reduce((acc, doc) => {
+                    const serviceData = doc.data();
+                    const businessId = serviceData.businessId;
                     if (businessId) {
-                        acc[businessId] = (acc[businessId] || 0) + 1;
+                        const fee = serviceData.gateFee ?? 900;
+                        acc[businessId] = (acc[businessId] || 0) + fee;
                     }
                     return acc;
                 }, {} as Record<string, number>);
 
-                const payoutQuery = query(collection(firestore, 'payout_requests'), where('status', '==', 'pending'));
-                const payoutSnapshot = await getDocs(payoutQuery);
                 const pendingPayouts = payoutSnapshot.docs.map(doc => doc.data());
                 setPayoutRequests(pendingPayouts);
 
                 const businessesWithBalanceData = businessesData.map(biz => ({
                     ...biz,
-                    balance: (businessServiceCounts[biz.id] || 0) * SERVICE_COMMISSION,
+                    balance: businessBalances[biz.id] || 0,
                     hasPendingPayout: pendingPayouts.some(p => p.businessId === biz.id)
                 }));
                 
@@ -505,3 +507,5 @@ export default function BilleteraPage() {
         </div>
     );
 }
+
+    

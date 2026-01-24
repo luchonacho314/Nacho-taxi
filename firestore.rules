@@ -87,14 +87,16 @@ service cloud.firestore {
     match /notifications/{notificationId} {
        allow read, write: if isAuth() && isAdmin();
     }
-    match /payout_requests/{payoutId} {
+    match /platform_settings/{settingsId} {
        allow read, write: if isAuth() && isAdmin();
     }
 
     // --- Business payout requests (Business can create, admin can manage)
      match /payout_requests/{payoutRequestId} {
         allow create: if isAuth() && isBusiness() && request.resource.data.businessId == request.auth.uid;
-        allow read, update: if isAuth() && isAdmin();
+        allow read, update, delete: if isAuth() && isAdmin();
      }
   }
 }
+
+    

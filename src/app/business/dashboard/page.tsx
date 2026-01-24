@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
@@ -6,7 +7,7 @@ import { useForm } from 'react-hook-form';
 import * as z from 'zod';
 import { formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { collection, query, where, serverTimestamp, orderBy, getDocs, doc, updateDoc } from 'firebase/firestore';
+import { collection, query, where, serverTimestamp, orderBy, getDocs, doc, updateDoc, getDoc } from 'firebase/firestore';
 import { Clock, CarTaxiFront, Plus, Loader2, MessageSquare, X } from 'lucide-react';
 
 import { useUser, useFirestore, addDocumentNonBlocking, updateDocumentNonBlocking, useCollection, useMemoFirebase, useDoc } from '@/firebase';
@@ -84,6 +85,7 @@ export default function BusinessDashboardPage() {
   const [selectedService, setSelectedService] = useState<any | null>(null);
   const [showCancelDialog, setShowCancelDialog] = useState(false);
   const [requestToCancel, setRequestToCancel] = useState<any | null>(null);
+  const [settings, setSettings] = useState({ platformCommission: 2000, gateFee: 900 });
 
   const requestsQuery = useMemoFirebase(() =>
       (user && firestore)
@@ -91,6 +93,22 @@ export default function BusinessDashboardPage() {
           : null
   , [user, firestore]);
   const { data: taxiRequests, isLoading: isLoadingRequests } = useCollection(requestsQuery);
+
+  useEffect(() => {
+    if (!firestore) return;
+    const fetchSettings = async () => {
+        const settingsDocRef = doc(firestore, 'platform_settings', 'main');
+        const settingsSnap = await getDoc(settingsDocRef);
+        if (settingsSnap.exists()) {
+            const data = settingsSnap.data();
+            setSettings({
+                platformCommission: data.defaultPlatformCommission || 2000,
+                gateFee: data.defaultGateFee || 900
+            });
+        }
+    }
+    fetchSettings();
+  }, [firestore]);
 
   const handleCancelRequest = (service: any) => {
     setRequestToCancel(service);
@@ -141,8 +159,8 @@ export default function BusinessDashboardPage() {
       driverId: null,
       driverName: null,
       driverVehiclePlate: null,
-      platformCommission: 2000,
-      gateFee: 900,
+      platformCommission: settings.platformCommission,
+      gateFee: settings.gateFee,
     };
 
     addDocumentNonBlocking(collection(firestore, 'taxi_requests'), newRequest);
@@ -309,4 +327,5 @@ export default function BusinessDashboardPage() {
   );
 }
 
+    
     

@@ -2,7 +2,7 @@
 "use client";
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { useFirestore, useCollection, useMemoFirebase, addDocumentNonBlocking, updateDocumentNonBlocking, deleteDocumentNonBlocking } from '@/firebase';
+import { useFirestore, useCollection, useMemoFirebase, addDocumentNonBlocking, updateDocumentNonBlocking, deleteDocumentNonBlocking, useDoc, setDocumentNonBlocking } from '@/firebase';
 import { collection, doc } from 'firebase/firestore';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -33,6 +33,7 @@ import {
 import {
   Form,
   FormControl,
+  FormDescription as Fd,
   FormField,
   FormItem,
   FormLabel,
@@ -232,6 +233,116 @@ function ZoneManager() {
 }
 
 
+const commissionSchema = z.object({
+  platformCommission: z.coerce.number().min(0, "La comisión no puede ser negativa."),
+  gateFee: z.coerce.number().min(0, "La tarifa no puede ser negativa."),
+});
+
+function CommissionManager() {
+    const firestore = useFirestore();
+    const { toast } = useToast();
+    
+    const settingsDocRef = useMemoFirebase(() => firestore ? doc(firestore, 'platform_settings', 'main') : null, [firestore]);
+    const { data: settings, isLoading, error } = useDoc(settingsDocRef);
+
+    const [isSubmitting, setIsSubmitting] = useState(false);
+
+    const form = useForm<z.infer<typeof commissionSchema>>({
+        resolver: zodResolver(commissionSchema),
+        defaultValues: {
+            platformCommission: 2000,
+            gateFee: 900
+        },
+    });
+
+    useEffect(() => {
+        if (settings) {
+            form.reset({
+                platformCommission: settings.defaultPlatformCommission,
+                gateFee: settings.defaultGateFee,
+            });
+        }
+    }, [settings, form]);
+
+    useEffect(() => {
+        if(error) {
+            toast({
+                variant: 'destructive',
+                title: 'Error al cargar configuración',
+                description: 'No se pudo cargar la configuración de comisiones.'
+            })
+        }
+    },[error, toast]);
+
+    const handleSaveChanges = (values: z.infer<typeof commissionSchema>) => {
+        if (!firestore) return;
+        setIsSubmitting(true);
+        const dataToUpdate = {
+            defaultPlatformCommission: values.platformCommission,
+            defaultGateFee: values.gateFee
+        };
+        // Using setDoc with merge to create if it doesn't exist
+        setDocumentNonBlocking(settingsDocRef!, dataToUpdate, { merge: true });
+        toast({ title: 'Configuración Guardada', description: 'Las comisiones han sido actualizadas.' });
+        setIsSubmitting(false);
+    };
+
+    return (
+        <Card>
+            <CardHeader>
+                <CardTitle>Comisiones y Tarifas</CardTitle>
+                <CardDescription>
+                    Ajusta los valores por defecto para la comisión de la plataforma y la tarifa de portería por cada servicio.
+                </CardDescription>
+            </CardHeader>
+            <CardContent>
+                {isLoading ? (
+                    <div className="flex justify-center items-center h-24">
+                        <Loader2 className="h-6 w-6 animate-spin" />
+                    </div>
+                ) : (
+                    <Form {...form}>
+                        <form onSubmit={form.handleSubmit(handleSaveChanges)} className="space-y-4">
+                            <FormField
+                                control={form.control}
+                                name="platformCommission"
+                                render={({ field }) => (
+                                    <FormItem>
+                                        <FormLabel>Comisión de Plataforma por Servicio (COP)</FormLabel>
+                                        <FormControl>
+                                            <Input type="number" placeholder="Ej: 2000" {...field} />
+                                        </FormControl>
+                                        <Fd>Lo que la plataforma cobra al conductor por un servicio.</Fd>
+                                        <FormMessage />
+                                    </FormItem>
+                                )}
+                            />
+                            <FormField
+                                control={form.control}
+                                name="gateFee"
+                                render={({ field }) => (
+                                    <FormItem>
+                                        <FormLabel>Tarifa para Porterías por Servicio (COP)</FormLabel>
+                                        <FormControl>
+                                            <Input type="number" placeholder="Ej: 900" {...field} />
+                                        </FormControl>
+                                        <Fd>Lo que la plataforma paga a la portería por un servicio.</Fd>
+                                        <FormMessage />
+                                    </FormItem>
+                                )}
+                            />
+                            <Button type="submit" disabled={isSubmitting}>
+                                {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                Guardar Cambios
+                            </Button>
+                        </form>
+                    </Form>
+                )}
+            </CardContent>
+        </Card>
+    );
+}
+
 export default function ConfiguracionPage() {
 
     return (
@@ -240,6 +351,8 @@ export default function ConfiguracionPage() {
                 <h1 className="text-2xl font-bold font-headline tracking-tight">Configuración</h1>
                 <p className="text-muted-foreground">Aquí puedes ver la configuración actual de la aplicación.</p>
             </div>
+
+            <CommissionManager />
 
             <Card>
                 <CardHeader>
@@ -259,3 +372,5 @@ export default function ConfiguracionPage() {
         </div>
     );
 }
+
+    

@@ -3,7 +3,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { useFirestore, addDocumentNonBlocking, useCollection, useMemoFirebase, updateDocumentNonBlocking } from '@/firebase';
-import { collection, serverTimestamp, getDocs, query, orderBy, limit, doc } from 'firebase/firestore';
+import { collection, serverTimestamp, getDocs, query, orderBy, limit, doc, getDoc } from 'firebase/firestore';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -194,6 +194,7 @@ export default function NuevoServicioPage() {
     const [businesses, setBusinesses] = useState<any[]>([]);
     const [isLoadingBusinesses, setIsLoadingBusinesses] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
+    const [settings, setSettings] = useState({ platformCommission: 2000, gateFee: 900 });
 
     const form = useForm<z.infer<typeof formSchema>>({
         resolver: zodResolver(formSchema),
@@ -206,24 +207,37 @@ export default function NuevoServicioPage() {
 
     useEffect(() => {
         if (!firestore) return;
-        async function fetchBusinesses() {
+        async function fetchData() {
             setIsLoadingBusinesses(true);
             try {
-                const businessesSnapshot = await getDocs(collection(firestore, 'businesses'));
+                const settingsDocRef = doc(firestore, 'platform_settings', 'main');
+                const [businessesSnapshot, settingsSnap] = await Promise.all([
+                    getDocs(collection(firestore, 'businesses')),
+                    getDoc(settingsDocRef)
+                ]);
+
+                if (settingsSnap.exists()) {
+                    const settingsData = settingsSnap.data();
+                    setSettings({
+                        platformCommission: settingsData.defaultPlatformCommission || 2000,
+                        gateFee: settingsData.defaultGateFee || 900
+                    });
+                }
+
                 const businessesData = businessesSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
                 setBusinesses(businessesData);
             } catch (error: any) {
-                console.error("Error fetching businesses for new service page:", error);
+                console.error("Error fetching data for new service page:", error);
                 toast({
                     variant: "destructive",
-                    title: "Error al cargar porterías",
-                    description: "No se pudieron cargar los datos. Revisa tus permisos.",
+                    title: "Error al cargar datos",
+                    description: "No se pudieron cargar porterías o configuración. Revisa tus permisos.",
                 });
             } finally {
                 setIsLoadingBusinesses(false);
             }
         }
-        fetchBusinesses();
+        fetchData();
     }, [firestore, toast]);
 
     const filteredBusinesses = useMemo(() => {
@@ -276,8 +290,8 @@ export default function NuevoServicioPage() {
             driverId: null,
             driverName: null,
             driverVehiclePlate: null,
-            platformCommission: 2000,
-            gateFee: 900,
+            platformCommission: settings.platformCommission,
+            gateFee: settings.gateFee,
         };
 
         const taxiRequestsCollectionRef = collection(firestore, 'taxi_requests');
@@ -429,4 +443,5 @@ export default function NuevoServicioPage() {
     );
 }
 
+    
     
