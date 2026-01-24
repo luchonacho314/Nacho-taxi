@@ -10,6 +10,7 @@ import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { collection, doc, serverTimestamp } from 'firebase/firestore';
 import { useAuth, useFirestore, setDocumentNonBlocking, useCollection, useMemoFirebase } from '@/firebase';
 import { useState } from 'react';
+import { cn } from "@/lib/utils";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -255,10 +256,8 @@ export function RegisterForm() {
               )}
             />
 
-            {role && <Separator className="my-4" />}
-
-            {role === 'conductor' && (
-              <>
+            <div className={cn("space-y-4", role !== 'conductor' && 'hidden')}>
+                <Separator className="my-4" />
                 <FormField
                   control={form.control}
                   name="fullName"
@@ -325,11 +324,10 @@ export function RegisterForm() {
                     </FormItem>
                   )}
                 />
-              </>
-            )}
+            </div>
 
-            {role === 'negocio' && (
-              <>
+            <div className={cn("space-y-4", role !== 'negocio' && 'hidden')}>
+                <Separator className="my-4" />
                 <FormField
                   control={form.control}
                   name="businessName"
@@ -385,11 +383,10 @@ export function RegisterForm() {
                     </FormItem>
                   )}
                 />
-              </>
-            )}
+            </div>
             
-            {role === 'admin' && (
-                <>
+            <div className={cn("space-y-4", role !== 'admin' && 'hidden')}>
+                <Separator className="my-4" />
                   <FormField
                     control={form.control}
                     name="fullName"
@@ -412,8 +409,7 @@ export function RegisterForm() {
                       </FormItem>
                     )}
                   />
-                </>
-            )}
+            </div>
 
             
             <Button type="submit" className="w-full !mt-6 text-lg font-semibold py-6" disabled={isSubmitting}>
