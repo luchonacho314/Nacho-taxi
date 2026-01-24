@@ -65,12 +65,6 @@ export default function BusinessProfilePage() {
     }
   }, [businessData]);
 
-
-  if (!businessData) {
-    // The layout already shows a loader, returning null to avoid content flash.
-    return null; 
-  }
-
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
     setFormData(prev => ({ ...prev, [name]: value }));
@@ -107,6 +101,7 @@ export default function BusinessProfilePage() {
 
   return (
     <div className="p-4 space-y-6 h-full">
+      {businessData && (
         <Card className="shadow-lg relative">
             {!isEditing && (
                 <Button variant="ghost" size="icon" className="absolute top-2 right-2 h-8 w-8" onClick={() => setIsEditing(true)}>
@@ -162,6 +157,7 @@ export default function BusinessProfilePage() {
                  )}
             </CardContent>
         </Card>
+      )}
     </div>
   );
 }
