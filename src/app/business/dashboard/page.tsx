@@ -141,6 +141,8 @@ export default function BusinessDashboardPage() {
       driverId: null,
       driverName: null,
       driverVehiclePlate: null,
+      platformCommission: 2000,
+      gateFee: 900,
     };
 
     addDocumentNonBlocking(collection(firestore, 'taxi_requests'), newRequest);
@@ -306,3 +308,5 @@ export default function BusinessDashboardPage() {
     </div>
   );
 }
+
+    
