@@ -1,13 +1,13 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { formatDistanceToNow, format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { MapPin, LogOut, Moon, Sun, Menu, User, Wallet, History, MessageSquare, Check, X, Navigation, Loader2 } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 import { useUser, useFirestore, useDoc, useCollection, useMemoFirebase, updateDocumentNonBlocking, setDocumentNonBlocking, deleteDocumentNonBlocking, addDocumentNonBlocking } from '@/firebase';
-import { collection, doc, query, where, orderBy, limit, serverTimestamp, arrayUnion } from 'firebase/firestore';
+import { collection, doc, query, where, orderBy, limit, serverTimestamp } from 'firebase/firestore';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -34,7 +34,6 @@ export default function DashboardPage() {
   const { user, isUserLoading } = useUser();
   const firestore = useFirestore();
 
-  // Re-implementing state formerly in context
   const [serviceRequest, setServiceRequest] = useState<any | null>(null);
   const [isDarkMode, setIsDarkMode] = useState(false);
 
@@ -113,7 +112,7 @@ export default function DashboardPage() {
         where('status', '==', 'pending'),
         where('zone', '==', selectedZone),
         orderBy('requestTime', 'asc'),
-        limit(10) // Fetch more than 1 to check for ignored ones
+        limit(1)
       );
     }
     return null;
@@ -129,17 +128,13 @@ export default function DashboardPage() {
 
   // Effect to handle incoming new service request
   useEffect(() => {
-    if (user && pendingRequests && pendingRequests.length > 0 && !serviceRequest) {
-      // Find the first request not ignored by the current user
-      const availableRequest = pendingRequests.find(req => !req.ignoredBy?.includes(user.uid));
-      if (availableRequest) {
-        setServiceRequest(availableRequest);
-        setServiceStage('request');
-        audioRef.current?.play().catch(error => console.error("Error al reproducir sonido:", error));
-        showNotification();
-      }
+    if (pendingRequests && pendingRequests.length > 0 && !serviceRequest) {
+      setServiceRequest(pendingRequests[0]);
+      setServiceStage('request');
+      audioRef.current?.play().catch(error => console.error("Error al reproducir sonido:", error));
+      showNotification();
     }
-  }, [pendingRequests, serviceRequest, user]);
+  }, [pendingRequests, serviceRequest]);
 
   // Real-time listener for the active service request (e.g., to detect cancellation)
   const activeServiceRequestRef = useMemoFirebase(() => {
@@ -346,13 +341,6 @@ export default function DashboardPage() {
         title: "Servicio Rechazado",
         description: rejectionMessage,
     });
-
-    if (serviceRequest && user && firestore) {
-        const requestDocRef = doc(firestore, 'taxi_requests', serviceRequest.id);
-        updateDocumentNonBlocking(requestDocRef, {
-            ignoredBy: arrayUnion(user.uid)
-        });
-    }
 
     setServiceRequest(null);
     setServiceStage(null);

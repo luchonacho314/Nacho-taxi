@@ -38,12 +38,6 @@ service cloud.firestore {
     match /zones/{zoneId} { allow read: if isAuth(); }
     match /notifications/{notifId} { allow read: if isAuth(); }
 
-    // Drivers can write their presence to the on_duty collection.
-    match /zones/{zoneId}/drivers_on_duty/{driverId} {
-      allow read: if isAuth();
-      allow write: if isAuth() && driverId == userId();
-    }
-
     // Businesses can create and read their own payout requests.
     match /payout_requests/{payoutId} {
         allow read, create: if isBusiness() && request.resource.data.businessId == userId();
