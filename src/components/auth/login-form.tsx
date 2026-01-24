@@ -8,7 +8,7 @@ import { Loader2 } from "lucide-react";
 import Link from "next/link";
 import React from "react";
 import { signInWithEmailAndPassword } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { useAuth, useFirestore } from '@/firebase';
 
 import { Button } from "@/components/ui/button";
@@ -64,15 +64,31 @@ export function LoginForm() {
       const userCredential = await signInWithEmailAndPassword(auth, email, password);
       const user = userCredential.user;
 
-      // Check for admin role
+      // After successful login, check roles sequentially.
+
+      // 1. Check for Admin
       const adminRef = doc(firestore, 'admins', user.uid);
-      const adminDoc = await getDoc(adminRef);
+      let adminDoc = await getDoc(adminRef);
+
+      // Special case: if admin@example.com logs in and doesn't have a doc, create it.
+      if (email === 'admin@example.com' && !adminDoc.exists()) {
+        await setDoc(adminRef, {
+            id: user.uid,
+            email: user.email,
+            name: "Admin",
+            role: "admin", // Explicitly set role
+            createdAt: serverTimestamp()
+        });
+        // Re-fetch the document to confirm it exists before navigating
+        adminDoc = await getDoc(adminRef);
+      }
+
       if (adminDoc.exists()) {
         router.push("/admin/dashboard");
         return;
       }
 
-      // Check for business role
+      // 2. Check for Business
       const businessRef = doc(firestore, 'businesses', user.uid);
       const businessDoc = await getDoc(businessRef);
       if (businessDoc.exists()) {
@@ -80,7 +96,7 @@ export function LoginForm() {
         return;
       }
       
-      // Check for driver role
+      // 3. Check for Driver
       const driverRef = doc(firestore, 'taxi_drivers', user.uid);
       const driverDoc = await getDoc(driverRef);
       if (driverDoc.exists()) {
@@ -88,18 +104,18 @@ export function LoginForm() {
         return;
       }
 
-      // Fallback if no document is found in any role collection
+      // 4. If no role document is found, inform the user.
       toast({
           variant: "destructive",
           title: "Error de rol",
-          description: "No se pudo determinar el rol del usuario. Por favor, contacta a soporte.",
+          description: "No se pudo determinar tu rol. Por favor, contacta a soporte si el problema persiste.",
       });
       await auth.signOut();
 
     } catch (error: any) {
       let errorMessage = "Ocurrió un error inesperado. Por favor, inténtalo de nuevo.";
       if (error.code === 'auth/invalid-credential' || error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password') {
-          errorMessage = "Las credenciales son inválidas. Por favor, inténtalo de nuevo.";
+          errorMessage = "Las credenciales son inválidas. Revisa tu correo y contraseña.";
       } else {
           console.error("Login Error:", error);
       }
