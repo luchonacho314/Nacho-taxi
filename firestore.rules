@@ -2,84 +2,13 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // --- Helper Functions ---
-    function isAuth() { return request.auth != null; }
-    function userId() { return request.auth.uid; }
-    function isAdmin() { return isAuth() && exists(/databases/$(database)/documents/admins/$(userId())); }
-    function isDriver() { return isAuth() && exists(/databases/$(database)/documents/taxi_drivers/$(userId())); }
-    function isBusiness() { return isAuth() && exists(/databases/$(database)/documents/businesses/$(userId())); }
-
     // --- TEMPORARY PUBLIC ACCESS ---
-    // To allow admin panel development while login is disabled.
-    match /businesses/{businessId} {
-      allow read, write: if true;
-    }
-    match /zones/{zoneId} {
-      allow read, write: if true;
-    }
-
-    // --- Global Admin Rule (for when auth is re-enabled) ---
+    // The entire database is temporarily open for read/write access
+    // to allow for development while the login system is being reworked.
+    // This is NOT secure and should be replaced with granular rules
+    // once authentication is re-enabled.
     match /{document=**} {
-      allow read, write: if isAdmin();
-    }
-
-    // --- Profile Rules ---
-    // Users can read/write their own profile.
-    match /admins/{uid}      { allow read, write: if isAuth() && uid == userId(); }
-    
-    // DRIVERS: allow any authenticated user to READ driver profiles (for exists() checks),
-    // but only the driver themselves can WRITE to their profile.
-    match /taxi_drivers/{uid} {
-       allow read: if isAuth();
-       allow write: if isAuth() && uid == userId();
-    }
-    
-    // --- Driver Sub-collection Rules ---
-    // Drivers can read/write their own sub-collections.
-    match /taxi_drivers/{driverId}/{subCollection}/{docId} {
-    	allow read, write: if isAuth() && driverId == userId();
-    }
-    
-    // --- General Collections ---
-    // Any authenticated user can read zones and notifications.
-    match /notifications/{notifId} { allow read: if isAuth(); }
-
-    // Businesses can create and read their own payout requests.
-    match /payout_requests/{payoutId} {
-        allow read, create: if isBusiness() && request.resource.data.businessId == userId();
-    }
-
-    // --- Taxi Request Rules ---
-    match /taxi_requests/{requestId} {
-      // GET: Allow business to get their own request, or assigned driver to get it.
-      // Also allow any driver to get a PENDING request.
-      allow get: if 
-        (isBusiness() && resource.data.businessId == userId()) || 
-        (isDriver() && resource.data.driverId == userId()) ||
-        (isDriver() && resource.data.status == 'pending');
-
-      // LIST: Allow drivers and businesses to query for jobs.
-      allow list: if isDriver() || isBusiness();
-
-      // CREATE: Only businesses can create requests for themselves.
-      allow create: if isBusiness() && request.resource.data.businessId == userId();
-
-      // UPDATE: Allow business to cancel, or driver to accept/update status.
-      allow update: if 
-        (isBusiness() && get(/databases/$(database)/documents/taxi_requests/$(requestId)).data.businessId == userId()) || 
-        isDriver();
-      
-      // DELETE: Not allowed for now.
-      allow delete: if false;
-    }
-    
-    // --- Chat Rules ---
-    // Only the business and assigned driver can chat.
-    match /taxi_requests/{requestId}/messages/{messageId} {
-      allow read, write: if isAuth() && (
-        get(/databases/$(database)/documents/taxi_requests/$(requestId)).data.businessId == userId() ||
-        get(/databases/$(database)/documents/taxi_requests/$(requestId)).data.driverId == userId()
-      );
+      allow read, write: if true;
     }
   }
 }
