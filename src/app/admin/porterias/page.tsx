@@ -39,6 +39,7 @@ import {
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -60,6 +61,7 @@ const editBusinessSchema = z.object({
   contactName: z.string().min(1, "El nombre de contacto es obligatorio."),
   contactPhone: z.string().min(1, "El teléfono es obligatorio."),
   zone: z.string().min(1, "La zona es obligatoria."),
+  gateFee: z.number().nonnegative("La tarifa no puede ser negativa.").optional(),
 });
 
 const createBusinessSchema = z.object({
@@ -70,6 +72,7 @@ const createBusinessSchema = z.object({
     contactPhone: z.string().min(1, "El teléfono es obligatorio."),
     zone: z.string({ required_error: "La zona es obligatoria." }),
     contactName: z.string().min(1, "El nombre de contacto es obligatorio."),
+    gateFee: z.number().nonnegative("La tarifa no puede ser negativa.").optional(),
 });
 
 
@@ -188,6 +191,7 @@ export default function PorteriasPage() {
             contactPhone: '',
             zone: undefined,
             contactName: '',
+            gateFee: undefined,
         },
     });
 
@@ -199,6 +203,7 @@ export default function PorteriasPage() {
                 contactName: editingBusiness.contactName || '',
                 contactPhone: editingBusiness.contactPhone || '',
                 zone: editingBusiness.zone || '',
+                gateFee: editingBusiness.gateFee,
             });
         }
     }, [editingBusiness, form]);
@@ -296,6 +301,7 @@ export default function PorteriasPage() {
                 contactName: values.contactName, 
                 zone: values.zone,
                 active: true, // New businesses created by admin are active by default
+                gateFee: values.gateFee,
             };
     
             // Create document in Firestore
@@ -467,6 +473,28 @@ export default function PorteriasPage() {
                                             </FormItem>
                                         )}
                                     />
+                                    <FormField
+                                        control={createForm.control}
+                                        name="gateFee"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormLabel>Tarifa Personalizada por Servicio (COP)</FormLabel>
+                                                <FormControl>
+                                                    <Input
+                                                        type="number"
+                                                        placeholder="Usar tarifa por defecto"
+                                                        {...field}
+                                                        value={field.value ?? ""}
+                                                        onChange={e => field.onChange(e.target.value === "" ? undefined : +e.target.value)}
+                                                    />
+                                                </FormControl>
+                                                <FormDescription>
+                                                    Opcional. Si se deja en blanco, se usará la tarifa global.
+                                                </FormDescription>
+                                                <FormMessage />
+                                            </FormItem>
+                                        )}
+                                    />
                                     <Button type="submit" className="w-full" disabled={isCreating}>
                                         {isCreating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                                         Crear Portería
@@ -551,6 +579,28 @@ export default function PorteriasPage() {
                                                         ))}
                                                     </SelectContent>
                                                 </Select>
+                                                <FormMessage />
+                                            </FormItem>
+                                        )}
+                                    />
+                                     <FormField
+                                        control={form.control}
+                                        name="gateFee"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormLabel>Tarifa Personalizada por Servicio (COP)</FormLabel>
+                                                <FormControl>
+                                                    <Input
+                                                        type="number"
+                                                        placeholder="Usar tarifa por defecto"
+                                                        {...field}
+                                                        value={field.value ?? ""}
+                                                        onChange={e => field.onChange(e.target.value === "" ? undefined : +e.target.value)}
+                                                    />
+                                                </FormControl>
+                                                <FormDescription>
+                                                    Establece una tarifa específica para esta portería. Si se deja en blanco, se usará la tarifa global.
+                                                </FormDescription>
                                                 <FormMessage />
                                             </FormItem>
                                         )}
