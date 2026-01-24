@@ -7,7 +7,7 @@ import { collection, doc } from 'firebase/firestore';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { Loader2, Edit, Trash, Plus } from 'lucide-react';
+import { Loader2, Edit, Trash, Plus, Settings, Palette, Map } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
@@ -39,6 +39,7 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 
 
 const zoneSchema = z.object({
@@ -119,14 +120,8 @@ function ZoneManager() {
     };
 
     return (
-        <Card>
-            <CardHeader>
-                <CardTitle>Gestión de Zonas</CardTitle>
-                <CardDescription>
-                    Crea, edita o elimina las zonas de operación de la plataforma.
-                </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
+        <CardContent>
+             <div className="space-y-6">
                 <div>
                      <Form {...form}>
                         <form onSubmit={form.handleSubmit(handleCreateZone)} className="flex items-end gap-2">
@@ -227,8 +222,8 @@ function ZoneManager() {
                     </AlertDialogContent>
                 </AlertDialog>
 
-            </CardContent>
-        </Card>
+            </div>
+        </CardContent>
     );
 }
 
@@ -281,65 +276,56 @@ function CommissionManager() {
             defaultPlatformCommission: values.platformCommission,
             defaultGateFee: values.gateFee
         };
-        // Using setDoc with merge to create if it doesn't exist
         setDocumentNonBlocking(settingsDocRef!, dataToUpdate, { merge: true });
         toast({ title: 'Configuración Guardada', description: 'Las comisiones han sido actualizadas.' });
         setIsSubmitting(false);
     };
 
     return (
-        <Card>
-            <CardHeader>
-                <CardTitle>Comisiones y Tarifas</CardTitle>
-                <CardDescription>
-                    Ajusta los valores por defecto para la comisión de la plataforma y la tarifa de portería por cada servicio.
-                </CardDescription>
-            </CardHeader>
-            <CardContent>
-                {isLoading ? (
-                    <div className="flex justify-center items-center h-24">
-                        <Loader2 className="h-6 w-6 animate-spin" />
-                    </div>
-                ) : (
-                    <Form {...form}>
-                        <form onSubmit={form.handleSubmit(handleSaveChanges)} className="space-y-4">
-                            <FormField
-                                control={form.control}
-                                name="platformCommission"
-                                render={({ field }) => (
-                                    <FormItem>
-                                        <FormLabel>Comisión de Plataforma por Servicio (COP)</FormLabel>
-                                        <FormControl>
-                                            <Input type="number" placeholder="Ej: 2000" {...field} />
-                                        </FormControl>
-                                        <Fd>Lo que la plataforma cobra al conductor por un servicio.</Fd>
-                                        <FormMessage />
-                                    </FormItem>
-                                )}
-                            />
-                            <FormField
-                                control={form.control}
-                                name="gateFee"
-                                render={({ field }) => (
-                                    <FormItem>
-                                        <FormLabel>Tarifa para Porterías por Servicio (COP)</FormLabel>
-                                        <FormControl>
-                                            <Input type="number" placeholder="Ej: 900" {...field} />
-                                        </FormControl>
-                                        <Fd>Lo que la plataforma paga a la portería por un servicio.</Fd>
-                                        <FormMessage />
-                                    </FormItem>
-                                )}
-                            />
-                            <Button type="submit" disabled={isSubmitting}>
-                                {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                                Guardar Cambios
-                            </Button>
-                        </form>
-                    </Form>
-                )}
-            </CardContent>
-        </Card>
+        <CardContent>
+            {isLoading ? (
+                <div className="flex justify-center items-center h-24">
+                    <Loader2 className="h-6 w-6 animate-spin" />
+                </div>
+            ) : (
+                <Form {...form}>
+                    <form onSubmit={form.handleSubmit(handleSaveChanges)} className="space-y-4">
+                        <FormField
+                            control={form.control}
+                            name="platformCommission"
+                            render={({ field }) => (
+                                <FormItem>
+                                    <FormLabel>Comisión de Plataforma por Servicio (COP)</FormLabel>
+                                    <FormControl>
+                                        <Input type="number" placeholder="Ej: 2000" {...field} />
+                                    </FormControl>
+                                    <Fd>Lo que la plataforma cobra al conductor por un servicio.</Fd>
+                                    <FormMessage />
+                                </FormItem>
+                            )}
+                        />
+                        <FormField
+                            control={form.control}
+                            name="gateFee"
+                            render={({ field }) => (
+                                <FormItem>
+                                    <FormLabel>Tarifa para Porterías por Servicio (COP)</FormLabel>
+                                    <FormControl>
+                                        <Input type="number" placeholder="Ej: 900" {...field} />
+                                    </FormControl>
+                                    <Fd>Lo que la plataforma paga a la portería por un servicio.</Fd>
+                                    <FormMessage />
+                                </FormItem>
+                            )}
+                        />
+                        <Button type="submit" disabled={isSubmitting}>
+                            {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                            Guardar Cambios
+                        </Button>
+                    </form>
+                </Form>
+            )}
+        </CardContent>
     );
 }
 
@@ -349,28 +335,60 @@ export default function ConfiguracionPage() {
         <div className="p-4 h-full flex flex-col space-y-6">
             <div className="space-y-1">
                 <h1 className="text-2xl font-bold font-headline tracking-tight">Configuración</h1>
-                <p className="text-muted-foreground">Aquí puedes ver la configuración actual de la aplicación.</p>
+                <p className="text-muted-foreground">Gestiona los ajustes globales de la plataforma.</p>
             </div>
 
-            <CommissionManager />
-
-            <Card>
-                <CardHeader>
-                    <CardTitle>Logo de la Aplicación</CardTitle>
-                    <CardDescription>
-                        El logo de la aplicación es de texto. Para cambiar el texto o el estilo, por favor, pídemelo en el chat.
-                    </CardDescription>
-                </CardHeader>
-                <CardContent className="flex flex-col items-center space-y-4">
-                    <div className="relative flex h-32 w-32 items-center justify-center rounded-full border-4 border-foreground bg-muted">
-                        <span className="font-logo text-3xl font-bold leading-none text-center">Nacho<br/>taxi</span>
-                    </div>
-                </CardContent>
-            </Card>
-
-            <ZoneManager />
+            <Accordion type="single" collapsible className="w-full">
+                <Card>
+                    <AccordionItem value="item-1">
+                        <AccordionTrigger>
+                             <div className="flex items-center gap-3 p-4">
+                                <Settings className="h-6 w-6" />
+                                <div className="text-left">
+                                    <p className="font-semibold">Comisiones y Tarifas</p>
+                                    <p className="text-sm text-muted-foreground">Ajusta los valores de comisión y tarifa.</p>
+                                </div>
+                            </div>
+                        </AccordionTrigger>
+                        <AccordionContent>
+                           <CommissionManager />
+                        </AccordionContent>
+                    </AccordionItem>
+                     <AccordionItem value="item-2">
+                        <AccordionTrigger>
+                           <div className="flex items-center gap-3 p-4">
+                                <Palette className="h-6 w-6" />
+                                <div className="text-left">
+                                    <p className="font-semibold">Logo de la Aplicación</p>
+                                    <p className="text-sm text-muted-foreground">Visualiza el logo actual de la app.</p>
+                                </div>
+                            </div>
+                        </AccordionTrigger>
+                        <AccordionContent>
+                             <CardContent className="flex flex-col items-center pt-2">
+                                <div className="relative flex h-32 w-32 items-center justify-center rounded-full border-4 border-foreground bg-muted">
+                                    <span className="font-logo text-3xl font-bold leading-none text-center">Nacho<br/>taxi</span>
+                                </div>
+                                <p className="text-sm text-muted-foreground mt-4">Para cambiar el logo, pídemelo en el chat.</p>
+                            </CardContent>
+                        </AccordionContent>
+                    </AccordionItem>
+                     <AccordionItem value="item-3">
+                        <AccordionTrigger>
+                           <div className="flex items-center gap-3 p-4">
+                                <Map className="h-6 w-6" />
+                                <div className="text-left">
+                                    <p className="font-semibold">Gestión de Zonas</p>
+                                    <p className="text-sm text-muted-foreground">Crea, edita o elimina las zonas de operación.</p>
+                                </div>
+                            </div>
+                        </AccordionTrigger>
+                        <AccordionContent>
+                           <ZoneManager />
+                        </AccordionContent>
+                    </AccordionItem>
+                </Card>
+            </Accordion>
         </div>
     );
 }
-
-    
