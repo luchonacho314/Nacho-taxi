@@ -3,8 +3,8 @@
 
 import { useFirestore, useAuth, updateDocumentNonBlocking, setDocumentNonBlocking, useCollection, useMemoFirebase, deleteDocumentNonBlocking } from '@/firebase';
 import { collection, doc } from 'firebase/firestore';
-import { createUserWithEmailAndPassword } from 'firebase/auth';
-import { Loader2, Edit, Trash } from 'lucide-react';
+import { createUserWithEmailAndPassword, sendPasswordResetEmail } from 'firebase/auth';
+import { Loader2, Edit, Trash, KeyRound } from 'lucide-react';
 import { useState, useEffect, useMemo } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -53,6 +53,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
+import { Separator } from '@/components/ui/separator';
 
 
 const editBusinessSchema = z.object({
@@ -338,6 +339,32 @@ export default function PorteriasPage() {
         }
     };
     
+    const handlePasswordReset = () => {
+        if (!auth || !editingBusiness?.email) {
+            toast({
+                variant: "destructive",
+                title: "Error",
+                description: "No se pudo obtener el correo electrónico de la portería para enviar el correo.",
+            });
+            return;
+        }
+    
+        sendPasswordResetEmail(auth, editingBusiness.email)
+            .then(() => {
+                toast({
+                    title: "Correo Enviado",
+                    description: `Se ha enviado un enlace para restablecer la contraseña a ${editingBusiness.email}.`,
+                });
+            })
+            .catch((error) => {
+                console.error("Password reset error:", error);
+                toast({
+                    variant: "destructive",
+                    title: "Error al enviar correo",
+                    description: error.message || "No se pudo enviar el correo de restablecimiento. Inténtalo de nuevo.",
+                });
+            });
+    };
 
     return (
         <div className="p-4 h-full flex flex-col">
@@ -510,7 +537,7 @@ export default function PorteriasPage() {
                     <DialogHeader>
                         <DialogTitle>Editar Portería</DialogTitle>
                         <DialogDescription>
-                            Actualiza los detalles de la portería. Los cambios se guardarán inmediatamente.
+                            Actualiza los detalles de la portería o envía un correo de restablecimiento.
                         </DialogDescription>
                     </DialogHeader>
                     {editingBusiness && (
@@ -606,6 +633,21 @@ export default function PorteriasPage() {
                                         )}
                                     />
                                 </div>
+
+                                <Separator className="my-6" />
+
+                                <div className="space-y-2">
+                                  <FormLabel>Gestión de Contraseña</FormLabel>
+                                   <Button type="button" variant="outline" className="w-full" onClick={handlePasswordReset}>
+                                      <KeyRound className="mr-2 h-4 w-4" />
+                                      Enviar correo de restablecimiento
+                                  </Button>
+                                  <FormDescription>
+                                      Se enviará un enlace al correo de la portería para que puedan cambiar su contraseña. Por seguridad, no se puede cambiar directamente.
+                                  </FormDescription>
+                                </div>
+
+
                                 <DialogFooter className="mt-6 border-t pt-4">
                                     <Button type="button" variant="outline" onClick={handleCloseDialog} disabled={isSaving}>Cancelar</Button>
                                     <Button type="submit" disabled={isSaving}>
