@@ -15,10 +15,14 @@ import {
     Send,
     Clock,
     XCircle,
-    TrendingUp
+    TrendingUp,
+    Calendar as CalendarIcon
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useEffect, useState } from 'react';
+import { DatePicker } from '@/components/ui/date-picker';
+import { Button } from '@/components/ui/button';
+import { startOfMonth, endOfMonth, startOfWeek, endOfWeek, startOfDay, endOfDay, subMonths } from 'date-fns';
 
 const formatCurrency = (value: number) => {
     return new Intl.NumberFormat('es-CO', {
@@ -53,56 +57,63 @@ export default function AdminDashboardPage() {
     const firestore = useFirestore();
     const { toast } = useToast();
     const [stats, setStats] = useState({
-        // Financial
+        // Financial (Period)
         totalNetProfit: 0,
         netServiceProfit: 0,
         totalRecharges: 0,
         paymentsToBusinesses: 0,
-        // Operational
+        // Operational (Period)
+        totalServices: 0,
+        cancelledServices: 0,
+        // Operational (Overall)
         totalBusinesses: 0,
         totalDrivers: 0,
         activeDrivers: 0,
-        totalServices: 0,
         ongoingServices: 0,
-        cancelledServices: 0,
     });
     const [isLoading, setIsLoading] = useState(true);
+    const [dateRange, setDateRange] = useState<{ from: Date, to: Date }>({
+        from: startOfMonth(new Date()),
+        to: endOfDay(new Date()),
+    });
 
     useEffect(() => {
         async function fetchStats() {
             if (!firestore) return;
             setIsLoading(true);
             try {
-                // 1. Fetch all necessary collections in parallel for efficiency
-                const [
-                    businessesSnap,
-                    driversSnap,
-                    requestsSnap,
-                ] = await Promise.all([
+                // PART 1: Fetch overall, non-date-filtered data
+                const [businessesSnap, driversSnap] = await Promise.all([
                     getDocs(collection(firestore, 'businesses')),
                     getDocs(collection(firestore, 'taxi_drivers')),
-                    getDocs(collection(firestore, 'taxi_requests')),
                 ]);
 
-                // 2. Process drivers data
-                const totalDrivers = driversSnap.size;
-                const activeDrivers = driversSnap.docs.filter(doc => doc.data().available === true).length;
-                
-                // 3. Process businesses data
                 const totalBusinesses = businessesSnap.size;
-
-                // 4. Process requests data
-                const allRequests = requestsSnap.docs.map(doc => doc.data());
-                const totalServices = requestsSnap.size;
-                const ongoingServices = allRequests.filter(r => ['accepted', 'arrived', 'started'].includes(r.status)).length;
-                const cancelledServices = allRequests.filter(r => r.status === 'cancelled').length;
-                const completedServices = allRequests.filter(r => r.status === 'completed');
+                const totalDrivers = driversSnap.size;
+                const activeDrivers = driversSnap.docs.filter(doc => doc.data().active === true).length;
                 
-                // 5. Calculate service-based financials
+                const ongoingQuery = query(collection(firestore, 'taxi_requests'), where('status', 'in', ['accepted', 'arrived', 'started']));
+                const ongoingSnap = await getDocs(ongoingQuery);
+                const ongoingServices = ongoingSnap.size;
+
+
+                // PART 2: Fetch date-filtered data
+                const requestsQuery = query(
+                    collection(firestore, 'taxi_requests'),
+                    where('requestTime', '>=', dateRange.from),
+                    where('requestTime', '<=', dateRange.to)
+                );
+                const requestsSnap = await getDocs(requestsQuery);
+
+                const allRequestsInPeriod = requestsSnap.docs.map(doc => doc.data());
+                const totalServicesInPeriod = requestsSnap.size;
+                const cancelledServicesInPeriod = allRequestsInPeriod.filter(r => r.status === 'cancelled').length;
+                const completedServicesInPeriod = allRequestsInPeriod.filter(r => r.status === 'completed');
+                
                 let totalPlatformCommission = 0;
                 let totalGateFee = 0;
                 
-                completedServices.forEach(service => {
+                completedServicesInPeriod.forEach(service => {
                     totalPlatformCommission += service.platformCommission || 0;
                     totalGateFee += service.gateFee || 900;
                 });
@@ -110,10 +121,13 @@ export default function AdminDashboardPage() {
                 const netServiceProfit = totalPlatformCommission - totalGateFee;
                 const paymentsToBusinesses = totalGateFee;
 
-                // 6. Fetch driver recharges
                 let totalRecharges = 0;
                 const transactionPromises = driversSnap.docs.map(driverDoc => {
-                    const transactionsQuery = query(collection(firestore, `taxi_drivers/${driverDoc.id}/transactions`), where('amount', '>', 0));
+                    const transactionsQuery = query(collection(firestore, `taxi_drivers/${driverDoc.id}/transactions`),
+                        where('amount', '>', 0),
+                        where('date', '>=', dateRange.from),
+                        where('date', '<=', dateRange.to)
+                    );
                     return getDocs(transactionsQuery);
                 });
                 const transactionSnapshots = await Promise.all(transactionPromises);
@@ -123,20 +137,21 @@ export default function AdminDashboardPage() {
                     });
                 });
                 
-                // 7. Calculate total net profit
                 const totalNetProfit = netServiceProfit + totalRecharges;
                 
                 setStats({
+                    // Period
                     totalNetProfit,
                     netServiceProfit,
                     totalRecharges,
                     paymentsToBusinesses,
+                    totalServices: totalServicesInPeriod,
+                    cancelledServices: cancelledServicesInPeriod,
+                    // Overall
                     totalBusinesses,
                     totalDrivers,
                     activeDrivers,
-                    totalServices,
                     ongoingServices,
-                    cancelledServices,
                 });
 
             } catch (error: any) {
@@ -152,7 +167,7 @@ export default function AdminDashboardPage() {
         }
 
         fetchStats();
-    }, [firestore, toast]);
+    }, [firestore, toast, dateRange]);
 
 
     return (
@@ -161,20 +176,44 @@ export default function AdminDashboardPage() {
                 <h1 className="text-2xl font-bold font-headline tracking-tight">Dashboard Principal</h1>
                 <p className="text-muted-foreground">Visión general de las métricas operativas y financieras de la plataforma.</p>
             </div>
+
+            <Card>
+                <CardContent className="p-4 flex flex-wrap items-center gap-2 text-sm">
+                    <div className='flex items-center gap-2'>
+                        <CalendarIcon className="h-5 w-5 text-muted-foreground" />
+                        <span className="font-medium">Filtrar por fecha:</span>
+                    </div>
+                    <DatePicker date={dateRange.from} setDate={(date) => date && setDateRange(d => ({ ...d, from: startOfDay(date) }))} />
+                    <span className="text-muted-foreground">a</span>
+                    <DatePicker date={dateRange.to} setDate={(date) => date && setDateRange(d => ({ ...d, to: endOfDay(date) }))} />
+                    <div className='flex gap-2 flex-wrap'>
+                        <Button size="sm" variant="outline" onClick={() => setDateRange({ from: startOfDay(new Date()), to: endOfDay(new Date()) })}>Hoy</Button>
+                        <Button size="sm" variant="outline" onClick={() => setDateRange({ from: startOfWeek(new Date()), to: endOfWeek(new Date()) })}>Esta Semana</Button>
+                        <Button size="sm" variant="outline" onClick={() => setDateRange({ from: startOfMonth(new Date()), to: endOfMonth(new Date()) })}>Este Mes</Button>
+                        <Button size="sm" variant="outline" onClick={() => {
+                            const prevMonth = subMonths(new Date(), 1);
+                            setDateRange({ from: startOfMonth(prevMonth), to: endOfMonth(prevMonth) });
+                        }}>Mes Pasado</Button>
+                    </div>
+                </CardContent>
+            </Card>
+
             <div className="grid gap-4 grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
-                {/* Financial KPIs */}
-                <StatCard title="Ganancia Total Neta" value={formatCurrency(stats.totalNetProfit)} icon={Wallet} isLoading={isLoading} />
-                <StatCard title="Ganancia Neta Servicios" value={formatCurrency(stats.netServiceProfit)} icon={TrendingUp} isLoading={isLoading} />
-                <StatCard title="Ganancia por Recargas" value={formatCurrency(stats.totalRecharges)} icon={CreditCard} isLoading={isLoading} />
-                <StatCard title="Pagos a Porterías" value={formatCurrency(stats.paymentsToBusinesses)} icon={DoorOpen} isLoading={isLoading} />
+                {/* Financial KPIs (Period) */}
+                <StatCard title="Ganancia Neta (período)" value={formatCurrency(stats.totalNetProfit)} icon={Wallet} isLoading={isLoading} />
+                <StatCard title="Ganancia Servicios (período)" value={formatCurrency(stats.netServiceProfit)} icon={TrendingUp} isLoading={isLoading} />
+                <StatCard title="Recargas (período)" value={formatCurrency(stats.totalRecharges)} icon={CreditCard} isLoading={isLoading} />
+                <StatCard title="Pagos a Porterías (período)" value={formatCurrency(stats.paymentsToBusinesses)} icon={DoorOpen} isLoading={isLoading} />
                 
-                {/* Operational KPIs */}
-                <StatCard title="Porterías" value={stats.totalBusinesses} icon={Building} isLoading={isLoading} />
-                <StatCard title="Conductores" value={stats.totalDrivers} icon={Users} isLoading={isLoading} />
+                {/* Operational KPIs (Overall) */}
+                <StatCard title="Total Porterías" value={stats.totalBusinesses} icon={Building} isLoading={isLoading} />
+                <StatCard title="Total Conductores" value={stats.totalDrivers} icon={Users} isLoading={isLoading} />
                 <StatCard title="Conductores Activos" value={stats.activeDrivers} icon={UserCheck} isLoading={isLoading} />
-                <StatCard title="Servicios Totales" value={stats.totalServices} icon={Send} isLoading={isLoading} />
+                
+                {/* Operational KPIs (Mix) */}
+                <StatCard title="Servicios (período)" value={stats.totalServices} icon={Send} isLoading={isLoading} />
                 <StatCard title="Servicios en Curso" value={stats.ongoingServices} icon={Clock} isLoading={isLoading} />
-                <StatCard title="Servicios Cancelados" value={stats.cancelledServices} icon={XCircle} isLoading={isLoading} />
+                <StatCard title="Cancelados (período)" value={stats.cancelledServices} icon={XCircle} isLoading={isLoading} />
             </div>
 
              <div className="pt-4">
@@ -183,8 +222,8 @@ export default function AdminDashboardPage() {
                         <CardTitle>Desglose de la Lógica de Negocio</CardTitle>
                     </CardHeader>
                     <CardContent className="text-sm text-muted-foreground space-y-2">
-                        <p><span className="font-semibold text-foreground">Ganancia Neta por Servicios</span> = (Suma de Comisión por Servicio) - (Suma de Pagos a Porterías)</p>
-                        <p><span className="font-semibold text-foreground">Pagos a Porterías</span> = (Número de Servicios Completados) x $900</p>
+                        <p><span className="font-semibold text-foreground">Ganancia Neta por Servicios</span> = (Suma de Comisiones de Plataforma) - (Suma de Pagos a Porterías)</p>
+                        <p><span className="font-semibold text-foreground">Pagos a Porterías</span> = Suma de `gateFee` de cada servicio completado.</p>
                         <p><span className="font-semibold text-foreground">Ganancia por Recargas</span> = Suma de todas las recargas de saldo de los conductores.</p>
                         <p className="font-bold pt-2 text-foreground">Ganancia Total Neta = (Ganancia Neta por Servicios) + (Ganancia por Recargas)</p>
                     </CardContent>
