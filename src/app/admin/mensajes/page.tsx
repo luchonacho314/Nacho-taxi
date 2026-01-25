@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useFirestore, addDocumentNonBlocking, useCollection, useMemoFirebase } from '@/firebase';
 import { collection, query, orderBy, serverTimestamp } from 'firebase/firestore';
 import { useForm } from 'react-hook-form';
@@ -30,6 +30,7 @@ import { useToast } from '@/hooks/use-toast';
 import { Loader2, Send, MessageSquare, Users, Car } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
 
 
 const notificationSchema = z.object({
@@ -105,9 +106,27 @@ export default function MensajesPage() {
     const firestore = useFirestore();
     const { toast } = useToast();
     const [isSending, setIsSending] = useState(false);
+    const [driverSearchTerm, setDriverSearchTerm] = useState('');
+    const [businessSearchTerm, setBusinessSearchTerm] = useState('');
 
     const { data: drivers, isLoading: isLoadingDrivers } = useCollection(useMemoFirebase(() => firestore ? collection(firestore, 'taxi_drivers') : null, [firestore]));
     const { data: businesses, isLoading: isLoadingBusinesses } = useCollection(useMemoFirebase(() => firestore ? collection(firestore, 'businesses') : null, [firestore]));
+    
+    const filteredDrivers = useMemo(() => {
+        if (!driverSearchTerm) return drivers;
+        return drivers?.filter(d => 
+            d.name.toLowerCase().includes(driverSearchTerm.toLowerCase()) || 
+            (d.licensePlate && d.licensePlate.toLowerCase().includes(driverSearchTerm.toLowerCase()))
+        );
+    }, [drivers, driverSearchTerm]);
+
+    const filteredBusinesses = useMemo(() => {
+        if (!businessSearchTerm) return businesses;
+        return businesses?.filter(b => 
+            b.name.toLowerCase().includes(businessSearchTerm.toLowerCase())
+        );
+    }, [businesses, businessSearchTerm]);
+
 
     const form = useForm<z.infer<typeof notificationSchema>>({
         resolver: zodResolver(notificationSchema),
@@ -155,6 +174,8 @@ export default function MensajesPage() {
                     targetType: "all",
                     targetId: undefined,
                 });
+                setDriverSearchTerm('');
+                setBusinessSearchTerm('');
             })
             .catch((error: any) => {
                 console.error("Error sending notification:", error);
@@ -192,6 +213,8 @@ export default function MensajesPage() {
                                         <Select onValueChange={(value) => {
                                             field.onChange(value);
                                             form.setValue('targetId', undefined);
+                                            setDriverSearchTerm('');
+                                            setBusinessSearchTerm('');
                                         }} value={field.value}>
                                             <FormControl>
                                                 <SelectTrigger>
@@ -210,27 +233,48 @@ export default function MensajesPage() {
                                     </FormItem>
                                 )}
                             />
-                            {(targetType === 'driver' || targetType === 'business') && (
+
+                            {targetType === 'driver' && (
                                 <FormField
                                     control={form.control}
                                     name="targetId"
                                     render={({ field }) => (
                                         <FormItem>
-                                            <FormLabel>
-                                                {targetType === 'driver' ? 'Seleccionar Conductor' : 'Seleccionar Portería'}
-                                            </FormLabel>
-                                            <Select onValueChange={field.onChange} value={field.value}>
+                                            <FormLabel>Seleccionar Conductor</FormLabel>
+                                            <Input
+                                                placeholder="Buscar por nombre o placa..."
+                                                onChange={(e) => {
+                                                    setDriverSearchTerm(e.target.value);
+                                                    if(e.target.value === '') {
+                                                        field.onChange('');
+                                                    }
+                                                }}
+                                                value={driverSearchTerm}
+                                                className="mb-2"
+                                            />
+                                            <Select 
+                                                onValueChange={(value) => {
+                                                    field.onChange(value);
+                                                    const driver = filteredDrivers?.find(d => d.id === value);
+                                                    if (driver) {
+                                                        setDriverSearchTerm(driver.name);
+                                                    }
+                                                }} 
+                                                value={field.value} 
+                                                disabled={isLoadingDrivers}
+                                            >
                                                 <FormControl>
                                                     <SelectTrigger>
-                                                        <SelectValue placeholder={
-                                                            isLoadingDrivers || isLoadingBusinesses ? "Cargando..." : 
-                                                            targetType === 'driver' ? "Selecciona un conductor..." : "Selecciona una portería..."
-                                                        } />
+                                                        <SelectValue placeholder={isLoadingDrivers ? "Cargando..." : "Selecciona un conductor..."} />
                                                     </SelectTrigger>
                                                 </FormControl>
                                                 <SelectContent>
-                                                    {targetType === 'driver' && drivers?.map(d => <SelectItem key={d.id} value={d.id}>{d.name} ({d.licensePlate})</SelectItem>)}
-                                                    {targetType === 'business' && businesses?.map(b => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}
+                                                    {filteredDrivers?.map(d => <SelectItem key={d.id} value={d.id}>{d.name} ({d.licensePlate})</SelectItem>)}
+                                                    {filteredDrivers?.length === 0 && !isLoadingDrivers && (
+                                                        <div className="p-2 text-center text-sm text-muted-foreground">
+                                                            No se encontraron conductores.
+                                                        </div>
+                                                    )}
                                                 </SelectContent>
                                             </Select>
                                             <FormMessage />
@@ -238,6 +282,56 @@ export default function MensajesPage() {
                                     )}
                                 />
                             )}
+
+                            {targetType === 'business' && (
+                                <FormField
+                                    control={form.control}
+                                    name="targetId"
+                                    render={({ field }) => (
+                                        <FormItem>
+                                            <FormLabel>Seleccionar Portería</FormLabel>
+                                            <Input
+                                                placeholder="Buscar por nombre..."
+                                                onChange={(e) => {
+                                                    setBusinessSearchTerm(e.target.value);
+                                                    if(e.target.value === '') {
+                                                        field.onChange('');
+                                                    }
+                                                }}
+                                                value={businessSearchTerm}
+                                                className="mb-2"
+                                            />
+                                            <Select 
+                                                onValueChange={(value) => {
+                                                    field.onChange(value);
+                                                    const business = filteredBusinesses?.find(b => b.id === value);
+                                                    if (business) {
+                                                        setBusinessSearchTerm(business.name);
+                                                    }
+                                                }} 
+                                                value={field.value} 
+                                                disabled={isLoadingBusinesses}
+                                            >
+                                                <FormControl>
+                                                    <SelectTrigger>
+                                                        <SelectValue placeholder={isLoadingBusinesses ? "Cargando..." : "Selecciona una portería..."} />
+                                                    </SelectTrigger>
+                                                </FormControl>
+                                                <SelectContent>
+                                                    {filteredBusinesses?.map(b => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}
+                                                    {filteredBusinesses?.length === 0 && !isLoadingBusinesses && (
+                                                        <div className="p-2 text-center text-sm text-muted-foreground">
+                                                            No se encontraron porterías.
+                                                        </div>
+                                                    )}
+                                                </SelectContent>
+                                            </Select>
+                                            <FormMessage />
+                                        </FormItem>
+                                    )}
+                                />
+                            )}
+
                             <FormField
                                 control={form.control}
                                 name="message"
