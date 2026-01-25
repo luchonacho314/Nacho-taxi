@@ -33,9 +33,19 @@ import { Badge } from '@/components/ui/badge';
 
 
 const notificationSchema = z.object({
-  target: z.enum(["all", "drivers", "businesses"], { required_error: "Debes seleccionar un destinatario." }),
+  targetType: z.enum(["all", "drivers", "businesses", "driver", "business"], { required_error: "Debes seleccionar un tipo de destinatario." }),
+  targetId: z.string().optional(),
   message: z.string().min(5, "El mensaje debe tener al menos 5 caracteres.").max(280, "El mensaje no puede superar los 280 caracteres."),
+}).superRefine((data, ctx) => {
+    if ((data.targetType === 'driver' || data.targetType === 'business') && !data.targetId) {
+        ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "Debes seleccionar un destinatario específico.",
+            path: ['targetId']
+        });
+    }
 });
+
 
 function SentNotificationsList() {
     const firestore = useFirestore();
@@ -49,10 +59,12 @@ function SentNotificationsList() {
         return <div className="flex justify-center items-center p-8 h-48"><Loader2 className="h-6 w-6 animate-spin" /></div>;
     }
     
-    const getTargetInfo = (target: string) => {
-        switch(target) {
+    const getTargetInfo = (targetType: string, targetName?: string) => {
+        switch(targetType) {
             case 'drivers': return { icon: Car, text: 'Conductores', variant: 'secondary' as const };
             case 'businesses': return { icon: Users, text: 'Porterías', variant: 'outline' as const };
+            case 'driver': return { icon: Car, text: targetName || 'Conductor', variant: 'secondary' as const };
+            case 'business': return { icon: Users, text: targetName || 'Portería', variant: 'outline' as const };
             default: return { icon: MessageSquare, text: 'Todos', variant: 'default' as const };
         }
     }
@@ -61,7 +73,7 @@ function SentNotificationsList() {
         <ScrollArea className="h-[300px] mt-4">
              <div className="space-y-3">
                 {notifications && notifications.length > 0 ? notifications.map(notif => {
-                    const targetInfo = getTargetInfo(notif.target);
+                    const targetInfo = getTargetInfo(notif.targetType, notif.targetName);
                     return (
                         <Card key={notif.id} className="shadow-sm">
                             <CardContent className="p-3">
@@ -94,22 +106,43 @@ export default function MensajesPage() {
     const { toast } = useToast();
     const [isSending, setIsSending] = useState(false);
 
+    const { data: drivers, isLoading: isLoadingDrivers } = useCollection(useMemoFirebase(() => firestore ? collection(firestore, 'taxi_drivers') : null, [firestore]));
+    const { data: businesses, isLoading: isLoadingBusinesses } = useCollection(useMemoFirebase(() => firestore ? collection(firestore, 'businesses') : null, [firestore]));
+
     const form = useForm<z.infer<typeof notificationSchema>>({
         resolver: zodResolver(notificationSchema),
         defaultValues: {
             message: "",
+            targetType: "all",
         },
     });
+
+    const targetType = form.watch('targetType');
 
     const handleSendNotification = (values: z.infer<typeof notificationSchema>) => {
         if (!firestore) return;
         setIsSending(true);
 
-        const notificationData = {
+        let targetName: string | undefined = undefined;
+        if (values.targetType === 'driver' && values.targetId) {
+            targetName = drivers?.find(d => d.id === values.targetId)?.name;
+        } else if (values.targetType === 'business' && values.targetId) {
+            targetName = businesses?.find(b => b.id === values.targetId)?.name;
+        }
+
+        const notificationData: any = {
             text: values.message,
-            target: values.target,
+            targetType: values.targetType,
             timestamp: serverTimestamp()
         };
+        
+        if (values.targetId) {
+            notificationData.targetId = values.targetId;
+        }
+        if (targetName) {
+            notificationData.targetName = targetName;
+        }
+
 
         addDocumentNonBlocking(collection(firestore, 'notifications'), notificationData)
             .then(() => {
@@ -117,7 +150,11 @@ export default function MensajesPage() {
                     title: "Notificación Enviada",
                     description: "El mensaje ha sido enviado a los destinatarios seleccionados.",
                 });
-                form.reset();
+                form.reset({
+                    message: "",
+                    targetType: "all",
+                    targetId: undefined,
+                });
             })
             .catch((error: any) => {
                 console.error("Error sending notification:", error);
@@ -148,11 +185,14 @@ export default function MensajesPage() {
                         <form onSubmit={form.handleSubmit(handleSendNotification)} className="space-y-4">
                             <FormField
                                 control={form.control}
-                                name="target"
+                                name="targetType"
                                 render={({ field }) => (
                                     <FormItem>
                                         <FormLabel>Enviar a</FormLabel>
-                                        <Select onValueChange={field.onChange} value={field.value}>
+                                        <Select onValueChange={(value) => {
+                                            field.onChange(value);
+                                            form.setValue('targetId', undefined);
+                                        }} value={field.value}>
                                             <FormControl>
                                                 <SelectTrigger>
                                                     <SelectValue placeholder="Selecciona un destinatario..." />
@@ -162,12 +202,42 @@ export default function MensajesPage() {
                                                 <SelectItem value="all">Todos (Conductores y Porterías)</SelectItem>
                                                 <SelectItem value="drivers">Solo Conductores</SelectItem>
                                                 <SelectItem value="businesses">Solo Porterías</SelectItem>
+                                                <SelectItem value="driver">Conductor Específico</SelectItem>
+                                                <SelectItem value="business">Portería Específica</SelectItem>
                                             </SelectContent>
                                         </Select>
                                         <FormMessage />
                                     </FormItem>
                                 )}
                             />
+                            {(targetType === 'driver' || targetType === 'business') && (
+                                <FormField
+                                    control={form.control}
+                                    name="targetId"
+                                    render={({ field }) => (
+                                        <FormItem>
+                                            <FormLabel>
+                                                {targetType === 'driver' ? 'Seleccionar Conductor' : 'Seleccionar Portería'}
+                                            </FormLabel>
+                                            <Select onValueChange={field.onChange} value={field.value}>
+                                                <FormControl>
+                                                    <SelectTrigger>
+                                                        <SelectValue placeholder={
+                                                            isLoadingDrivers || isLoadingBusinesses ? "Cargando..." : 
+                                                            targetType === 'driver' ? "Selecciona un conductor..." : "Selecciona una portería..."
+                                                        } />
+                                                    </SelectTrigger>
+                                                </FormControl>
+                                                <SelectContent>
+                                                    {targetType === 'driver' && drivers?.map(d => <SelectItem key={d.id} value={d.id}>{d.name} ({d.licensePlate})</SelectItem>)}
+                                                    {targetType === 'business' && businesses?.map(b => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}
+                                                </SelectContent>
+                                            </Select>
+                                            <FormMessage />
+                                        </FormItem>
+                                    )}
+                                />
+                            )}
                             <FormField
                                 control={form.control}
                                 name="message"

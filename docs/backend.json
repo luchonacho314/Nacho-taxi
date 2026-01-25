@@ -148,17 +148,19 @@
         "required": ["id", "businessId", "businessName", "amount", "status", "requestTime"]
     },
     "Notification": {
-        "$schema": "http://json-schema.org/draft-07/schema#",
-        "title": "Notification",
-        "type": "object",
-        "description": "Represents a broadcast notification sent by an administrator to drivers or businesses.",
-        "properties": {
-            "id": { "type": "string", "description": "Unique identifier for the notification." },
-            "text": { "type": "string", "description": "The content of the notification message." },
-            "target": { "type": "string", "enum": ["all", "drivers", "businesses"], "description": "The target audience for the notification." },
-            "timestamp": { "type": "string", "format": "date-time", "description": "The time the notification was sent." }
-        },
-        "required": ["id", "text", "target", "timestamp"]
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Notification",
+      "type": "object",
+      "description": "Represents a notification sent by an administrator.",
+      "properties": {
+        "id": { "type": "string", "description": "Unique identifier for the notification." },
+        "text": { "type": "string", "description": "The content of the notification message." },
+        "targetType": { "type": "string", "enum": ["all", "drivers", "businesses", "driver", "business"], "description": "The target audience for the notification (group or individual)." },
+        "targetId": { "type": "string", "description": "The ID of the specific driver or business, if the targetType is individual." },
+        "targetName": { "type": "string", "description": "The denormalized name of the specific target, for display purposes." },
+        "timestamp": { "type": "string", "format": "date-time", "description": "The time the notification was sent." }
+      },
+      "required": ["id", "text", "targetType", "timestamp"]
     },
     "PlatformSettings": {
       "$schema": "http://json-schema.org/draft-07/schema#",
