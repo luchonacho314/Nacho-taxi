@@ -124,7 +124,6 @@ export default function AdminDashboardPage() {
                 let totalRecharges = 0;
                 const transactionPromises = driversSnap.docs.map(driverDoc => {
                     const transactionsQuery = query(collection(firestore, `taxi_drivers/${driverDoc.id}/transactions`),
-                        where('amount', '>', 0),
                         where('date', '>=', dateRange.from),
                         where('date', '<=', dateRange.to)
                     );
@@ -133,7 +132,9 @@ export default function AdminDashboardPage() {
                 const transactionSnapshots = await Promise.all(transactionPromises);
                 transactionSnapshots.forEach(snapshot => {
                     snapshot.forEach(doc => {
-                        totalRecharges += doc.data().amount;
+                        if (doc.data().amount > 0) {
+                            totalRecharges += doc.data().amount;
+                        }
                     });
                 });
                 
