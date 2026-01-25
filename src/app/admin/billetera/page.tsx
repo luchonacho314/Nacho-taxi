@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/form";
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 
 
 // Helper to format currency
@@ -41,7 +42,13 @@ const formatCurrency = (value: number) => {
 };
 
 const adjustmentSchema = z.object({
-    amount: z.coerce.number({invalid_type_error: 'Debe ser un número.'}).int("El monto debe ser un número entero."),
+    type: z.enum(['credit', 'debit'], {
+        required_error: "Debes seleccionar un tipo de ajuste."
+    }),
+    amount: z.coerce
+        .number({ invalid_type_error: 'Debe ser un número.' })
+        .int("El monto debe ser un número entero.")
+        .positive("El monto debe ser mayor a cero."),
     description: z.string().min(3, "La descripción es obligatoria.").max(50, "Máximo 50 caracteres."),
 });
 
@@ -57,12 +64,20 @@ function DriversWallet() {
 
     const form = useForm<z.infer<typeof adjustmentSchema>>({
         resolver: zodResolver(adjustmentSchema),
-        defaultValues: { amount: 0, description: "Recarga manual" },
+        defaultValues: {
+            type: 'credit',
+            amount: undefined,
+            description: "",
+        },
     });
 
     useEffect(() => {
         if(adjustingDriver) {
-            form.reset({ amount: 0, description: "Recarga manual" });
+            form.reset({
+                type: 'credit',
+                amount: undefined,
+                description: "Ajuste manual"
+            });
         }
     }, [adjustingDriver, form]);
 
@@ -102,8 +117,10 @@ function DriversWallet() {
         if (!firestore || !adjustingDriver) return;
         
         setIsSubmitting(true);
+        const amountToApply = values.type === 'credit' ? values.amount : -values.amount;
+
         const transactionData = {
-            amount: values.amount,
+            amount: amountToApply,
             description: values.description,
             date: serverTimestamp()
         };
@@ -115,14 +132,14 @@ function DriversWallet() {
                 setDriversWithBalance(prev => 
                     prev.map(driver => 
                         driver.id === adjustingDriver.id 
-                        ? { ...driver, balance: driver.balance + values.amount }
+                        ? { ...driver, balance: driver.balance + amountToApply }
                         : driver
                     )
                 );
 
                 toast({
                     title: "Saldo Actualizado",
-                    description: `Se ${values.amount >= 0 ? 'agregó' : 'descontó'} ${formatCurrency(Math.abs(values.amount))} al saldo de ${adjustingDriver.name}.`
+                    description: `Se ${amountToApply >= 0 ? 'agregó' : 'descontó'} ${formatCurrency(Math.abs(amountToApply))} al saldo de ${adjustingDriver.name}.`
                 });
                 
                 setAdjustingDriver(null);
@@ -190,11 +207,37 @@ function DriversWallet() {
                     <DialogHeader>
                         <DialogTitle>Ajustar Saldo de {adjustingDriver?.name}</DialogTitle>
                         <DialogDescription>
-                            Agrega o descuenta un monto del saldo del conductor. Usa un número negativo para descontar.
+                           Selecciona el tipo de ajuste y el monto para agregarlo o descontarlo del saldo del conductor.
                         </DialogDescription>
                     </DialogHeader>
                      <Form {...form}>
                         <form onSubmit={form.handleSubmit(handleSaveAdjustment)} className="space-y-4 pt-4">
+                            <FormField
+                                control={form.control}
+                                name="type"
+                                render={({ field }) => (
+                                    <FormItem className="space-y-3">
+                                        <FormLabel>Tipo de Ajuste</FormLabel>
+                                        <FormControl>
+                                            <RadioGroup
+                                                onValueChange={field.onChange}
+                                                defaultValue={field.value}
+                                                className="flex space-x-4"
+                                            >
+                                                <FormItem className="flex items-center space-x-2 space-y-0">
+                                                    <FormControl><RadioGroupItem value="credit" /></FormControl>
+                                                    <FormLabel className="font-normal">Recarga (+)</FormLabel>
+                                                </FormItem>
+                                                <FormItem className="flex items-center space-x-2 space-y-0">
+                                                    <FormControl><RadioGroupItem value="debit" /></FormControl>
+                                                    <FormLabel className="font-normal">Débito (-)</FormLabel>
+                                                </FormItem>
+                                            </RadioGroup>
+                                        </FormControl>
+                                        <FormMessage />
+                                    </FormItem>
+                                )}
+                            />
                             <FormField
                                 control={form.control}
                                 name="amount"
@@ -202,7 +245,13 @@ function DriversWallet() {
                                     <FormItem>
                                         <FormLabel>Monto (COP)</FormLabel>
                                         <FormControl>
-                                            <Input type="number" placeholder="Ej: 50000 o -1500" {...field} />
+                                             <Input
+                                                type="number"
+                                                placeholder="Ej: 50000"
+                                                {...field}
+                                                onChange={e => field.onChange(e.target.value === '' ? undefined : +e.target.value)}
+                                                value={field.value ?? ''}
+                                            />
                                         </FormControl>
                                         <FormMessage />
                                     </FormItem>
@@ -215,7 +264,7 @@ function DriversWallet() {
                                     <FormItem>
                                         <FormLabel>Descripción</FormLabel>
                                         <FormControl>
-                                            <Input placeholder="Ej: Recarga manual" {...field} />
+                                            <Input placeholder="Ej: Recarga manual / Descuento por multa" {...field} />
                                         </FormControl>
                                         <FormMessage />
                                     </FormItem>
