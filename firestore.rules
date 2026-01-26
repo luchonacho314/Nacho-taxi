@@ -56,16 +56,11 @@ service cloud.firestore {
         isAdmin()
       );
 
-      // Admins and businesses can read their respective requests.
+      // Admins and businesses can read their respective requests. Drivers can read all requests to find available ones.
       allow read: if isAuth() && (
         isAdmin() ||
-        (isBusiness() && resource.data.businessId == request.auth.uid)
-      );
-
-      // Drivers can read pending requests OR requests assigned to them.
-      allow read: if isDriver() && (
-        resource.data.status == 'pending' ||
-        resource.data.driverId == request.auth.uid
+        (isBusiness() && resource.data.businessId == request.auth.uid) ||
+        isDriver()
       );
     }
     
