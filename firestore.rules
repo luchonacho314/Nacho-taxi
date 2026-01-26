@@ -56,11 +56,14 @@ service cloud.firestore {
         isAdmin()
       );
 
-      // Admins and businesses can read their respective requests. Drivers can read all requests to find available ones.
+      // Read rule is now more specific to prevent query errors.
+      // A driver can read any pending request.
+      // Otherwise, only the involved parties (business, assigned driver) or an admin can read.
       allow read: if isAuth() && (
         isAdmin() ||
-        (isBusiness() && resource.data.businessId == request.auth.uid) ||
-        isDriver()
+        (request.auth.uid == resource.data.businessId) ||
+        (request.auth.uid == resource.data.driverId) ||
+        (isDriver() && resource.data.status == 'pending')
       );
     }
     
