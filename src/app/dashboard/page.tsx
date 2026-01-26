@@ -77,43 +77,33 @@ export default function DashboardPage() {
             setTotalInQueue(0);
             return;
         }
-
+    
         const q = query(
-            collection(firestore, 'taxi_drivers'), 
-            where('available', '==', true), 
+            collection(firestore, 'taxi_drivers'),
+            where('available', '==', true),
             where('zone', '==', selectedZone)
         );
-
+    
         const unsubscribe = onSnapshot(q, (snapshot) => {
-            if (snapshot.empty) {
-                setQueuePosition(0);
-                setTotalInQueue(0);
-                return;
-            }
-
-            const sortedDrivers = snapshot.docs
-                .map(doc => ({ id: doc.id, data: doc.data() }))
-                .filter(driver => driver.data.onlineSince) // Ensure they have a timestamp before sorting
+            const driversInZone = snapshot.docs.map(doc => ({ id: doc.id, data: doc.data() }));
+    
+            const sortedDrivers = driversInZone
+                .filter(driver => driver.data.onlineSince)
                 .sort((a, b) => {
                     const timeA = a.data.onlineSince?.seconds ?? Infinity;
                     const timeB = b.data.onlineSince?.seconds ?? Infinity;
                     return timeA - timeB;
                 });
-            
-            const driverIdsInQueue = sortedDrivers.map(d => d.id);
-            const myIndex = driverIdsInQueue.indexOf(user!.uid);
-
+    
+            const myIndex = sortedDrivers.findIndex(d => d.id === user.uid);
+    
             if (myIndex !== -1) {
                 setQueuePosition(myIndex + 1);
-                setTotalInQueue(sortedDrivers.length);
             } else {
-                // This case can happen briefly if the current user's `onlineSince` is not yet set by the server.
-                // We'll optimistically count them in the queue until the data is consistent.
-                const amIInTheList = snapshot.docs.some(doc => doc.id === user.uid);
-                setQueuePosition(amIInTheList ? 0 : 0); // Show 0 until index is confirmed
-                setTotalInQueue(sortedDrivers.length + (amIInTheList && myIndex === -1 ? 1 : 0));
+                setQueuePosition(0); 
             }
-
+            setTotalInQueue(sortedDrivers.length);
+    
         }, (error) => {
             console.error("Error listening to queue:", error);
             toast({
@@ -124,9 +114,9 @@ export default function DashboardPage() {
             setQueuePosition(0);
             setTotalInQueue(0);
         });
-
+    
         return () => unsubscribe();
-
+    
     }, [isTurnoActive, selectedZone, firestore, user, toast]);
 
     const handleTurnoChange = async (checked: boolean) => {
@@ -260,7 +250,7 @@ export default function DashboardPage() {
                                 )}
                             </div>
                             {isTurnoActive && queuePosition > 0 && (
-                                <div className="text-right">
+                                <div className="text-right rounded-md border border-foreground p-2">
                                     <p className="text-xs text-muted-foreground">TURNO</p>
                                     <p className="text-lg font-bold">{queuePosition} de {totalInQueue}</p>
                                 </div>
