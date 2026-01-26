@@ -195,7 +195,13 @@ export default function BusinessDashboardPage() {
     addDocumentNonBlocking(collection(firestore, 'taxi_requests'), newRequest)
       .then(docRef => {
         if (docRef) {
-          setTaxiRequests(prev => [{ id: docRef.id, ...newRequest, requestTime: new Date() }, ...prev]);
+          // Optimistically update UI
+          const tempNewRequest = {
+              ...newRequest,
+              id: docRef.id,
+              requestTime: new Date() // Use client time for optimistic update
+          };
+          setTaxiRequests(prev => [tempNewRequest, ...prev]);
         }
       });
 

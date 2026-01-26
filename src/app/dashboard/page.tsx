@@ -42,7 +42,7 @@ export default function DashboardPage() {
     const [showExpiredDocumentDialog, setShowExpiredDocumentDialog] = useState(false);
 
      const activeServiceQuery = useMemoFirebase(() =>
-        driverData ? query(
+        (driverData && driverData.active) ? query(
             collection(firestore, 'taxi_requests'),
             where('driverId', '==', driverData.id),
             where('status', 'in', ['accepted', 'arrived', 'started']),
@@ -307,7 +307,7 @@ export default function DashboardPage() {
                                 </CardContent>
                             </Card>
 
-                            {isTurnoActive && driverData ? (
+                            {isTurnoActive && driverData && driverData.active ? (
                                 <AvailableServices zone={selectedZone} driverData={driverData} />
                             ) : (
                                  <p className="text-sm text-center text-muted-foreground py-8">Activa tu turno para ver servicios disponibles.</p>
