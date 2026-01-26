@@ -304,7 +304,7 @@ export default function BusinessDashboardPage() {
             }
 
             const isActive = ['accepted', 'arrived', 'started'].includes(service.status);
-            const canCancel = ['pending', 'accepted', 'arrived'].includes(service.status);
+            const canCancel = ['accepted', 'arrived'].includes(service.status);
             
             return (
               <Card
@@ -327,12 +327,23 @@ export default function BusinessDashboardPage() {
                       </p>
                     )}
                   </div>
-                  <div className="flex flex-col items-end gap-1">
-                    {isActive && (
-                       <Button variant="ghost" size="icon" className="h-8 w-8" onClick={(e) => { e.stopPropagation(); openChat(service); }}>
-                         <MessageSquare className="h-4 w-4 text-muted-foreground" />
-                       </Button>
-                    )}
+                  <div className="flex flex-col items-end gap-2">
+                    <div className="flex items-center">
+                        {canCancel && (
+                             <Button variant="ghost" size="icon" className="h-8 w-8" onClick={(e) => { e.stopPropagation(); handleCancelRequest(service); }}>
+                                <X className="h-5 w-5 text-black dark:text-white" />
+                                <span className="sr-only">Cancelar</span>
+                            </Button>
+                        )}
+                         {canCancel && isActive && (
+                            <Separator orientation="vertical" className="h-6 mx-1 bg-border" />
+                        )}
+                        {isActive && (
+                            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={(e) => { e.stopPropagation(); openChat(service); }}>
+                                <MessageSquare className="h-4 w-4 text-muted-foreground" />
+                            </Button>
+                        )}
+                    </div>
                     <Badge variant={getStatusVariant(service.status)} className="whitespace-nowrap">
                       <div className="flex items-center gap-2">
                         {isActive && (
@@ -346,14 +357,6 @@ export default function BusinessDashboardPage() {
                     </Badge>
                   </div>
                 </CardContent>
-                {canCancel && (
-                   <div className="p-2 flex justify-center border-t">
-                      <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); handleCancelRequest(service); }}>
-                        <X className="h-5 w-5 text-black dark:text-white" />
-                        <span className="sr-only">Cancelar</span>
-                      </Button>
-                  </div>
-                )}
               </Card>
             );
           })}
