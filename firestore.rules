@@ -76,7 +76,9 @@ service cloud.firestore {
     // --- Publicly Readable Data ---
     match /zones/{zoneId} {
       allow read: if isAuth();
-      // Write access is handled by the admin wildcard rule
+    }
+    match /platform_settings/{settingsId} {
+      allow read: if isAuth();
     }
 
     // --- Admin-only & Wildcard Fallback ---
