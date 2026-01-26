@@ -42,13 +42,13 @@ export default function DashboardPage() {
     const [showExpiredDocumentDialog, setShowExpiredDocumentDialog] = useState(false);
 
      const activeServiceQuery = useMemoFirebase(() =>
-        user ? query(
+        driverData ? query(
             collection(firestore, 'taxi_requests'),
-            where('driverId', '==', user.uid),
+            where('driverId', '==', driverData.id),
             where('status', 'in', ['accepted', 'arrived', 'started']),
             limit(1)
         ) : null
-    , [user, firestore]);
+    , [driverData, firestore]);
 
     const { data: activeServices, isLoading: isLoadingActiveService } = useCollection(activeServiceQuery);
     const activeService = useMemo(() => activeServices?.[0], [activeServices]);
