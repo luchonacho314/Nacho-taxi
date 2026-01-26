@@ -4,8 +4,6 @@ import { useState, useEffect, useMemo } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import * as z from 'zod';
-import { formatDistanceToNow } from 'date-fns';
-import { es } from 'date-fns/locale';
 import { collection, query, where, serverTimestamp, getDocs, doc, getDoc } from 'firebase/firestore';
 import { Clock, CarTaxiFront, Plus, Loader2, MessageSquare, X } from 'lucide-react';
 
@@ -230,12 +228,6 @@ export default function BusinessDashboardPage() {
     setChattingServiceId(service.id);
   };
 
-  const getTimeAgo = (service: any) => {
-    if (!service.requestTime) return 'Ahora';
-    const date = service.requestTime.toDate ? service.requestTime.toDate() : service.requestTime;
-    return `hace ${formatDistanceToNow(date, { locale: es })}`;
-  };
-  
   return (
     <div className="p-4 space-y-6">
       <Card className="shadow-lg">
@@ -299,7 +291,7 @@ export default function BusinessDashboardPage() {
                       <CarTaxiFront className="h-8 w-8 text-primary" />
                     </div>
                     <p className="text-lg font-semibold text-primary">Buscando Taxi</p>
-                    <p className="text-xs text-muted-foreground">{getTimeAgo(service)}</p>
+                    <p className="text-xs text-muted-foreground">5 - 7 . Mts.</p>
                   </CardContent>
                   <Button variant="ghost" size="icon" className="absolute top-2 right-2 h-7 w-7" onClick={() => handleCancelRequest(service)}>
                     <X className="h-4 w-4 text-muted-foreground" />
@@ -321,7 +313,7 @@ export default function BusinessDashboardPage() {
                     <p className="truncate text-sm font-medium">Pago: {service.paymentMethod}</p>
                     <p className="flex items-center pt-1 text-xs text-muted-foreground">
                       <Clock className="mr-1.5 h-3 w-3" />
-                      {getTimeAgo(service)}
+                      5 - 7 . Mts.
                     </p>
                     {['accepted', 'arrived', 'started'].includes(service.status) && service.driverName && (
                       <p className="flex items-center pt-1 text-xs font-medium text-black">
@@ -332,7 +324,7 @@ export default function BusinessDashboardPage() {
                       </p>
                     )}
                   </div>
-                  <div className="flex flex-col items-center gap-1">
+                  <div className="flex flex-col items-end gap-1">
                     {isActive && <MessageSquare className="h-4 w-4 text-muted-foreground" />}
                     <Badge variant={getStatusVariant(service.status)} className="whitespace-nowrap">
                       <div className="flex items-center gap-2">
