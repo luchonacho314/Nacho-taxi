@@ -98,11 +98,17 @@ export default function BusinessDashboardPage() {
         try {
             const q = query(
                 collection(firestore, 'taxi_requests'), 
-                where('businessId', '==', user.uid), 
-                orderBy('requestTime', 'desc')
+                where('businessId', '==', user.uid)
             );
             const querySnapshot = await getDocs(q);
             const requestsData = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            
+            requestsData.sort((a, b) => {
+                const timeA = a.requestTime?.toDate()?.getTime() || 0;
+                const timeB = b.requestTime?.toDate()?.getTime() || 0;
+                return timeB - timeA;
+            });
+
             setTaxiRequests(requestsData);
         } catch (error: any) {
             console.error("Error fetching taxi requests:", error);
