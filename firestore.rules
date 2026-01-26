@@ -45,7 +45,7 @@ service cloud.firestore {
 
     // --- Taxi Requests ---
     match /taxi_requests/{requestId} {
-      allow create: if isAuth() && (isBusiness() || isAdmin());
+      allow create: if isBusiness() || isAdmin();
       
       allow update: if isAuth() && (
         (isBusiness() && resource.data.businessId == request.auth.uid) ||
@@ -56,14 +56,15 @@ service cloud.firestore {
         isAdmin()
       );
 
-      // Read rule is now more specific to prevent query errors.
-      // A driver can read any pending request.
-      // Otherwise, only the involved parties (business, assigned driver) or an admin can read.
+      // Any authenticated user can see pending services. 
+      // Businesses and assigned drivers can see their specific services.
+      // Admins can see everything.
+      // This simplified rule prevents query errors for drivers listing pending services.
       allow read: if isAuth() && (
-        isAdmin() ||
+        (resource.data.status == 'pending') ||
         (request.auth.uid == resource.data.businessId) ||
         (request.auth.uid == resource.data.driverId) ||
-        (isDriver() && resource.data.status == 'pending')
+        isAdmin()
       );
     }
     
