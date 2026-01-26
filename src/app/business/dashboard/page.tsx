@@ -88,10 +88,10 @@ export default function BusinessDashboardPage() {
   const [settings, setSettings] = useState({ platformCommission: 2000, gateFee: 900 });
 
   const requestsQuery = useMemoFirebase(() =>
-      (user && firestore)
+      (user && firestore && businessData)
           ? query(collection(firestore, 'taxi_requests'), where('businessId', '==', user.uid), orderBy('requestTime', 'desc'))
           : null
-  , [user, firestore]);
+  , [user, firestore, businessData]);
   const { data: taxiRequests, isLoading: isLoadingRequests } = useCollection(requestsQuery);
 
   useEffect(() => {
@@ -326,6 +326,3 @@ export default function BusinessDashboardPage() {
     </div>
   );
 }
-
-    
-    

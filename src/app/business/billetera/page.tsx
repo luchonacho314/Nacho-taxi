@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useMemo, useState, useEffect } from 'react';
@@ -72,7 +73,7 @@ export default function BilleteraPage() {
       }, [businessData]);
 
     useEffect(() => {
-        if (!user || !firestore) return;
+        if (!user || !firestore || !businessData) return;
 
         async function fetchServices() {
             setIsLoading(true);
@@ -94,7 +95,7 @@ export default function BilleteraPage() {
         }
         
         fetchServices();
-    }, [user, firestore, toast]);
+    }, [user, firestore, businessData, toast]);
 
     const stats = useMemo(() => {
         if (!services) {
