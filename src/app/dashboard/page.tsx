@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { MapPin, LogOut, Moon, Sun, Menu, User, Wallet, History, MessageSquare, Loader2 } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 import { useUser, useFirestore, useDoc, useCollection, useMemoFirebase, updateDocumentNonBlocking } from '@/firebase';
-import { doc, collection, query, where, getDocs, onSnapshot, orderBy, serverTimestamp } from 'firebase/firestore';
+import { doc, collection, query, where, getDocs, onSnapshot, serverTimestamp } from 'firebase/firestore';
 import { redirect } from 'next/navigation';
 
 import { Button } from '@/components/ui/button';
@@ -81,8 +81,8 @@ export default function DashboardPage() {
         const q = query(
             collection(firestore, 'taxi_drivers'), 
             where('available', '==', true), 
-            where('zone', '==', selectedZone), 
-            orderBy('onlineSince', 'asc')
+            where('zone', '==', selectedZone)
+            // No orderBy - we will sort on the client
         );
 
         const unsubscribe = onSnapshot(q, (snapshot) => {
@@ -91,26 +91,41 @@ export default function DashboardPage() {
                 setTotalInQueue(0);
                 return;
             }
-            const driversInQueue = snapshot.docs.map(d => d.id);
-            const myIndex = driversInQueue.indexOf(user!.uid);
+
+            const sortedDrivers = snapshot.docs
+                .map(doc => ({ id: doc.id, data: doc.data() }))
+                .filter(driver => driver.data.onlineSince) // Ensure they have a timestamp before sorting
+                .sort((a, b) => {
+                    const timeA = a.data.onlineSince?.seconds ?? Infinity;
+                    const timeB = b.data.onlineSince?.seconds ?? Infinity;
+                    return timeA - timeB;
+                });
+            
+            const driverIdsInQueue = sortedDrivers.map(d => d.id);
+            const myIndex = driverIdsInQueue.indexOf(user!.uid);
 
             if (myIndex !== -1) {
                 setQueuePosition(myIndex + 1);
-                setTotalInQueue(snapshot.size);
+                setTotalInQueue(sortedDrivers.length);
             } else {
                 setQueuePosition(0);
-                setTotalInQueue(snapshot.size);
+                setTotalInQueue(sortedDrivers.length);
             }
 
         }, (error) => {
             console.error("Error listening to queue:", error);
+            toast({
+                variant: 'destructive',
+                title: 'Error de Red',
+                description: 'No se pudo obtener el estado del turno. ' + error.message,
+            });
             setQueuePosition(0);
             setTotalInQueue(0);
         });
 
         return () => unsubscribe();
 
-    }, [isTurnoActive, selectedZone, firestore, user]);
+    }, [isTurnoActive, selectedZone, firestore, user, toast]);
 
     const handleTurnoChange = async (checked: boolean) => {
         if (!user || !driverData || !firestore) return;
