@@ -5,7 +5,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { MapPin, LogOut, Moon, Sun, Menu, User, Wallet, History, MessageSquare, Loader2 } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
-import { useUser, useFirestore, useDoc, useMemoFirebase, updateDocumentNonBlocking } from '@/firebase';
+import { useUser, useFirestore, useDoc, useMemoFirebase, updateDocumentNonBlocking, useCollection } from '@/firebase';
 import { doc, collection, query, where, getDocs, onSnapshot, serverTimestamp, limit, orderBy } from 'firebase/firestore';
 import { redirect } from 'next/navigation';
 
@@ -30,11 +30,10 @@ export default function DashboardPage() {
     const driverDocRef = useMemoFirebase(() => user ? doc(firestore, 'taxi_drivers', user.uid) : null, [firestore, user]);
     const { data: driverData, isLoading: isLoadingDriver } = useDoc(driverDocRef);
 
-    const { data: zones, isLoading: isLoadingZones } = useMemo(() => {
-        if (!firestore) return { data: [], isLoading: true };
-        const zonesQuery = collection(firestore, 'zones');
-        return { data: null, isLoading: true, query: zonesQuery };
-    }, [firestore]);
+    const zonesQuery = useMemoFirebase(() =>
+        firestore ? collection(firestore, 'zones') : null
+    , [firestore]);
+    const { data: zones, isLoading: isLoadingZones } = useCollection(zonesQuery);
 
 
     const [isDarkMode, setIsDarkMode] = useState(false);
