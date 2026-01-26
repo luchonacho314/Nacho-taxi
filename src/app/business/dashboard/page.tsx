@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
@@ -7,7 +6,7 @@ import { useForm } from 'react-hook-form';
 import * as z from 'zod';
 import { formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { collection, query, where, serverTimestamp, orderBy, getDocs, doc, getDoc } from 'firebase/firestore';
+import { collection, query, where, serverTimestamp, getDocs, doc, getDoc } from 'firebase/firestore';
 import { Clock, CarTaxiFront, Plus, Loader2, MessageSquare, X } from 'lucide-react';
 
 import { useUser, useFirestore, addDocumentNonBlocking, updateDocumentNonBlocking, useDoc } from '@/firebase';
@@ -103,6 +102,7 @@ export default function BusinessDashboardPage() {
             const querySnapshot = await getDocs(q);
             const requestsData = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
             
+            // Sort in-memory instead of in the query
             requestsData.sort((a, b) => {
                 const timeA = a.requestTime?.toDate()?.getTime() || 0;
                 const timeB = b.requestTime?.toDate()?.getTime() || 0;
@@ -149,11 +149,13 @@ export default function BusinessDashboardPage() {
   const confirmCancelRequest = () => {
     if (!requestToCancel || !firestore) return;
 
-    const requestDocRef = doc(firestore, 'taxi_requests', requestToCancel.id);
+    const cancelledRequestId = requestToCancel.id;
+    const requestDocRef = doc(firestore, 'taxi_requests', cancelledRequestId);
     updateDocumentNonBlocking(requestDocRef, { status: 'cancelled' });
 
+    // Optimistically update the status to 'cancelled' so the UI can reflect it immediately
     setTaxiRequests(prev => prev.map(req => 
-        req.id === requestToCancel.id ? { ...req, status: 'cancelled' } : req
+        req.id === cancelledRequestId ? { ...req, status: 'cancelled' } : req
     ));
 
     toast({
@@ -161,8 +163,14 @@ export default function BusinessDashboardPage() {
       description: 'La solicitud de taxi ha sido cancelada.',
     });
 
+    // Hide the dialog and clear the state for which request to cancel
     setShowCancelDialog(false);
     setRequestToCancel(null);
+
+    // After 3 seconds, remove the item from the list visually
+    setTimeout(() => {
+        setTaxiRequests(prev => prev.filter(req => req.id !== cancelledRequestId));
+    }, 3000);
   };
 
 
