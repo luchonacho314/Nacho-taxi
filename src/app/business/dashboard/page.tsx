@@ -309,8 +309,7 @@ export default function BusinessDashboardPage() {
             return (
               <Card
                 key={service.id}
-                className={`shadow-sm border-4 border-black flex flex-col ${isActive ? 'cursor-pointer hover:bg-muted/50' : ''}`}
-                onClick={isActive ? () => openChat(service) : undefined}
+                className="shadow-sm border-4 border-black flex flex-col"
               >
                 <CardContent className="flex-grow flex items-center justify-between p-3">
                   <div className="flex-1 pr-4">
@@ -329,7 +328,11 @@ export default function BusinessDashboardPage() {
                     )}
                   </div>
                   <div className="flex flex-col items-end gap-1">
-                    {isActive && <MessageSquare className="h-4 w-4 text-muted-foreground" />}
+                    {isActive && (
+                       <Button variant="ghost" size="icon" className="h-8 w-8" onClick={(e) => { e.stopPropagation(); openChat(service); }}>
+                         <MessageSquare className="h-4 w-4 text-muted-foreground" />
+                       </Button>
+                    )}
                     <Badge variant={getStatusVariant(service.status)} className="whitespace-nowrap">
                       <div className="flex items-center gap-2">
                         {isActive && (
