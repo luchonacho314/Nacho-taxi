@@ -177,12 +177,14 @@ export default function DashboardPage() {
 
     const handleZoneChange = (newZone: string) => {
         setSelectedZone(newZone);
-        if (isTurnoActive && driverDocRef) {
+        if (driverDocRef) {
             updateDocumentNonBlocking(driverDocRef, { zone: newZone });
-            toast({
-                title: "Zona Actualizada",
-                description: `Te has movido a la zona ${newZone}.`
-            });
+            if (isTurnoActive) {
+                toast({
+                    title: "Zona Actualizada",
+                    description: `Te has movido a la zona ${newZone}.`
+                });
+            }
         }
     };
     
@@ -250,7 +252,7 @@ export default function DashboardPage() {
                                 )}
                             </div>
                             {isTurnoActive && queuePosition > 0 && (
-                                <div className="text-right rounded-md border border-foreground p-2">
+                                <div className="text-right rounded-md border-2 border-foreground p-2">
                                     <p className="text-xs text-muted-foreground">TURNO</p>
                                     <p className="text-lg font-bold">{queuePosition} de {totalInQueue}</p>
                                 </div>
