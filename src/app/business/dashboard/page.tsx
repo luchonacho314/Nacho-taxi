@@ -291,7 +291,7 @@ export default function BusinessDashboardPage() {
           taxiRequests.map((service) => {
             if (service.status === 'pending') {
               return (
-                <Card key={service.id} className="relative border-primary/50 bg-card shadow-sm">
+                <Card key={service.id} className="relative border-4 border-black bg-card shadow-sm">
                   <CardContent className="flex flex-col items-center justify-center space-y-3 p-4 text-center">
                     <div className="relative flex h-16 w-16 items-center justify-center">
                       <div className="absolute h-full w-full animate-ping rounded-full bg-primary/20"></div>
@@ -313,7 +313,7 @@ export default function BusinessDashboardPage() {
             return (
               <Card
                 key={service.id}
-                className={`shadow-sm ${isActive ? 'cursor-pointer hover:bg-muted/50' : ''}`}
+                className={`shadow-sm border-4 border-black ${isActive ? 'cursor-pointer hover:bg-muted/50' : ''}`}
                 onClick={isActive ? () => openChat(service) : undefined}
               >
                 <CardContent className="flex items-center justify-between p-3">
