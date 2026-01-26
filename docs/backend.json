@@ -62,7 +62,8 @@
         "nationalId": { "type": "string", "description": "The driver's national identification number (cédula)." },
         "mobileNumber": { "type": "string", "description": "The driver's mobile phone number." },
         "licenseExpirationDate": { "type": "string", "format": "date", "description": "The expiration date of the driver's license." },
-        "soatExpirationDate": { "type": "string", "format": "date", "description": "The expiration date of the vehicle's SOAT insurance." }
+        "soatExpirationDate": { "type": "string", "format": "date", "description": "The expiration date of the vehicle's SOAT insurance." },
+        "onlineSince": { "type": "string", "format": "date-time", "description": "Timestamp of when the driver went online." }
       },
       "required": ["id", "name", "licensePlate", "email", "nationalId", "mobileNumber"]
     },

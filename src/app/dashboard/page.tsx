@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { MapPin, LogOut, Moon, Sun, Menu, User, Wallet, History, MessageSquare, Loader2 } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 import { useUser, useFirestore, useDoc, useCollection, useMemoFirebase, updateDocumentNonBlocking } from '@/firebase';
-import { doc, collection, query, where, getDocs } from 'firebase/firestore';
+import { doc, collection, query, where, getDocs, onSnapshot, orderBy, serverTimestamp } from 'firebase/firestore';
 import { redirect } from 'next/navigation';
 
 import { Button } from '@/components/ui/button';
@@ -34,6 +34,8 @@ export default function DashboardPage() {
     const [isDarkMode, setIsDarkMode] = useState(false);
     const [isTurnoActive, setIsTurnoActive] = useState(driverData?.available || false);
     const [selectedZone, setSelectedZone] = useState<string | undefined>(undefined);
+    const [queuePosition, setQueuePosition] = useState(0);
+    const [totalInQueue, setTotalInQueue] = useState(0);
     
     const [showInsufficientBalanceDialog, setShowInsufficientBalanceDialog] = useState(false);
     const [showExpiredDocumentDialog, setShowExpiredDocumentDialog] = useState(false);
@@ -68,39 +70,61 @@ export default function DashboardPage() {
       }
       setIsDarkMode(isDark);
     }, []);
+    
+    useEffect(() => {
+        if (!isTurnoActive || !selectedZone || !firestore || !user) {
+            setQueuePosition(0);
+            setTotalInQueue(0);
+            return;
+        }
+
+        const q = query(
+            collection(firestore, 'taxi_drivers'), 
+            where('available', '==', true), 
+            where('zone', '==', selectedZone), 
+            orderBy('onlineSince', 'asc')
+        );
+
+        const unsubscribe = onSnapshot(q, (snapshot) => {
+            if (snapshot.empty) {
+                setQueuePosition(0);
+                setTotalInQueue(0);
+                return;
+            }
+            const driversInQueue = snapshot.docs.map(d => d.id);
+            const myIndex = driversInQueue.indexOf(user!.uid);
+
+            if (myIndex !== -1) {
+                setQueuePosition(myIndex + 1);
+                setTotalInQueue(snapshot.size);
+            } else {
+                setQueuePosition(0);
+                setTotalInQueue(snapshot.size);
+            }
+
+        }, (error) => {
+            console.error("Error listening to queue:", error);
+            setQueuePosition(0);
+            setTotalInQueue(0);
+        });
+
+        return () => unsubscribe();
+
+    }, [isTurnoActive, selectedZone, firestore, user]);
 
     const handleTurnoChange = async (checked: boolean) => {
         if (!user || !driverData || !firestore) return;
 
-        // This function can be called to go online (checked = true) or offline (checked = false)
-        // The permission-intensive checks should only happen when going ONLINE.
         if (checked) {
-             if (!selectedZone) {
+            if (!selectedZone) {
                 toast({ variant: "destructive", title: "Zona no seleccionada", description: "Por favor, elige una zona de trabajo antes de iniciar tu turno."});
                 return;
             }
-            // 1. Check if driver account is active
             if (!driverData.active) {
                 toast({ variant: "destructive", title: "Cuenta Inactiva", description: "Tu cuenta ha sido desactivada. Contacta al administrador."});
                 return;
             }
 
-            // 2. Check for balance
-            try {
-                const transactionsSnapshot = await getDocs(collection(firestore, `taxi_drivers/${user.uid}/transactions`));
-                const balance = transactionsSnapshot.docs.reduce((acc, doc) => acc + (doc.data().amount || 0), 0);
-                if (balance <= 0) {
-                    setShowInsufficientBalanceDialog(true);
-                    return;
-                }
-            } catch (error: any) {
-                console.error("Permission error checking balance:", error);
-                 toast({ variant: "destructive", title: "Error de Permisos", description: "No se pudo verificar tu saldo. Contacta a soporte." });
-                return; // Stop execution if balance check fails
-            }
-            
-
-            // 3. Check for expired documents
             const today = new Date();
             today.setHours(0,0,0,0);
             const licenseExpired = driverData.licenseExpirationDate && new Date(driverData.licenseExpirationDate + 'T00:00:00') < today;
@@ -113,15 +137,34 @@ export default function DashboardPage() {
                 setShowExpiredDocumentDialog(true);
                 return;
             }
-        }
 
-        // 4. Update status (for both going online and offline)
-        updateDocumentNonBlocking(driverDocRef!, { available: checked, zone: selectedZone });
-        setIsTurnoActive(checked);
-        toast({
-            title: `Turno ${checked ? 'Iniciado' : 'Finalizado'}`,
-            description: checked ? `Ahora estás visible en la zona ${selectedZone}.` : 'Ya no recibirás solicitudes.',
-        });
+            try {
+                const transactionsSnapshot = await getDocs(collection(firestore, `taxi_drivers/${user.uid}/transactions`));
+                const balance = transactionsSnapshot.docs.reduce((acc, doc) => acc + (doc.data().amount || 0), 0);
+                if (balance <= 0) {
+                    setShowInsufficientBalanceDialog(true);
+                    return;
+                }
+            } catch (error: any) {
+                console.error("Permission error checking balance:", error);
+                toast({ variant: "destructive", title: "Error de Permisos", description: "No se pudo verificar tu saldo. Contacta a soporte." });
+                return;
+            }
+            
+            updateDocumentNonBlocking(driverDocRef!, { available: true, zone: selectedZone, onlineSince: serverTimestamp() });
+            setIsTurnoActive(true);
+            toast({
+                title: 'Turno Iniciado',
+                description: `Ahora estás visible en la zona ${selectedZone}.`,
+            });
+        } else {
+            updateDocumentNonBlocking(driverDocRef!, { available: false, onlineSince: null });
+            setIsTurnoActive(false);
+            toast({
+                title: 'Turno Finalizado',
+                description: 'Ya no recibirás solicitudes.',
+            });
+        }
     };
 
     const handleZoneChange = (newZone: string) => {
@@ -198,6 +241,12 @@ export default function DashboardPage() {
                                 <p className="font-medium">Fuera de línea</p>
                                 )}
                             </div>
+                            {isTurnoActive && queuePosition > 0 && (
+                                <div className="text-right">
+                                    <p className="text-xs text-muted-foreground">TURNO</p>
+                                    <p className="text-lg font-bold">{queuePosition} de {totalInQueue}</p>
+                                </div>
+                            )}
                         </div>
                         
                         <Separator />
