@@ -317,9 +317,9 @@ export default function DashboardPage() {
                                     )}
                                 </div>
                                 {isTurnoActive && queuePosition > 0 && (
-                                    <div className="text-right rounded-md border-2 border-foreground p-2">
-                                        <p className="text-xs text-muted-foreground">TURNO</p>
-                                        <p className="text-lg font-bold">{queuePosition} de {totalInQueue}</p>
+                                    <div className="text-right rounded-md border-2 border-primary p-2 text-primary">
+                                        <p className="text-xs text-primary/80">TURNO</p>
+                                        <p className="text-lg font-bold">{queuePosition}</p>
                                     </div>
                                 )}
                             </div>
