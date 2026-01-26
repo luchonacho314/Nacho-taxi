@@ -7,10 +7,10 @@ import { useForm } from 'react-hook-form';
 import * as z from 'zod';
 import { formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { collection, query, where, serverTimestamp, orderBy, getDocs, doc, updateDoc, getDoc } from 'firebase/firestore';
+import { collection, query, where, serverTimestamp, orderBy, getDocs, doc, getDoc } from 'firebase/firestore';
 import { Clock, CarTaxiFront, Plus, Loader2, MessageSquare, X } from 'lucide-react';
 
-import { useUser, useFirestore, addDocumentNonBlocking, updateDocumentNonBlocking, useCollection, useMemoFirebase, useDoc } from '@/firebase';
+import { useUser, useFirestore, addDocumentNonBlocking, updateDocumentNonBlocking, useDoc } from '@/firebase';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
@@ -77,7 +77,7 @@ const getStatusText = (status: string) => {
 export default function BusinessDashboardPage() {
   const { user } = useUser();
   const firestore = useFirestore();
-  const businessDocRef = useMemoFirebase(() => user ? doc(firestore, 'businesses', user.uid) : null, [firestore, user]);
+  const businessDocRef = useMemo(() => user ? doc(firestore, 'businesses', user.uid) : null, [firestore, user]);
   const { data: businessData } = useDoc(businessDocRef);
   
   const { toast } = useToast();
@@ -87,12 +87,37 @@ export default function BusinessDashboardPage() {
   const [requestToCancel, setRequestToCancel] = useState<any | null>(null);
   const [settings, setSettings] = useState({ platformCommission: 2000, gateFee: 900 });
 
-  const requestsQuery = useMemoFirebase(() =>
-      (user && firestore && businessData)
-          ? query(collection(firestore, 'taxi_requests'), where('businessId', '==', user.uid), orderBy('requestTime', 'desc'))
-          : null
-  , [user, firestore, businessData]);
-  const { data: taxiRequests, isLoading: isLoadingRequests } = useCollection(requestsQuery);
+  const [taxiRequests, setTaxiRequests] = useState<any[]>([]);
+  const [isLoadingRequests, setIsLoadingRequests] = useState(true);
+
+  useEffect(() => {
+    if (!user || !firestore || !businessData) return;
+
+    const fetchRequests = async () => {
+        setIsLoadingRequests(true);
+        try {
+            const q = query(
+                collection(firestore, 'taxi_requests'), 
+                where('businessId', '==', user.uid), 
+                orderBy('requestTime', 'desc')
+            );
+            const querySnapshot = await getDocs(q);
+            const requestsData = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            setTaxiRequests(requestsData);
+        } catch (error: any) {
+            console.error("Error fetching taxi requests:", error);
+            toast({
+                variant: "destructive",
+                title: "Error al cargar servicios",
+                description: "No se pudo cargar el historial de servicios. " + error.message,
+            });
+        } finally {
+            setIsLoadingRequests(false);
+        }
+    };
+
+    fetchRequests();
+  }, [user, firestore, businessData, toast]);
 
   useEffect(() => {
     if (!firestore) return;
@@ -120,6 +145,10 @@ export default function BusinessDashboardPage() {
 
     const requestDocRef = doc(firestore, 'taxi_requests', requestToCancel.id);
     updateDocumentNonBlocking(requestDocRef, { status: 'cancelled' });
+
+    setTaxiRequests(prev => prev.map(req => 
+        req.id === requestToCancel.id ? { ...req, status: 'cancelled' } : req
+    ));
 
     toast({
       title: 'Servicio Cancelado',
@@ -162,8 +191,13 @@ export default function BusinessDashboardPage() {
       platformCommission: settings.platformCommission,
       gateFee: businessData.gateFee ?? settings.gateFee,
     };
-
-    addDocumentNonBlocking(collection(firestore, 'taxi_requests'), newRequest);
+    
+    addDocumentNonBlocking(collection(firestore, 'taxi_requests'), newRequest)
+      .then(docRef => {
+        if (docRef) {
+          setTaxiRequests(prev => [{ id: docRef.id, ...newRequest, requestTime: new Date() }, ...prev]);
+        }
+      });
 
     toast({
       title: 'Buscando conductor...',
