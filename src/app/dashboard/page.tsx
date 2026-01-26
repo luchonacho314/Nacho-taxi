@@ -78,7 +78,7 @@ export default function DashboardPage() {
         }
 
         // 2. Check for balance (example: must have positive balance)
-        const transactionsSnapshot = await getDocs(collection(firestore, `taxi_drivers/${user.id}/transactions`));
+        const transactionsSnapshot = await getDocs(collection(firestore, `taxi_drivers/${user.uid}/transactions`));
         const balance = transactionsSnapshot.docs.reduce((acc, doc) => acc + (doc.data().amount || 0), 0);
         if (balance <= 0 && checked) {
             setShowInsufficientBalanceDialog(true);
