@@ -82,7 +82,8 @@ service cloud.firestore {
 
     // --- Admin-only collections ---
     match /zones/{zoneId} {
-      allow read, write: if isAuth() && isAdmin();
+      allow read: if isAuth();
+      allow write: if isAuth() && isAdmin();
     }
     match /notifications/{notificationId} {
        allow read, write: if isAuth() && isAdmin();
