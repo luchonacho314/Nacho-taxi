@@ -113,12 +113,18 @@ export default function DashboardPage() {
         const availableQuery = query(
             collection(firestore, 'taxi_requests'),
             where('zone', '==', selectedZone),
-            where('status', '==', 'pending'),
-            orderBy('requestTime', 'desc')
+            where('status', '==', 'pending')
         );
 
         const unsubscribe = onSnapshot(availableQuery, (snapshot) => {
             const servicesData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            
+            servicesData.sort((a, b) => {
+                const timeA = a.requestTime?.toDate()?.getTime() || 0;
+                const timeB = b.requestTime?.toDate()?.getTime() || 0;
+                return timeB - timeA;
+            });
+
             setAvailableServices(servicesData);
             setIsLoadingServices(false);
         }, (error) => {
