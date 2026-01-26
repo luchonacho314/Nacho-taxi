@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useFirestore, useAuth, setDocumentNonBlocking, useCollection, useMemoFirebase, deleteDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase';
@@ -39,6 +40,7 @@ import {
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -542,6 +544,15 @@ export default function ConductoresPage() {
                          <Form {...editForm}>
                             <form onSubmit={editForm.handleSubmit(handleSaveChanges)}>
                                 <div className="space-y-4 pt-4">
+                                   <FormItem>
+                                        <FormLabel>Correo Electrónico</FormLabel>
+                                        <FormControl>
+                                            <Input value={editingDriver.email || ''} readOnly disabled />
+                                        </FormControl>
+                                        <FormDescription>
+                                            El correo electrónico de la cuenta no se puede modificar.
+                                        </FormDescription>
+                                    </FormItem>
                                    <FormField
                                         control={editForm.control}
                                         name="name"
@@ -674,3 +685,5 @@ export default function ConductoresPage() {
         </div>
     );
 }
+
+    
