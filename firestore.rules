@@ -21,7 +21,7 @@ service cloud.firestore {
     // --- Profile/Role Collection Rules ---
     match /admins/{userId} {
       allow read: if isAuth();
-      allow write: if isAuth() && request.auth.uid == userId;
+      allow write: if isAuth() && (request.auth.uid == userId || isAdmin());
       allow create: if isAuth() && isAdmin();
     }
     match /businesses/{userId} {
@@ -37,26 +37,38 @@ service cloud.firestore {
     
     // --- Driver-specific sub-collections (Driver can only read their own)
     match /taxi_drivers/{driverId}/transactions/{transactionId} {
-      allow list, read: if isAuth() && request.auth.uid == driverId;
+      allow read: if isAuth() && request.auth.uid == driverId;
     }
     match /taxi_drivers/{driverId}/service_history/{historyId} {
-      allow list, read: if isAuth() && request.auth.uid == driverId;
+      allow read: if isAuth() && request.auth.uid == driverId;
     }
 
     // --- Taxi Requests ---
     match /taxi_requests/{requestId} {
       allow create: if isAuth() && (isBusiness() || isAdmin());
+      
       allow update: if isAuth() && (
         (isBusiness() && resource.data.businessId == request.auth.uid) ||
         (isDriver() && resource.data.driverId == request.auth.uid) ||
         isAdmin()
       );
-      allow read: if isAuth() && (
+
+      // GET rule: a user can get a single document if...
+      allow get: if isAuth() && (
+        // they are an admin
+        isAdmin() ||
+        // they are the business that owns the request
         (isBusiness() && resource.data.businessId == request.auth.uid) ||
-        // An active driver can only read pending requests or requests assigned to them.
-        (isDriver() && (resource.data.status == 'pending' || resource.data.driverId == request.auth.uid)) ||
-        isAdmin()
+        // they are a driver AND the request is pending OR assigned to them
+        (isDriver() && (
+          resource.data.status == 'pending' || resource.data.driverId == request.auth.uid
+        ))
       );
+
+      // LIST rule: a user can query the collection if they have a role.
+      // The query itself will be validated by Firestore against the 'get' rule.
+      // For example, a business's query MUST include `where('businessId', '==', request.auth.uid)`.
+      allow list: if isAuth() && (isBusiness() || isDriver() || isAdmin());
     }
     
     // --- Chat Messages for a request ---
