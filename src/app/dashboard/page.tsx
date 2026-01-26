@@ -62,6 +62,10 @@ export default function DashboardPage() {
     // Effect to listen for the driver's ACTIVE service
     useEffect(() => {
         if (!firestore || !driverData?.id) {
+            if (!isLoadingDriver) {
+                setActiveService(null);
+                setIsLoadingServices(false);
+            }
             return;
         }
 
@@ -92,15 +96,15 @@ export default function DashboardPage() {
         });
 
         return () => unsubscribe();
-    }, [firestore, driverData]);
+    }, [firestore, driverData, isLoadingDriver, toast]);
 
     // Effect to listen for AVAILABLE services
     useEffect(() => {
-        // Stop if not in a state to receive services
-        if (!isTurnoActive || !!activeService || !selectedZone || !firestore) {
+        // Stop if not in a state to receive services, or if data is still loading
+        if (!isTurnoActive || !!activeService || !selectedZone || !firestore || isLoadingDriver || !driverData) {
             setAvailableServices([]); // Clear available services
-            if (!!activeService || !isTurnoActive || !selectedZone) {
-                setIsLoadingServices(false); // If there's an active service or turno is off, we are not loading available ones
+            if (!isLoadingDriver && !activeService) { // Only stop loading if we are not waiting for driver data or an active service
+                setIsLoadingServices(false);
             }
             return;
         }
@@ -128,7 +132,7 @@ export default function DashboardPage() {
         });
 
         return () => unsubscribe();
-    }, [firestore, isTurnoActive, activeService, selectedZone, toast]);
+    }, [firestore, isTurnoActive, activeService, selectedZone, toast, driverData, isLoadingDriver]);
 
 
     const toggleDarkMode = useCallback(() => {
