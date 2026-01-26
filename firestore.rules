@@ -76,7 +76,10 @@ service cloud.firestore {
     }
 
     // --- Driver-specific sub-collections ---
-    match /taxi_drivers/{driverId}/{subcollection}/{documentId} {
+    match /taxi_drivers/{driverId}/transactions/{transactionId} {
+      allow read, write: if isAuth() && (request.auth.uid == driverId || isAdmin());
+    }
+    match /taxi_drivers/{driverId}/service_history/{historyId} {
       allow read, write: if isAuth() && (request.auth.uid == driverId || isAdmin());
     }
 
