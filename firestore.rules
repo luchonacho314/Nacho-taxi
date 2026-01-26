@@ -77,10 +77,24 @@ service cloud.firestore {
 
     // --- Driver-specific sub-collections ---
     match /taxi_drivers/{driverId}/transactions/{transactionId} {
-      allow read, write: if isAuth() && (request.auth.uid == driverId || isAdmin());
+      // This rule allows a driver to get, create, update, or delete their own specific transaction documents.
+      // Admins can also perform these actions on any transaction.
+      allow get, write: if isAuth() && (request.auth.uid == driverId || isAdmin());
     }
+     match /taxi_drivers/{driverId}/transactions {
+      // This rule is necessary to allow a driver to LIST all of their transactions,
+      // which is required by the app to calculate their balance before going online.
+      // Admins can also list any driver's transactions.
+      allow list: if isAuth() && (request.auth.uid == driverId || isAdmin());
+    }
+    
     match /taxi_drivers/{driverId}/service_history/{historyId} {
-      allow read, write: if isAuth() && (request.auth.uid == driverId || isAdmin());
+      // This rule allows a driver to get, create, update, or delete their own specific service history items.
+      allow get, write: if isAuth() && (request.auth.uid == driverId || isAdmin());
+    }
+    match /taxi_drivers/{driverId}/service_history {
+      // This rule allows a driver to LIST their entire service history.
+      allow list: if isAuth() && (request.auth.uid == driverId || isAdmin());
     }
 
     // --- Admin-only collections ---
@@ -102,5 +116,3 @@ service cloud.firestore {
      }
   }
 }
-
-    
