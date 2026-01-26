@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
@@ -71,35 +72,46 @@ export default function DashboardPage() {
     const handleTurnoChange = async (checked: boolean) => {
         if (!user || !driverData || !firestore) return;
 
-        // 1. Check if driver account is active
-        if (!driverData.active) {
-            toast({ variant: "destructive", title: "Cuenta Inactiva", description: "Tu cuenta ha sido desactivada. Contacta al administrador."});
-            return;
-        }
-
-        // 2. Check for balance (example: must have positive balance)
-        const transactionsSnapshot = await getDocs(collection(firestore, `taxi_drivers/${user.uid}/transactions`));
-        const balance = transactionsSnapshot.docs.reduce((acc, doc) => acc + (doc.data().amount || 0), 0);
-        if (balance <= 0 && checked) {
-            setShowInsufficientBalanceDialog(true);
-            return;
-        }
-
-        // 3. Check for expired documents
-        const today = new Date();
-        today.setHours(0,0,0,0);
-        const licenseExpired = driverData.licenseExpirationDate && new Date(driverData.licenseExpirationDate + 'T00:00:00') < today;
-        const soatExpired = driverData.soatExpirationDate && new Date(driverData.soatExpirationDate + 'T00:00:00') < today;
-
-        if ((licenseExpired || soatExpired) && checked) {
-            if(driverData.active) {
-               updateDocumentNonBlocking(driverDocRef!, { active: false });
+        // This function can be called to go online (checked = true) or offline (checked = false)
+        // The permission-intensive checks should only happen when going ONLINE.
+        if (checked) {
+            // 1. Check if driver account is active
+            if (!driverData.active) {
+                toast({ variant: "destructive", title: "Cuenta Inactiva", description: "Tu cuenta ha sido desactivada. Contacta al administrador."});
+                return;
             }
-            setShowExpiredDocumentDialog(true);
-            return;
+
+            // 2. Check for balance
+            try {
+                const transactionsSnapshot = await getDocs(collection(firestore, `taxi_drivers/${user.uid}/transactions`));
+                const balance = transactionsSnapshot.docs.reduce((acc, doc) => acc + (doc.data().amount || 0), 0);
+                if (balance <= 0) {
+                    setShowInsufficientBalanceDialog(true);
+                    return;
+                }
+            } catch (error) {
+                console.error("Permission error checking balance:", error);
+                toast({ variant: "destructive", title: "Error de Permisos", description: "No se pudo verificar tu saldo. Contacta a soporte." });
+                return; // Stop execution if balance check fails
+            }
+            
+
+            // 3. Check for expired documents
+            const today = new Date();
+            today.setHours(0,0,0,0);
+            const licenseExpired = driverData.licenseExpirationDate && new Date(driverData.licenseExpirationDate + 'T00:00:00') < today;
+            const soatExpired = driverData.soatExpirationDate && new Date(driverData.soatExpirationDate + 'T00:00:00') < today;
+
+            if (licenseExpired || soatExpired) {
+                if(driverData.active) {
+                   updateDocumentNonBlocking(driverDocRef!, { active: false });
+                }
+                setShowExpiredDocumentDialog(true);
+                return;
+            }
         }
 
-        // 4. Update status
+        // 4. Update status (for both going online and offline)
         updateDocumentNonBlocking(driverDocRef!, { available: checked, zone: selectedZone });
         setIsTurnoActive(checked);
         toast({
