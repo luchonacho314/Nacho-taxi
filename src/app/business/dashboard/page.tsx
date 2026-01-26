@@ -332,7 +332,8 @@ export default function BusinessDashboardPage() {
                       </p>
                     )}
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-col items-center gap-1">
+                    {isActive && <MessageSquare className="h-4 w-4 text-muted-foreground" />}
                     <Badge variant={getStatusVariant(service.status)} className="whitespace-nowrap">
                       <div className="flex items-center gap-2">
                         {isActive && (
@@ -344,7 +345,6 @@ export default function BusinessDashboardPage() {
                         <span>{getStatusText(service.status)}</span>
                       </div>
                     </Badge>
-                    {isActive && <MessageSquare className="h-4 w-4 text-muted-foreground" />}
                   </div>
                 </CardContent>
               </Card>
