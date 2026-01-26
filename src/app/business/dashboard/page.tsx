@@ -319,7 +319,7 @@ export default function BusinessDashboardPage() {
                       5 - 7 . Mts.
                     </p>
                     {['accepted', 'arrived', 'started'].includes(service.status) && service.driverName && (
-                      <p className="flex items-center pt-1 text-xs font-medium text-black">
+                      <p className="flex items-center pt-1 text-base font-medium text-black">
                         <CarTaxiFront className="mr-1.5 h-3 w-3" />
                         <span>
                           {service.driverName} &bull; {service.driverVehiclePlate}
