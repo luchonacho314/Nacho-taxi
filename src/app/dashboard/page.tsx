@@ -75,6 +75,10 @@ export default function DashboardPage() {
         // This function can be called to go online (checked = true) or offline (checked = false)
         // The permission-intensive checks should only happen when going ONLINE.
         if (checked) {
+             if (!selectedZone) {
+                toast({ variant: "destructive", title: "Zona no seleccionada", description: "Por favor, elige una zona de trabajo antes de iniciar tu turno."});
+                return;
+            }
             // 1. Check if driver account is active
             if (!driverData.active) {
                 toast({ variant: "destructive", title: "Cuenta Inactiva", description: "Tu cuenta ha sido desactivada. Contacta al administrador."});
@@ -89,9 +93,9 @@ export default function DashboardPage() {
                     setShowInsufficientBalanceDialog(true);
                     return;
                 }
-            } catch (error) {
+            } catch (error: any) {
                 console.error("Permission error checking balance:", error);
-                toast({ variant: "destructive", title: "Error de Permisos", description: "No se pudo verificar tu saldo. Contacta a soporte." });
+                 toast({ variant: "destructive", title: "Error de Permisos", description: "No se pudo verificar tu saldo. Contacta a soporte." });
                 return; // Stop execution if balance check fails
             }
             
@@ -203,7 +207,7 @@ export default function DashboardPage() {
                         <Select
                             value={selectedZone}
                             onValueChange={handleZoneChange}
-                            disabled={isLoadingZones || isTurnoActive}
+                            disabled={isLoadingZones}
                         >
                             <SelectTrigger id="zone-select">
                                 <SelectValue placeholder="Selecciona una zona..." />
