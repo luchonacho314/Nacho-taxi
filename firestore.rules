@@ -53,8 +53,8 @@ service cloud.firestore {
       );
       allow read: if isAuth() && (
         (isBusiness() && resource.data.businessId == request.auth.uid) ||
-        // This rule allows any active driver to read any taxi request to prevent query conflicts.
-        (isDriver() && get(/databases/$(database)/documents/taxi_drivers/$(request.auth.uid)).data.active == true) ||
+        // An active driver can only read pending requests or requests assigned to them.
+        (isDriver() && (resource.data.status == 'pending' || resource.data.driverId == request.auth.uid)) ||
         isAdmin()
       );
     }
