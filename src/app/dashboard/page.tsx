@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
@@ -317,9 +316,8 @@ export default function DashboardPage() {
                                     )}
                                 </div>
                                 {isTurnoActive && queuePosition > 0 && (
-                                    <div className="text-right rounded-md border-2 border-primary p-2 text-primary">
-                                        <p className="text-xs text-primary/80">TURNO</p>
-                                        <p className="text-lg font-bold">{queuePosition}</p>
+                                     <div className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-primary text-primary">
+                                        <p className="text-2xl font-bold">{queuePosition}</p>
                                     </div>
                                 )}
                             </div>
