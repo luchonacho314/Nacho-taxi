@@ -53,7 +53,8 @@ service cloud.firestore {
       );
       allow read: if isAuth() && (
         (isBusiness() && resource.data.businessId == request.auth.uid) ||
-        (isDriver() && get(/databases/$(database)/documents/taxi_drivers/$(request.auth.uid)).data.active == true) ||
+        // Drivers can see pending jobs, or jobs assigned to them.
+        (isDriver() && get(/databases/$(database)/documents/taxi_drivers/$(request.auth.uid)).data.active == true && (resource.data.status == 'pending' || resource.data.driverId == request.auth.uid)) ||
         isAdmin()
       );
     }
