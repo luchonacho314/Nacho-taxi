@@ -56,22 +56,14 @@ service cloud.firestore {
         isAdmin()
       );
 
-      // GET rule: a user can get a single document if...
-      allow get: if isAuth() && (
-        // they are an admin
+      // A single read rule to handle both get and list operations.
+      // This is more explicit for the rules validator.
+      allow read: if isAuth() && (
         isAdmin() ||
-        // they are the business that owns the request
         (isBusiness() && resource.data.businessId == request.auth.uid) ||
-        // they are a driver AND the request is pending OR assigned to them
-        (isDriver() && (
-          resource.data.status == 'pending' || resource.data.driverId == request.auth.uid
-        ))
+        (isDriver() && resource.data.status == 'pending') ||
+        (isDriver() && resource.data.driverId == request.auth.uid)
       );
-
-      // LIST rule: a user can query the collection if they have a role.
-      // The query itself will be validated by Firestore against the 'get' rule.
-      // For example, a business's query MUST include `where('businessId', '==', request.auth.uid)`.
-      allow list: if isAuth() && (isBusiness() || isDriver() || isAdmin());
     }
     
     // --- Chat Messages for a request ---
