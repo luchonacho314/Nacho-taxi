@@ -343,9 +343,14 @@ export default function DashboardPage() {
                                             {zone.name}
                                         </SelectItem>
                                     ))}
+                                    {!isLoadingZones && zones?.length === 0 && (
+                                        <div className="p-2 text-center text-sm text-muted-foreground">
+                                            No hay zonas creadas.
+                                        </div>
+                                    )}
                                 </SelectContent>
                             </Select>
-                            <p className="text-sm text-muted-foreground">Elige tu zona para empezar a recibir solicitudes.</p>
+                            <p className="text-sm text-muted-foreground">Elige tu zona de trabajo. El administrador puede crear más zonas en el panel de configuración.</p>
                             </div>
                         </CardContent>
                     </Card>
