@@ -35,12 +35,12 @@ service cloud.firestore {
       allow create: if isAuth();
     }
     
-    // --- Driver-specific sub-collections (Driver can only read their own)
+    // --- Driver-specific sub-collections (Driver can only read/write their own)
     match /taxi_drivers/{driverId}/transactions/{transactionId} {
-      allow read: if isAuth() && request.auth.uid == driverId;
+      allow read, write: if isAuth() && request.auth.uid == driverId;
     }
     match /taxi_drivers/{driverId}/service_history/{historyId} {
-      allow read: if isAuth() && request.auth.uid == driverId;
+      allow read, write: if isAuth() && request.auth.uid == driverId;
     }
 
     // --- Taxi Requests ---
