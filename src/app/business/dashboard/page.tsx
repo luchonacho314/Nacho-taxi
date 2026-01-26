@@ -283,8 +283,8 @@ export default function BusinessDashboardPage() {
           taxiRequests.map((service) => {
             if (service.status === 'pending') {
               return (
-                <Card key={service.id} className="relative border-4 border-black bg-card shadow-sm">
-                  <CardContent className="flex flex-col items-center justify-center space-y-3 p-4 text-center">
+                <Card key={service.id} className="border-4 border-black bg-card shadow-sm flex flex-col">
+                  <CardContent className="flex-grow flex flex-col items-center justify-center space-y-3 p-4 text-center">
                     <div className="relative flex h-16 w-16 items-center justify-center">
                       <div className="absolute h-full w-full animate-ping rounded-full bg-primary/20"></div>
                       <div className="absolute h-3/4 w-3/4 animate-ping rounded-full bg-primary/40 [animation-delay:0.5s]"></div>
@@ -293,22 +293,26 @@ export default function BusinessDashboardPage() {
                     <p className="text-lg font-semibold text-primary">Buscando Taxi</p>
                     <p className="text-xs text-muted-foreground">5 - 7 . Mts.</p>
                   </CardContent>
-                  <Button variant="ghost" size="icon" className="absolute top-2 right-2 h-7 w-7" onClick={() => handleCancelRequest(service)}>
-                    <X className="h-4 w-4 text-muted-foreground" />
-                    <span className="sr-only">Cancelar</span>
-                  </Button>
+                   <div className="p-2 flex justify-center border-t">
+                      <Button variant="ghost" size="icon" onClick={() => handleCancelRequest(service)}>
+                        <X className="h-5 w-5 text-black dark:text-white" />
+                        <span className="sr-only">Cancelar</span>
+                      </Button>
+                  </div>
                 </Card>
               );
             }
 
             const isActive = ['accepted', 'arrived', 'started'].includes(service.status);
+            const canCancel = ['pending', 'accepted', 'arrived'].includes(service.status);
+            
             return (
               <Card
                 key={service.id}
-                className={`shadow-sm border-4 border-black ${isActive ? 'cursor-pointer hover:bg-muted/50' : ''}`}
+                className={`shadow-sm border-4 border-black flex flex-col ${isActive ? 'cursor-pointer hover:bg-muted/50' : ''}`}
                 onClick={isActive ? () => openChat(service) : undefined}
               >
-                <CardContent className="flex items-center justify-between p-3">
+                <CardContent className="flex-grow flex items-center justify-between p-3">
                   <div className="flex-1 pr-4">
                     <p className="truncate text-sm font-medium">Pago: {service.paymentMethod}</p>
                     <p className="flex items-center pt-1 text-xs text-muted-foreground">
@@ -339,6 +343,14 @@ export default function BusinessDashboardPage() {
                     </Badge>
                   </div>
                 </CardContent>
+                {canCancel && (
+                   <div className="p-2 flex justify-center border-t">
+                      <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); handleCancelRequest(service); }}>
+                        <X className="h-5 w-5 text-black dark:text-white" />
+                        <span className="sr-only">Cancelar</span>
+                      </Button>
+                  </div>
+                )}
               </Card>
             );
           })}
