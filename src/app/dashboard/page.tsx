@@ -49,62 +49,7 @@ export default function DashboardPage() {
     const [availableServices, setAvailableServices] = useState<any[]>([]);
     const [isLoadingServices, setIsLoadingServices] = useState(true);
 
-    useEffect(() => {
-        if (!firestore || !driverData || !driverData.active) {
-          setIsLoadingServices(false);
-          return;
-        }
-    
-        const fetchServices = async () => {
-          setIsLoadingServices(true);
-          
-          try {
-            // Fetch active service
-            const activeQuery = query(
-              collection(firestore, 'taxi_requests'),
-              where('driverId', '==', driverData.id),
-              where('status', 'in', ['accepted', 'arrived', 'started']),
-              limit(1)
-            );
-            const activeSnap = await getDocs(activeQuery);
-            
-            if (!activeSnap.empty) {
-              const service = { id: activeSnap.docs[0].id, ...activeSnap.docs[0].data() };
-              setActiveService(service);
-              setAvailableServices([]);
-            } else {
-                setActiveService(null);
-                // If no active service and turno is active, fetch available services
-                if (isTurnoActive && selectedZone) {
-                    const availableQuery = query(
-                        collection(firestore, 'taxi_requests'),
-                        where('zone', '==', selectedZone),
-                        where('status', '==', 'pending'),
-                        orderBy('requestTime', 'desc')
-                    );
-                    const availableSnap = await getDocs(availableQuery);
-                    const servicesData = availableSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-                    setAvailableServices(servicesData);
-                } else {
-                    setAvailableServices([]);
-                }
-            }
-          } catch (error) {
-              console.error("Error fetching services: ", error);
-              toast({
-                  variant: "destructive",
-                  title: "Error de permisos",
-                  description: "No se pudieron cargar los servicios. Intenta recargar la página."
-              })
-          } finally {
-            setIsLoadingServices(false);
-          }
-        };
-    
-        fetchServices();
-      }, [firestore, driverData, isTurnoActive, selectedZone, toast]);
-
-
+    // Effect to set initial state from driverData
     useEffect(() => {
         if (driverData) {
             setIsTurnoActive(driverData.available || false);
@@ -114,6 +59,78 @@ export default function DashboardPage() {
         }
     }, [driverData, selectedZone]);
     
+    // Effect to listen for the driver's ACTIVE service
+    useEffect(() => {
+        if (!firestore || !driverData?.id) {
+            return;
+        }
+
+        setIsLoadingServices(true);
+        const activeQuery = query(
+          collection(firestore, 'taxi_requests'),
+          where('driverId', '==', driverData.id),
+          where('status', 'in', ['accepted', 'arrived', 'started']),
+          limit(1)
+        );
+
+        const unsubscribe = onSnapshot(activeQuery, (snapshot) => {
+            if (!snapshot.empty) {
+                const service = { id: snapshot.docs[0].id, ...snapshot.docs[0].data() };
+                setActiveService(service);
+            } else {
+                setActiveService(null);
+            }
+            setIsLoadingServices(false);
+        }, (error) => {
+            console.error("Error listening to active service: ", error);
+            toast({
+                variant: "destructive",
+                title: "Error al cargar servicio",
+                description: "No se pudo verificar si tienes un servicio activo."
+            });
+            setIsLoadingServices(false);
+        });
+
+        return () => unsubscribe();
+    }, [firestore, driverData]);
+
+    // Effect to listen for AVAILABLE services
+    useEffect(() => {
+        // Stop if not in a state to receive services
+        if (!isTurnoActive || !!activeService || !selectedZone || !firestore) {
+            setAvailableServices([]); // Clear available services
+            if (!!activeService || !isTurnoActive || !selectedZone) {
+                setIsLoadingServices(false); // If there's an active service or turno is off, we are not loading available ones
+            }
+            return;
+        }
+        
+        setIsLoadingServices(true);
+        const availableQuery = query(
+            collection(firestore, 'taxi_requests'),
+            where('zone', '==', selectedZone),
+            where('status', '==', 'pending'),
+            orderBy('requestTime', 'desc')
+        );
+
+        const unsubscribe = onSnapshot(availableQuery, (snapshot) => {
+            const servicesData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            setAvailableServices(servicesData);
+            setIsLoadingServices(false);
+        }, (error) => {
+            console.error("Error listening to available services: ", error);
+             toast({
+                variant: "destructive",
+                title: "Error al cargar servicios",
+                description: "No se pudieron cargar los servicios. Intenta recargar la página."
+            });
+            setIsLoadingServices(false);
+        });
+
+        return () => unsubscribe();
+    }, [firestore, isTurnoActive, activeService, selectedZone, toast]);
+
+
     const toggleDarkMode = useCallback(() => {
       setIsDarkMode(prev => {
           const newIsDark = !prev;
@@ -317,7 +334,7 @@ export default function DashboardPage() {
                                     )}
                                 </div>
                                 {isTurnoActive && queuePosition > 0 && (
-                                     <div className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-foreground text-primary">
+                                     <div className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-foreground bg-primary text-primary-foreground">
                                         <p className="text-2xl font-bold">{queuePosition}</p>
                                     </div>
                                 )}
@@ -401,5 +418,3 @@ export default function DashboardPage() {
         </div>
     );
 }
-
-    
