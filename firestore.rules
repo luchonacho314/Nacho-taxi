@@ -36,11 +36,11 @@ service cloud.firestore {
     }
     
     // --- Driver-specific sub-collections (Driver can only read their own)
-    match /taxi_drivers/{driverId}/transactions {
-      allow list: if isAuth() && request.auth.uid == driverId;
+    match /taxi_drivers/{driverId}/transactions/{transactionId} {
+      allow list, read: if isAuth() && request.auth.uid == driverId;
     }
-    match /taxi_drivers/{driverId}/service_history {
-      allow list: if isAuth() && request.auth.uid == driverId;
+    match /taxi_drivers/{driverId}/service_history/{historyId} {
+      allow list, read: if isAuth() && request.auth.uid == driverId;
     }
 
     // --- Taxi Requests ---
@@ -72,6 +72,12 @@ service cloud.firestore {
         allow create: if isAuth() && isBusiness() && request.resource.data.businessId == request.auth.uid;
         allow read, update, delete: if isAuth() && isAdmin();
      }
+    
+    // --- Publicly Readable Data ---
+    match /zones/{zoneId} {
+      allow read: if isAuth();
+      // Write access is handled by the admin wildcard rule
+    }
 
     // --- Admin-only & Wildcard Fallback ---
     // The most generic rule is last. If a user is an admin, they get full access
