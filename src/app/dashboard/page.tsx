@@ -85,13 +85,13 @@ export default function DashboardPage() {
         );
     
         const unsubscribe = onSnapshot(q, (snapshot) => {
-            const driversInZone = snapshot.docs.map(doc => ({ id: doc.id, data: doc.data() }));
+            const driversInZone = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
     
             const sortedDrivers = driversInZone
-                .filter(driver => driver.data.onlineSince)
+                .filter(driver => driver.onlineSince)
                 .sort((a, b) => {
-                    const timeA = a.data.onlineSince?.seconds ?? Infinity;
-                    const timeB = b.data.onlineSince?.seconds ?? Infinity;
+                    const timeA = a.onlineSince?.seconds ?? Infinity;
+                    const timeB = b.onlineSince?.seconds ?? Infinity;
                     return timeA - timeB;
                 });
     
@@ -244,7 +244,7 @@ export default function DashboardPage() {
                                 </span>
                                 {isTurnoActive ? (
                                     <div>
-                                        <p className="text-xs text-muted-foreground">BUSCANDO EN</p>
+                                        <p className="text-xs text-muted-foreground">ZONA ACTUAL</p>
                                         <p className="text-lg font-bold">{selectedZone}</p>
                                     </div>
                                 ) : (
