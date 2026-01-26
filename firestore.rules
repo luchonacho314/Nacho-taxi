@@ -49,7 +49,10 @@ service cloud.firestore {
       
       allow update: if isAuth() && (
         (isBusiness() && resource.data.businessId == request.auth.uid) ||
-        (isDriver() && resource.data.driverId == request.auth.uid) ||
+        (isDriver() && (
+            (resource.data.status == 'pending' && request.resource.data.driverId == request.auth.uid) ||
+            (resource.data.driverId == request.auth.uid)
+        )) ||
         isAdmin()
       );
 
