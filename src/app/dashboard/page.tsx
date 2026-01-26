@@ -296,78 +296,74 @@ export default function DashboardPage() {
                 </header>
 
                 <main className="flex-1 overflow-y-auto p-4 space-y-6">
+                    <Card className="w-full border-none shadow-none p-0">
+                        <CardHeader className="px-0">
+                            <CardTitle className="text-xl font-headline">Control de Turno</CardTitle>
+                        </CardHeader>
+                        <CardContent className="grid gap-6 px-0">
+                            <div className="flex items-center justify-between rounded-lg border-4 border-primary p-4">
+                                <div className="flex items-center space-x-3">
+                                    <span className="relative flex h-3 w-3">
+                                    {isTurnoActive && <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>}
+                                    <span className={`relative inline-flex rounded-full h-3 w-3 ${isTurnoActive ? 'bg-primary' : 'bg-muted-foreground'}`}></span>
+                                    </span>
+                                    {isTurnoActive ? (
+                                        <div>
+                                            <p className="text-xs text-muted-foreground">ZONA ACTUAL</p>
+                                            <p className="text-lg font-bold">{selectedZone}</p>
+                                        </div>
+                                    ) : (
+                                    <p className="font-medium">Fuera de línea</p>
+                                    )}
+                                </div>
+                                {isTurnoActive && queuePosition > 0 && (
+                                    <div className="text-right rounded-md border-2 border-foreground p-2">
+                                        <p className="text-xs text-muted-foreground">TURNO</p>
+                                        <p className="text-lg font-bold">{queuePosition} de {totalInQueue}</p>
+                                    </div>
+                                )}
+                            </div>
+                            
+                            <Separator />
+                            
+                            <div className="grid gap-2">
+                            <Label htmlFor="zone-select" className="flex items-center gap-2 text-base"><MapPin className="text-muted-foreground" /><span>Zona de Trabajo</span></Label>
+                            <Select
+                                value={selectedZone}
+                                onValueChange={handleZoneChange}
+                                disabled={isLoadingZones}
+                            >
+                                <SelectTrigger id="zone-select">
+                                    <SelectValue placeholder="Selecciona una zona..." />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {isLoadingZones && <SelectItem value="loading" disabled>Cargando zonas...</SelectItem>}
+                                    {zones?.map((zone: any) => (
+                                        <SelectItem key={zone.id} value={zone.name}>
+                                            {zone.name}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                            <p className="text-sm text-muted-foreground">Elige tu zona para empezar a recibir solicitudes.</p>
+                            </div>
+                        </CardContent>
+                    </Card>
+                    
                     {isLoadingServices ? (
                          <div className="flex h-full items-center justify-center">
                             <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
                         </div>
                     ) : activeService ? (
                         <ActiveService service={activeService} />
+                    ) : isTurnoActive && driverData && driverData.active ? (
+                        <AvailableServices 
+                            services={availableServices} 
+                            isLoading={isLoadingServices} 
+                            driverData={driverData}
+                         />
                     ) : (
-                        <>
-                            <Card className="w-full border-none shadow-none p-0">
-                                <CardHeader className="px-0">
-                                    <CardTitle className="text-xl font-headline">Control de Turno</CardTitle>
-                                </CardHeader>
-                                <CardContent className="grid gap-6 px-0">
-                                    <div className="flex items-center justify-between rounded-lg border-4 border-primary p-4">
-                                        <div className="flex items-center space-x-3">
-                                            <span className="relative flex h-3 w-3">
-                                            {isTurnoActive && <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>}
-                                            <span className={`relative inline-flex rounded-full h-3 w-3 ${isTurnoActive ? 'bg-primary' : 'bg-muted-foreground'}`}></span>
-                                            </span>
-                                            {isTurnoActive ? (
-                                                <div>
-                                                    <p className="text-xs text-muted-foreground">ZONA ACTUAL</p>
-                                                    <p className="text-lg font-bold">{selectedZone}</p>
-                                                </div>
-                                            ) : (
-                                            <p className="font-medium">Fuera de línea</p>
-                                            )}
-                                        </div>
-                                        {isTurnoActive && queuePosition > 0 && (
-                                            <div className="text-right rounded-md border-2 border-foreground p-2">
-                                                <p className="text-xs text-muted-foreground">TURNO</p>
-                                                <p className="text-lg font-bold">{queuePosition} de {totalInQueue}</p>
-                                            </div>
-                                        )}
-                                    </div>
-                                    
-                                    <Separator />
-                                    
-                                    <div className="grid gap-2">
-                                    <Label htmlFor="zone-select" className="flex items-center gap-2 text-base"><MapPin className="text-muted-foreground" /><span>Zona de Trabajo</span></Label>
-                                    <Select
-                                        value={selectedZone}
-                                        onValueChange={handleZoneChange}
-                                        disabled={isLoadingZones}
-                                    >
-                                        <SelectTrigger id="zone-select">
-                                            <SelectValue placeholder="Selecciona una zona..." />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            {isLoadingZones && <SelectItem value="loading" disabled>Cargando zonas...</SelectItem>}
-                                            {zones?.map((zone: any) => (
-                                                <SelectItem key={zone.id} value={zone.name}>
-                                                    {zone.name}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
-                                    <p className="text-sm text-muted-foreground">Elige tu zona para empezar a recibir solicitudes.</p>
-                                    </div>
-                                </CardContent>
-                            </Card>
-
-                            {isTurnoActive && driverData && driverData.active ? (
-                                <AvailableServices 
-                                    services={availableServices} 
-                                    isLoading={isLoadingServices} 
-                                    driverData={driverData}
-                                 />
-                            ) : (
-                                 <p className="text-sm text-center text-muted-foreground py-8">Activa tu turno para ver servicios disponibles.</p>
-                            )}
-                        </>
+                         <p className="text-sm text-center text-muted-foreground py-8">Activa tu turno para ver servicios disponibles.</p>
                     )}
                 </main>
 
