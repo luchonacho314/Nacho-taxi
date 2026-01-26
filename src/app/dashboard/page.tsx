@@ -82,7 +82,6 @@ export default function DashboardPage() {
             collection(firestore, 'taxi_drivers'), 
             where('available', '==', true), 
             where('zone', '==', selectedZone)
-            // No orderBy - we will sort on the client
         );
 
         const unsubscribe = onSnapshot(q, (snapshot) => {
@@ -108,8 +107,11 @@ export default function DashboardPage() {
                 setQueuePosition(myIndex + 1);
                 setTotalInQueue(sortedDrivers.length);
             } else {
-                setQueuePosition(0);
-                setTotalInQueue(sortedDrivers.length);
+                // This case can happen briefly if the current user's `onlineSince` is not yet set by the server.
+                // We'll optimistically count them in the queue until the data is consistent.
+                const amIInTheList = snapshot.docs.some(doc => doc.id === user.uid);
+                setQueuePosition(amIInTheList ? 0 : 0); // Show 0 until index is confirmed
+                setTotalInQueue(sortedDrivers.length + (amIInTheList && myIndex === -1 ? 1 : 0));
             }
 
         }, (error) => {
@@ -128,7 +130,7 @@ export default function DashboardPage() {
     }, [isTurnoActive, selectedZone, firestore, user, toast]);
 
     const handleTurnoChange = async (checked: boolean) => {
-        if (!user || !driverData || !firestore) return;
+        if (!user || !driverData || !firestore || !driverDocRef) return;
 
         if (checked) {
             if (!selectedZone) {
@@ -140,40 +142,41 @@ export default function DashboardPage() {
                 return;
             }
 
-            const today = new Date();
-            today.setHours(0,0,0,0);
-            const licenseExpired = driverData.licenseExpirationDate && new Date(driverData.licenseExpirationDate + 'T00:00:00') < today;
-            const soatExpired = driverData.soatExpirationDate && new Date(driverData.soatExpirationDate + 'T00:00:00') < today;
-
-            if (licenseExpired || soatExpired) {
-                if(driverData.active) {
-                   updateDocumentNonBlocking(driverDocRef!, { active: false });
-                }
-                setShowExpiredDocumentDialog(true);
-                return;
-            }
-
             try {
+                const today = new Date();
+                today.setHours(0,0,0,0);
+                const licenseExpired = driverData.licenseExpirationDate && new Date(driverData.licenseExpirationDate + 'T00:00:00') < today;
+                const soatExpired = driverData.soatExpirationDate && new Date(driverData.soatExpirationDate + 'T00:00:00') < today;
+    
+                if (licenseExpired || soatExpired) {
+                   if(driverData.active) {
+                      updateDocumentNonBlocking(driverDocRef, { active: false });
+                   }
+                   setShowExpiredDocumentDialog(true);
+                   return;
+                }
+    
                 const transactionsSnapshot = await getDocs(collection(firestore, `taxi_drivers/${user.uid}/transactions`));
                 const balance = transactionsSnapshot.docs.reduce((acc, doc) => acc + (doc.data().amount || 0), 0);
                 if (balance <= 0) {
                     setShowInsufficientBalanceDialog(true);
                     return;
                 }
+
+                updateDocumentNonBlocking(driverDocRef, { available: true, zone: selectedZone, onlineSince: serverTimestamp() });
+                setIsTurnoActive(true);
+                toast({
+                    title: 'Turno Iniciado',
+                    description: `Ahora estás visible en la zona ${selectedZone}.`,
+                });
+
             } catch (error: any) {
                 console.error("Permission error checking balance:", error);
                 toast({ variant: "destructive", title: "Error de Permisos", description: "No se pudo verificar tu saldo. Contacta a soporte." });
                 return;
             }
-            
-            updateDocumentNonBlocking(driverDocRef!, { available: true, zone: selectedZone, onlineSince: serverTimestamp() });
-            setIsTurnoActive(true);
-            toast({
-                title: 'Turno Iniciado',
-                description: `Ahora estás visible en la zona ${selectedZone}.`,
-            });
         } else {
-            updateDocumentNonBlocking(driverDocRef!, { available: false, onlineSince: null });
+            updateDocumentNonBlocking(driverDocRef, { available: false, onlineSince: null });
             setIsTurnoActive(false);
             toast({
                 title: 'Turno Finalizado',
@@ -241,7 +244,7 @@ export default function DashboardPage() {
                         <CardTitle className="text-xl font-headline">Control de Turno</CardTitle>
                     </CardHeader>
                     <CardContent className="grid gap-6 px-0">
-                        <div className="flex items-center justify-between rounded-lg border-2 border-double border-foreground p-4">
+                        <div className="flex items-center justify-between rounded-lg border-4 border-primary p-4">
                             <div className="flex items-center space-x-3">
                                 <span className="relative flex h-3 w-3">
                                 {isTurnoActive && <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>}
