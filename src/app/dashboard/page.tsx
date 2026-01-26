@@ -5,8 +5,8 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { MapPin, LogOut, Moon, Sun, Menu, User, Wallet, History, MessageSquare, Loader2 } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
-import { useUser, useFirestore, useDoc, useCollection, useMemoFirebase, updateDocumentNonBlocking } from '@/firebase';
-import { doc, collection, query, where, getDocs, onSnapshot, serverTimestamp, limit } from 'firebase/firestore';
+import { useUser, useFirestore, useDoc, useMemoFirebase, updateDocumentNonBlocking } from '@/firebase';
+import { doc, collection, query, where, getDocs, onSnapshot, serverTimestamp, limit, orderBy } from 'firebase/firestore';
 import { redirect } from 'next/navigation';
 
 import { Button } from '@/components/ui/button';
@@ -30,7 +30,12 @@ export default function DashboardPage() {
     const driverDocRef = useMemoFirebase(() => user ? doc(firestore, 'taxi_drivers', user.uid) : null, [firestore, user]);
     const { data: driverData, isLoading: isLoadingDriver } = useDoc(driverDocRef);
 
-    const { data: zones, isLoading: isLoadingZones } = useCollection(useMemoFirebase(() => firestore ? collection(firestore, 'zones') : null, [firestore]));
+    const { data: zones, isLoading: isLoadingZones } = useMemo(() => {
+        if (!firestore) return { data: [], isLoading: true };
+        const zonesQuery = collection(firestore, 'zones');
+        return { data: null, isLoading: true, query: zonesQuery };
+    }, [firestore]);
+
 
     const [isDarkMode, setIsDarkMode] = useState(false);
     const [isTurnoActive, setIsTurnoActive] = useState(driverData?.available || false);
@@ -41,17 +46,64 @@ export default function DashboardPage() {
     const [showInsufficientBalanceDialog, setShowInsufficientBalanceDialog] = useState(false);
     const [showExpiredDocumentDialog, setShowExpiredDocumentDialog] = useState(false);
 
-     const activeServiceQuery = useMemoFirebase(() =>
-        (driverData && driverData.active) ? query(
-            collection(firestore, 'taxi_requests'),
-            where('driverId', '==', driverData.id),
-            where('status', 'in', ['accepted', 'arrived', 'started']),
-            limit(1)
-        ) : null
-    , [driverData, firestore]);
+    const [activeService, setActiveService] = useState<any | null>(null);
+    const [availableServices, setAvailableServices] = useState<any[]>([]);
+    const [isLoadingServices, setIsLoadingServices] = useState(true);
 
-    const { data: activeServices, isLoading: isLoadingActiveService } = useCollection(activeServiceQuery);
-    const activeService = useMemo(() => activeServices?.[0], [activeServices]);
+    useEffect(() => {
+        if (!firestore || !driverData || !driverData.active) {
+          setIsLoadingServices(false);
+          return;
+        }
+    
+        const fetchServices = async () => {
+          setIsLoadingServices(true);
+          
+          try {
+            // Fetch active service
+            const activeQuery = query(
+              collection(firestore, 'taxi_requests'),
+              where('driverId', '==', driverData.id),
+              where('status', 'in', ['accepted', 'arrived', 'started']),
+              limit(1)
+            );
+            const activeSnap = await getDocs(activeQuery);
+            
+            if (!activeSnap.empty) {
+              const service = { id: activeSnap.docs[0].id, ...activeSnap.docs[0].data() };
+              setActiveService(service);
+              setAvailableServices([]);
+            } else {
+                setActiveService(null);
+                // If no active service and turno is active, fetch available services
+                if (isTurnoActive && selectedZone) {
+                    const availableQuery = query(
+                        collection(firestore, 'taxi_requests'),
+                        where('zone', '==', selectedZone),
+                        where('status', '==', 'pending'),
+                        orderBy('requestTime', 'desc')
+                    );
+                    const availableSnap = await getDocs(availableQuery);
+                    const servicesData = availableSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                    setAvailableServices(servicesData);
+                } else {
+                    setAvailableServices([]);
+                }
+            }
+          } catch (error) {
+              console.error("Error fetching services: ", error);
+              toast({
+                  variant: "destructive",
+                  title: "Error de permisos",
+                  description: "No se pudieron cargar los servicios. Intenta recargar la página."
+              })
+          } finally {
+            setIsLoadingServices(false);
+          }
+        };
+    
+        fetchServices();
+      }, [firestore, driverData, isTurnoActive, selectedZone, toast]);
 
 
     useEffect(() => {
@@ -245,7 +297,7 @@ export default function DashboardPage() {
                 </header>
 
                 <main className="flex-1 overflow-y-auto p-4 space-y-6">
-                    {isLoadingActiveService ? (
+                    {isLoadingServices ? (
                          <div className="flex h-full items-center justify-center">
                             <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
                         </div>
@@ -295,7 +347,7 @@ export default function DashboardPage() {
                                         </SelectTrigger>
                                         <SelectContent>
                                             {isLoadingZones && <SelectItem value="loading" disabled>Cargando zonas...</SelectItem>}
-                                            {zones?.map((zone) => (
+                                            {zones?.map((zone: any) => (
                                                 <SelectItem key={zone.id} value={zone.name}>
                                                     {zone.name}
                                                 </SelectItem>
@@ -308,7 +360,11 @@ export default function DashboardPage() {
                             </Card>
 
                             {isTurnoActive && driverData && driverData.active ? (
-                                <AvailableServices zone={selectedZone} driverData={driverData} />
+                                <AvailableServices 
+                                    services={availableServices} 
+                                    isLoading={isLoadingServices} 
+                                    driverData={driverData}
+                                 />
                             ) : (
                                  <p className="text-sm text-center text-muted-foreground py-8">Activa tu turno para ver servicios disponibles.</p>
                             )}

@@ -91,7 +91,7 @@ export default function BusinessDashboardPage() {
   const [isLoadingRequests, setIsLoadingRequests] = useState(true);
 
   useEffect(() => {
-    if (!user || !firestore || !businessData) return;
+    if (!user || !firestore) return;
 
     const fetchRequests = async () => {
         setIsLoadingRequests(true);
@@ -117,7 +117,7 @@ export default function BusinessDashboardPage() {
     };
 
     fetchRequests();
-  }, [user, firestore, businessData, toast]);
+  }, [user, firestore, toast]);
 
   useEffect(() => {
     if (!firestore) return;

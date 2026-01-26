@@ -1,8 +1,7 @@
 'use client';
 
-import { useMemo } from 'react';
-import { useUser, useFirestore, useCollection, useMemoFirebase, updateDocumentNonBlocking } from '@/firebase';
-import { collection, query, where, orderBy, doc } from 'firebase/firestore';
+import { useUser, useFirestore, updateDocumentNonBlocking } from '@/firebase';
+import { doc } from 'firebase/firestore';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Loader2, Zap } from 'lucide-react';
@@ -11,27 +10,15 @@ import { formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
 
 interface AvailableServicesProps {
-  zone: string | undefined;
+  services: any[];
+  isLoading: boolean;
   driverData: any;
 }
 
-export function AvailableServices({ zone, driverData }: AvailableServicesProps) {
+export function AvailableServices({ services, isLoading, driverData }: AvailableServicesProps) {
   const firestore = useFirestore();
   const { user } = useUser();
   const { toast } = useToast();
-
-  const servicesQuery = useMemoFirebase(() => 
-    firestore && zone
-      ? query(
-          collection(firestore, 'taxi_requests'),
-          where('zone', '==', zone),
-          where('status', '==', 'pending'),
-          orderBy('requestTime', 'desc')
-        )
-      : null
-  , [firestore, zone]);
-
-  const { data: services, isLoading } = useCollection(servicesQuery);
 
   const handleAcceptService = (service: any) => {
     if (!user || !firestore || !driverData) {

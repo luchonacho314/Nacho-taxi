@@ -34,6 +34,14 @@ service cloud.firestore {
       allow write: if isAuth() && (request.auth.uid == userId || isAdmin());
       allow create: if isAuth();
     }
+    
+    // Driver subcollections
+    match /taxi_drivers/{userId}/transactions/{transactionId} {
+       allow read, write: if isAuth() && request.auth.uid == userId;
+    }
+    match /taxi_drivers/{userId}/service_history/{historyId} {
+       allow read, write: if isAuth() && request.auth.uid == userId;
+    }
 
     // --- Taxi Requests ---
     match /taxi_requests/{requestId} {
@@ -48,8 +56,6 @@ service cloud.firestore {
         isAdmin()
       );
 
-      // A single read rule to handle both get and list operations.
-      // This is more explicit for the rules validator.
       allow read: if isAuth() && (
         isAdmin() ||
         (isBusiness() && resource.data.businessId == request.auth.uid) ||
