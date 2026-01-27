@@ -153,25 +153,31 @@ export default function HistorialPage() {
                 <CardContent className="flex-1 flex flex-col overflow-hidden">
                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-4">
                         <Select 
-                            value={selectedBusinessId} 
-                            onValueChange={(value) => { setSelectedBusinessId(value || ''); setSelectedDriverId(''); }}
+                            value={selectedBusinessId || 'all'}
+                            onValueChange={(value) => { 
+                                setSelectedBusinessId(value === 'all' ? '' : value); 
+                                setSelectedDriverId(''); 
+                            }}
                             disabled={isLoadingBusinesses}
                         >
                             <SelectTrigger><SelectValue placeholder="Filtrar por portería..." /></SelectTrigger>
                             <SelectContent>
-                                <SelectItem value="">Todas las porterías</SelectItem>
+                                <SelectItem value="all">Todas las porterías</SelectItem>
                                 {businesses?.map(b => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}
                             </SelectContent>
                         </Select>
 
                         <Select 
-                            value={selectedDriverId} 
-                            onValueChange={(value) => { setSelectedDriverId(value || ''); setSelectedBusinessId(''); }}
+                            value={selectedDriverId || 'all'}
+                            onValueChange={(value) => { 
+                                setSelectedDriverId(value === 'all' ? '' : value); 
+                                setSelectedBusinessId(''); 
+                            }}
                             disabled={isLoadingDrivers}
                         >
                             <SelectTrigger><SelectValue placeholder="Filtrar por conductor..." /></SelectTrigger>
                             <SelectContent>
-                                 <SelectItem value="">Todos los conductores</SelectItem>
+                                 <SelectItem value="all">Todos los conductores</SelectItem>
                                 {drivers?.map(d => <SelectItem key={d.id} value={d.id}>{d.name} ({d.licensePlate})</SelectItem>)}
                             </SelectContent>
                         </Select>
