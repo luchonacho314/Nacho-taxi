@@ -2,8 +2,8 @@
 "use client";
 
 import { useState, useEffect, useMemo } from 'react';
-import { useFirestore, addDocumentNonBlocking, updateDocumentNonBlocking, updateDoc } from '@/firebase';
-import { collection, getDocs, query, where, serverTimestamp, doc, orderBy, limit, writeBatch } from 'firebase/firestore';
+import { useFirestore, addDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase';
+import { collection, getDocs, query, where, serverTimestamp, doc, orderBy, limit, writeBatch, updateDoc } from 'firebase/firestore';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
