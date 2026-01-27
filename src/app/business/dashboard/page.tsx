@@ -89,35 +89,65 @@ export default function BusinessDashboardPage() {
 
   useEffect(() => {
     if (!user || !firestore) return;
-
+  
     setIsLoadingRequests(true);
     const q = query(
-        collection(firestore, 'taxi_requests'), 
-        where('businessId', '==', user.uid)
+      collection(firestore, 'taxi_requests'),
+      where('businessId', '==', user.uid)
     );
-
+  
     const unsubscribe = onSnapshot(q, (querySnapshot) => {
-        const requestsData = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      // Use docChanges to process individual updates
+      querySnapshot.docChanges().forEach((change) => {
+        const docData = { id: change.doc.id, ...change.doc.data() };
+  
+        if (change.type === 'added') {
+          // Add if it's not a cancelled service
+          if (docData.status !== 'cancelled') {
+            setTaxiRequests(prev => [...prev, docData]);
+          }
+        }
         
-        // Sort in-memory instead of in the query
-        requestsData.sort((a, b) => {
-            const timeA = a.requestTime?.toDate()?.getTime() || 0;
-            const timeB = b.requestTime?.toDate()?.getTime() || 0;
-            return timeB - timeA;
-        });
-
-        setTaxiRequests(requestsData);
-        setIsLoadingRequests(false);
+        if (change.type === 'modified') {
+          // If a service is modified to 'cancelled', it will be removed. Otherwise, update it.
+          if (docData.status === 'cancelled') {
+            setTaxiRequests(prev => prev.filter(r => r.id !== docData.id));
+          } else {
+            setTaxiRequests(prev => prev.map(r => r.id === docData.id ? docData : r));
+          }
+        }
+  
+        if (change.type === 'removed') {
+          setTaxiRequests(prev => prev.filter(r => r.id !== docData.id));
+        }
+  
+        // If the change resulted in the service being 'completed'
+        if (docData.status === 'completed' && (change.type === 'added' || change.type === 'modified')) {
+          // Set a timeout to remove it from the UI after 10 seconds
+          setTimeout(() => {
+            setTaxiRequests(prev => prev.filter(r => r.id !== docData.id));
+          }, 10000);
+        }
+      });
+      
+      // Sort the list after processing changes
+      setTaxiRequests(current => [...current].sort((a, b) => {
+          const timeA = a.requestTime?.toDate()?.getTime() || 0;
+          const timeB = b.requestTime?.toDate()?.getTime() || 0;
+          return timeB - timeA;
+      }));
+  
+      setIsLoadingRequests(false);
     }, (error) => {
-        console.error("Error fetching taxi requests:", error);
-        toast({
-            variant: "destructive",
-            title: "Error al cargar servicios",
-            description: "No se pudo cargar el historial de servicios. " + error.message,
-        });
-        setIsLoadingRequests(false);
+      console.error("Error fetching taxi requests:", error);
+      toast({
+        variant: "destructive",
+        title: "Error al cargar servicios",
+        description: "No se pudo cargar el historial de servicios. " + error.message,
+      });
+      setIsLoadingRequests(false);
     });
-
+  
     return () => unsubscribe();
   }, [user, firestore, toast]);
 
@@ -290,7 +320,7 @@ export default function BusinessDashboardPage() {
                   <div className="flex-1 pr-4">
                     <p className="truncate text-sm font-medium">Pago: {service.paymentMethod}</p>
                     {isActive && (
-                      <p className="flex items-center pt-1 text-xs text-muted-foreground font-bold">
+                       <p className="flex items-center pt-1 text-xs text-muted-foreground font-bold">
                         <Clock className="mr-1.5 h-3 w-3" />
                         5 - 7 . Mts.
                       </p>
