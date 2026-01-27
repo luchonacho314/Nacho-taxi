@@ -199,7 +199,6 @@ export default function BusinessDashboardPage() {
       driverVehiclePlate: null,
       platformCommission: settings.platformCommission,
       gateFee: businessData.gateFee ?? settings.gateFee,
-      payoutRequestId: null,
     };
     
     addDocumentNonBlocking(collection(firestore, 'taxi_requests'), newRequest);

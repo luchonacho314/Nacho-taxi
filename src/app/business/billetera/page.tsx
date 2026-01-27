@@ -53,7 +53,6 @@ export default function BilleteraPage() {
     const [isSaving, setIsSaving] = useState(false);
     const [statsVisible, setStatsVisible] = useState(false);
     const [paymentDetailsVisible, setPaymentDetailsVisible] = useState(false);
-    const [hasPendingPayout, setHasPendingPayout] = useState(false);
     
     const [formData, setFormData] = useState({
         bankAccount: '',
@@ -93,21 +92,9 @@ export default function BilleteraPage() {
             setIsLoading(false);
         });
 
-        const pendingPayoutQuery = query(
-            collection(firestore, 'payout_requests'),
-            where('businessId', '==', user.uid),
-            where('status', '==', 'pending')
-        );
-
-        const unsubscribePayouts = onSnapshot(pendingPayoutQuery, (snapshot) => {
-            setHasPendingPayout(!snapshot.empty);
-        });
-
-
         // Cleanup subscription on unmount
         return () => {
             unsubscribeServices();
-            unsubscribePayouts();
         }
     }, [user, firestore, toast]);
 
@@ -121,7 +108,7 @@ export default function BilleteraPage() {
             };
         }
     
-        const unpaidCompletedServices = services.filter(s => s.status === 'completed' && !s.payoutRequestId);
+        const unpaidCompletedServices = services.filter(s => s.status === 'completed');
     
         const cancelled = services.filter(s => s.status === 'cancelled').length;
         const inProgress = services.filter(s => ['accepted', 'arrived', 'started'].includes(s.status)).length;
@@ -182,94 +169,6 @@ export default function BilleteraPage() {
           setIsEditing(false);
       };
 
-      const handleRequestPayout = async () => {
-        if (stats.totalBalance <= 0) {
-            toast({
-                variant: 'destructive',
-                title: 'Saldo Insuficiente',
-                description: 'No tienes saldo acumulado para solicitar un pago.',
-            });
-            return;
-        }
-        if (hasPendingPayout) {
-            toast({
-                variant: 'destructive',
-                title: 'Solicitud Pendiente',
-                description: 'Ya tienes una solicitud de pago en proceso.',
-            });
-            return;
-        }
-        if (!user || !firestore || !businessData) return;
-
-        setIsSaving(true);
-        
-        try {
-            const servicesToPayQuery = query(
-                collection(firestore, 'taxi_requests'),
-                where('businessId', '==', user.uid),
-                where('status', '==', 'completed'),
-                where('payoutRequestId', '==', null)
-            );
-            const servicesSnapshot = await getDocs(servicesToPayQuery);
-
-            if (servicesSnapshot.empty) {
-                toast({
-                    variant: 'destructive',
-                    title: 'Sin saldo',
-                    description: 'No hay servicios completados para solicitar pago.',
-                });
-                setIsSaving(false);
-                return;
-            }
-
-            const batch = writeBatch(firestore);
-            const payoutRequestRef = doc(collection(firestore, 'payout_requests'));
-            const newPayoutId = payoutRequestRef.id;
-
-            servicesSnapshot.forEach(serviceDoc => {
-                batch.update(doc(firestore, 'taxi_requests', serviceDoc.id), { payoutRequestId: newPayoutId });
-            });
-
-            const payoutRequestData = {
-                id: newPayoutId,
-                businessId: user.uid,
-                businessName: businessData.name,
-                amount: stats.totalBalance,
-                status: 'pending',
-                requestTime: serverTimestamp()
-            };
-            batch.set(payoutRequestRef, payoutRequestData);
-
-            await batch.commit();
-
-            // Optimistic update to clear balance immediately
-            setServices(currentServices => 
-                currentServices.map(s => {
-                    const wasPaidOut = servicesSnapshot.docs.some(paidDoc => paidDoc.id === s.id);
-                    if (wasPaidOut) {
-                        return { ...s, payoutRequestId: newPayoutId };
-                    }
-                    return s;
-                })
-            );
-
-            toast({
-                title: 'Solicitud de Pago Enviada',
-                description: 'Tu saldo ha sido reiniciado y el administrador ha sido notificado.',
-            });
-
-        } catch (error: any) {
-            console.error("Error requesting payout:", error);
-            toast({
-                variant: "destructive",
-                title: "Error al solicitar el pago",
-                description: error.message || "No se pudo completar la operación.",
-            });
-        } finally {
-            setIsSaving(false);
-        }
-    };
-
     return (
         <div className="p-4 h-full flex flex-col space-y-6">
             <Card className="shadow-lg text-center">
@@ -282,37 +181,6 @@ export default function BilleteraPage() {
               <CardContent>
                 <p className="text-xs text-muted-foreground">Acumulas ${businessData?.gateFee ?? SERVICE_COMMISSION} por cada servicio finalizado.</p>
               </CardContent>
-            </Card>
-
-            <Card>
-                <CardHeader>
-                    <CardTitle>Solicitar Pago</CardTitle>
-                    <CardDescription>
-                        Una vez que solicites el pago, el administrador será notificado para procesar la transferencia a tu cuenta registrada.
-                    </CardDescription>
-                </CardHeader>
-                <CardContent>
-                    <Button
-                        className="w-full"
-                        onClick={handleRequestPayout}
-                        disabled={stats.totalBalance <= 0 || isLoading || hasPendingPayout || isSaving}
-                        size="lg"
-                    >
-                        {isSaving ? (
-                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        ) : hasPendingPayout ? (
-                            <>
-                                <Clock className="mr-2 h-4 w-4" />
-                                Solicitud Pendiente
-                            </>
-                        ) : (
-                            <>
-                                <Send className="mr-2 h-4 w-4" />
-                                Solicitar Pago
-                            </>
-                        )}
-                    </Button>
-                </CardContent>
             </Card>
 
             <Card>
@@ -330,7 +198,7 @@ export default function BilleteraPage() {
                     <CardContent className="space-y-4 animate-in fade-in duration-300">
                         <div className="flex flex-row gap-4">
                             <StatCard 
-                                title="Finalizados (sin pagar)" 
+                                title="Finalizados" 
                                 value={stats.completed} 
                                 icon={CheckCircle2}
                                 isLoading={isLoading} 
@@ -429,5 +297,3 @@ export default function BilleteraPage() {
             </Card>
         </div>
     );
-
-    

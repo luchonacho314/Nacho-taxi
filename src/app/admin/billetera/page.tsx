@@ -3,7 +3,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { useFirestore, addDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase';
-import { collection, getDocs, query, where, serverTimestamp, doc, orderBy, limit, writeBatch, updateDoc } from 'firebase/firestore';
+import { collection, getDocs, query, where, serverTimestamp, doc, orderBy, limit, writeBatch } from 'firebase/firestore';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -28,7 +28,6 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { DataTablePagination } from '@/components/ui/data-table-pagination';
 
@@ -336,7 +335,6 @@ function BusinessesWallet() {
     const { toast } = useToast();
     const [businessesWithBalance, setBusinessesWithBalance] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(true);
-    const [payoutRequests, setPayoutRequests] = useState<any[]>([]);
     
     // Pagination state
     const [pageIndex, setPageIndex] = useState(0);
@@ -348,10 +346,9 @@ function BusinessesWallet() {
         const fetchBusinessesData = async () => {
             setIsLoading(true);
             try {
-                const [businessesSnapshot, requestsSnapshot, payoutSnapshot] = await Promise.all([
+                const [businessesSnapshot, requestsSnapshot] = await Promise.all([
                     getDocs(collection(firestore, 'businesses')),
-                    getDocs(query(collection(firestore, 'taxi_requests'), where('status', '==', 'completed'), where('payoutRequestId', '==', null))),
-                    getDocs(query(collection(firestore, 'payout_requests'), where('status', '==', 'pending')))
+                    getDocs(query(collection(firestore, 'taxi_requests'), where('status', '==', 'completed')))
                 ]);
                 
                 const businessesData = businessesSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
@@ -366,13 +363,10 @@ function BusinessesWallet() {
                     return acc;
                 }, {} as Record<string, number>);
 
-                const pendingPayouts = payoutSnapshot.docs.map(doc => doc.data());
-                setPayoutRequests(pendingPayouts);
 
                 const businessesWithBalanceData = businessesData.map(biz => ({
                     ...biz,
                     balance: businessBalances[biz.id] || 0,
-                    hasPendingPayout: pendingPayouts.some(p => p.businessId === biz.id)
                 }));
                 
                 setBusinessesWithBalance(businessesWithBalanceData);
@@ -420,19 +414,8 @@ function BusinessesWallet() {
         return <div className="flex justify-center items-center p-8 h-64"><Loader2 className="h-6 w-6 animate-spin" /></div>;
     }
 
-    const pendingCount = payoutRequests.length;
-
     return (
         <div className="h-full flex flex-col">
-            {pendingCount > 0 && (
-                 <Alert variant="default" className="mb-4 bg-primary/10 border-primary/20 text-primary">
-                    <BellRing className="h-4 w-4 !text-primary" />
-                    <AlertTitle>¡Nuevas Solicitudes de Pago!</AlertTitle>
-                    <AlertDescription>
-                        Hay {pendingCount} portería(s) esperando que proceses su pago.
-                    </AlertDescription>
-                </Alert>
-            )}
             <ScrollArea className="h-[350px] flex-1">
                 <Table>
                     <TableHeader>
@@ -443,24 +426,9 @@ function BusinessesWallet() {
                     </TableHeader>
                     <TableBody>
                         {paginatedBusinesses.map(biz => (
-                            <TableRow key={biz.id} className={biz.hasPendingPayout ? 'bg-primary/5' : ''}>
+                            <TableRow key={biz.id}>
                                 <TableCell className="font-medium flex items-center gap-2">
                                     {biz.name}
-                                    {biz.hasPendingPayout && (
-                                        <TooltipProvider>
-                                            <Tooltip>
-                                                <TooltipTrigger>
-                                                    <Badge variant="default" className="whitespace-nowrap">
-                                                        <BellRing className="h-3 w-3 mr-1" />
-                                                        Pago solicitado
-                                                    </Badge>
-                                                </TooltipTrigger>
-                                                <TooltipContent>
-                                                    <p>Esta portería ha solicitado el retiro de su saldo.</p>
-                                                </TooltipContent>
-                                            </Tooltip>
-                                        </TooltipProvider>
-                                    )}
                                 </TableCell>
                                 <TableCell className="text-right font-mono">{formatCurrency(biz.balance)}</TableCell>
                             </TableRow>
@@ -484,174 +452,6 @@ function BusinessesWallet() {
     );
 }
 
-// Component for Payout Requests
-function PayoutRequests() {
-    const firestore = useFirestore();
-    const { toast } = useToast();
-    const [requests, setRequests] = useState<any[]>([]);
-    const [isLoading, setIsLoading] = useState(true);
-    const [isClient, setIsClient] = useState(false);
-    const [payingRequestId, setPayingRequestId] = useState<string | null>(null);
-
-    // Pagination state
-    const [pageIndex, setPageIndex] = useState(0);
-    const [pageSize, setPageSize] = useState(5);
-
-    const fetchRequests = async () => {
-        if (!firestore) return;
-        setIsLoading(true);
-        try {
-            const q = query(collection(firestore, 'payout_requests'), orderBy('requestTime', 'desc'));
-            const querySnapshot = await getDocs(q);
-            const data = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            setRequests(data);
-        } catch (error: any) {
-            console.error("Error fetching payout requests:", error);
-            toast({
-                variant: "destructive",
-                title: "Error al cargar solicitudes de pago",
-                description: error.message,
-            });
-        } finally {
-            setIsLoading(false);
-        }
-    };
-
-    useEffect(() => {
-        fetchRequests();
-    }, [firestore, toast]);
-    
-    useEffect(() => {
-        setIsClient(true);
-    }, []);
-
-    const paginatedRequests = useMemo(() => {
-        if (pageSize === -1) return requests;
-        const start = pageIndex * pageSize;
-        const end = start + pageSize;
-        return requests.slice(start, end);
-    }, [requests, pageIndex, pageSize]);
-
-    const pageCount = useMemo(() => {
-        if (pageSize === -1) return 1;
-        if (requests.length === 0) return 0;
-        return Math.ceil(requests.length / pageSize);
-    }, [requests.length, pageSize]);
-
-    const canPreviousPage = pageIndex > 0;
-    const canNextPage = pageIndex < pageCount - 1;
-
-    const nextPage = () => {
-        if (canNextPage) setPageIndex(pageIndex + 1);
-    };
-
-    const previousPage = () => {
-        if (canPreviousPage) setPageIndex(pageIndex - 1);
-    };
-
-    const handleMarkAsPaid = async (request: any) => {
-        if (!firestore || payingRequestId) return;
-        
-        setPayingRequestId(request.id);
-        
-        try {
-            const requestDocRef = doc(firestore, 'payout_requests', request.id);
-            await updateDoc(requestDocRef, { 
-                status: 'completed',
-                completionTime: serverTimestamp()
-            });
-
-            toast({
-                title: "Pago Procesado",
-                description: `La solicitud de ${request.businessName} ha sido marcada como completada.`,
-            });
-            
-            // Re-fetch requests to update the UI
-            fetchRequests();
-
-        } catch (error: any) {
-            console.error("Error processing payout:", error);
-            toast({
-                variant: "destructive",
-                title: "Error al procesar el pago",
-                description: error.message || "No se pudo completar la operación.",
-            });
-        } finally {
-            setPayingRequestId(null);
-        }
-    };
-
-    if (isLoading) {
-        return <div className="flex justify-center items-center p-8 h-64"><Loader2 className="h-6 w-6 animate-spin" /></div>;
-    }
-
-    return (
-        <div className="h-full flex flex-col">
-            <ScrollArea className="h-[400px] flex-1">
-                <Table>
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead>Portería</TableHead>
-                            <TableHead className="text-center">Fecha</TableHead>
-                            <TableHead className="text-right">Monto</TableHead>
-                            <TableHead className="text-center">Estado</TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {paginatedRequests.map(req => (
-                            <TableRow key={req.id}>
-                                <TableCell className="font-medium">{req.businessName}</TableCell>
-                                <TableCell className="text-xs text-muted-foreground text-center">
-                                    {isClient && req.requestTime ? (
-                                        <div className="leading-tight">
-                                            <div>{format(req.requestTime.toDate(), 'dd/MM/yyyy')}</div>
-                                            <div className="text-[10px] opacity-80">{format(req.requestTime.toDate(), 'hh:mm a')}</div>
-                                        </div>
-                                    ) : '...'}
-                                </TableCell>
-                                <TableCell className="text-right font-mono">{formatCurrency(req.amount)}</TableCell>
-                                <TableCell className="text-center">
-                                    {req.status === 'pending' ? (
-                                        <Button size="sm" onClick={() => handleMarkAsPaid(req)} disabled={payingRequestId === req.id}>
-                                            {payingRequestId === req.id ? (
-                                                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                            ) : (
-                                                <Check className="mr-2 h-4 w-4" />
-                                            )}
-                                            Marcar como Pagado
-                                        </Button>
-                                    ) : (
-                                        <Badge variant="secondary">Completado</Badge>
-                                    )}
-                                </TableCell>
-                            </TableRow>
-                        ))}
-                        {requests.length === 0 && (
-                            <TableRow>
-                                <TableCell colSpan={4} className="h-24 text-center">
-                                    No hay solicitudes de pago.
-                                </TableCell>
-                            </TableRow>
-                        )}
-                    </TableBody>
-                </Table>
-            </ScrollArea>
-             <DataTablePagination
-                pageIndex={pageIndex}
-                pageCount={pageCount}
-                pageSize={pageSize}
-                setPageSize={setPageSize}
-                setPageIndex={setPageIndex}
-                previousPage={previousPage}
-                nextPage={nextPage}
-                canPreviousPage={canPreviousPage}
-                canNextPage={canNextPage}
-                totalRows={requests.length}
-            />
-        </div>
-    );
-}
-
 export default function BilleteraPage() {
 
     return (
@@ -661,10 +461,9 @@ export default function BilleteraPage() {
                 <p className="text-muted-foreground">Gestión de saldos y transacciones de la plataforma.</p>
             </div>
             <Tabs defaultValue="conductores" className="flex-1 flex flex-col">
-                <TabsList className="grid w-full grid-cols-3">
+                <TabsList className="grid w-full grid-cols-2">
                     <TabsTrigger value="conductores">Conductores</TabsTrigger>
                     <TabsTrigger value="porterias">Porterías</TabsTrigger>
-                    <TabsTrigger value="solicitudes">Pagos</TabsTrigger>
                 </TabsList>
                 <TabsContent value="conductores" className="flex-1 mt-4 overflow-hidden">
                     <Card className="h-full flex flex-col">
@@ -686,20 +485,7 @@ export default function BilleteraPage() {
                         </CardContent>
                     </Card>
                 </TabsContent>
-                 <TabsContent value="solicitudes" className="flex-1 mt-4 overflow-hidden">
-                    <Card className="h-full flex flex-col">
-                        <CardHeader>
-                            <CardTitle>Pagos de Porterías</CardTitle>
-                            <CardDescription>Revisa y procesa las solicitudes de pago pendientes.</CardDescription>
-                        </CardHeader>
-                        <CardContent className="flex-1 flex flex-col overflow-hidden">
-                            <PayoutRequests />
-                        </CardContent>
-                    </Card>
-                </TabsContent>
             </Tabs>
         </div>
     );
 }
-
-    
