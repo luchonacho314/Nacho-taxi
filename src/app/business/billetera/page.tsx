@@ -54,6 +54,7 @@ export default function BilleteraPage() {
     const [statsVisible, setStatsVisible] = useState(false);
     const [paymentDetailsVisible, setPaymentDetailsVisible] = useState(false);
     const [hasPendingPayout, setHasPendingPayout] = useState(false);
+    const [isAwaitingUpdate, setIsAwaitingUpdate] = useState(false);
     
     const [formData, setFormData] = useState({
         bankAccount: '',
@@ -139,6 +140,12 @@ export default function BilleteraPage() {
         };
     }, [services, businessData]);
 
+    useEffect(() => {
+        if (isAwaitingUpdate && (stats.totalBalance === 0 || hasPendingPayout)) {
+            setIsAwaitingUpdate(false);
+        }
+    }, [isAwaitingUpdate, stats.totalBalance, hasPendingPayout]);
+
     const formattedBalance = new Intl.NumberFormat('es-CO', { 
         style: 'currency', 
         currency: 'COP', 
@@ -204,7 +211,6 @@ export default function BilleteraPage() {
         setIsSaving(true);
         
         try {
-            // 1. Query for services to include in the payout.
             const servicesToPayQuery = query(
                 collection(firestore, 'taxi_requests'),
                 where('businessId', '==', user.uid),
@@ -224,17 +230,13 @@ export default function BilleteraPage() {
             }
 
             const batch = writeBatch(firestore);
-
-            // 2. Create the new payout request document first to get an ID.
             const payoutRequestRef = doc(collection(firestore, 'payout_requests'));
             const newPayoutId = payoutRequestRef.id;
 
-            // 3. Mark all services from the query with the new payout ID.
             servicesSnapshot.forEach(serviceDoc => {
                 batch.update(doc(firestore, 'taxi_requests', serviceDoc.id), { payoutRequestId: newPayoutId });
             });
 
-            // 4. Create the payout request document content.
             const payoutRequestData = {
                 id: newPayoutId,
                 businessId: user.uid,
@@ -245,13 +247,13 @@ export default function BilleteraPage() {
             };
             batch.set(payoutRequestRef, payoutRequestData);
 
-            // 5. Commit the atomic batch.
             await batch.commit();
 
             toast({
                 title: 'Solicitud de Pago Enviada',
                 description: 'Tu saldo ha sido reiniciado y el administrador ha sido notificado.',
             });
+            setIsAwaitingUpdate(true);
 
         } catch (error: any) {
             console.error("Error requesting payout:", error);
@@ -290,10 +292,10 @@ export default function BilleteraPage() {
                     <Button
                         className="w-full"
                         onClick={handleRequestPayout}
-                        disabled={stats.totalBalance <= 0 || isLoading || hasPendingPayout || isSaving}
+                        disabled={stats.totalBalance <= 0 || isLoading || hasPendingPayout || isSaving || isAwaitingUpdate}
                         size="lg"
                     >
-                        {isLoading || isSaving ? (
+                        {isSaving || isAwaitingUpdate ? (
                             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                         ) : hasPendingPayout ? (
                             <>
@@ -424,4 +426,5 @@ export default function BilleteraPage() {
             </Card>
         </div>
     );
-}
+
+    
