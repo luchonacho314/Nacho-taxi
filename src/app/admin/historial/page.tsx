@@ -12,8 +12,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+
 
 const getStatusVariant = (status: string) => {
   switch (status) {
@@ -72,6 +73,8 @@ export default function HistorialPage() {
     const [driverSearchTerm, setDriverSearchTerm] = useState('');
     const [selectedBusinessId, setSelectedBusinessId] = useState('');
     const [selectedDriverId, setSelectedDriverId] = useState('');
+    const [businessPopoverOpen, setBusinessPopoverOpen] = useState(false);
+    const [driverPopoverOpen, setDriverPopoverOpen] = useState(false);
     
     const [isClient, setIsClient] = useState(false);
 
@@ -125,29 +128,22 @@ export default function HistorialPage() {
     // Filtering logic for the table
     const filteredRequests = useMemo(() => {
         if (!requests) return [];
-        let items = requests;
-
         if (selectedBusinessId) {
-            items = items.filter(req => req.businessId === selectedBusinessId);
-        } else if (businessSearchTerm) {
-            items = items.filter(req => req.businessName.toLowerCase().includes(businessSearchTerm.toLowerCase()));
-        } else if (selectedDriverId) {
-            items = items.filter(req => req.driverId === selectedDriverId);
-        } else if (driverSearchTerm) {
-            items = items.filter(req => 
-                (req.driverName && req.driverName.toLowerCase().includes(driverSearchTerm.toLowerCase())) ||
-                (req.driverVehiclePlate && req.driverVehiclePlate.toLowerCase().includes(driverSearchTerm.toLowerCase()))
-            );
+            return requests.filter(req => req.businessId === selectedBusinessId);
         }
-        
-        return items;
-    }, [requests, selectedBusinessId, businessSearchTerm, selectedDriverId, driverSearchTerm]);
+        if (selectedDriverId) {
+            return requests.filter(req => req.driverId === selectedDriverId);
+        }
+        return requests;
+    }, [requests, selectedBusinessId, selectedDriverId]);
 
     const handleClearFilters = () => {
         setSelectedBusinessId('');
         setSelectedDriverId('');
         setBusinessSearchTerm('');
         setDriverSearchTerm('');
+        setBusinessPopoverOpen(false);
+        setDriverPopoverOpen(false);
     };
 
     const isLoading = isLoadingRequests || isLoadingBusinesses || isLoadingDrivers;
@@ -167,83 +163,96 @@ export default function HistorialPage() {
                 </CardHeader>
                 <CardContent className="flex-1 flex flex-col overflow-hidden">
                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-                        <div className="space-y-2">
-                            <Input
-                                placeholder="Buscar portería..."
-                                value={businessSearchTerm}
-                                onChange={(e) => {
-                                    setBusinessSearchTerm(e.target.value);
-                                    setSelectedBusinessId('');
-                                    setDriverSearchTerm('');
-                                    setSelectedDriverId('');
-                                }}
-                            />
-                            <Select 
-                                value={selectedBusinessId}
-                                onValueChange={(value) => { 
-                                    setSelectedBusinessId(value); 
-                                    const business = businesses?.find(b => b.id === value);
-                                    if (business) {
-                                        setBusinessSearchTerm(business.name);
-                                    }
-                                    setDriverSearchTerm('');
-                                    setSelectedDriverId('');
-                                }}
-                                disabled={isLoadingBusinesses}
-                            >
-                                <SelectTrigger>
-                                    <SelectValue placeholder="Seleccionar de la lista..." />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {filteredBusinessesForSelect?.map(b => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}
-                                    {filteredBusinessesForSelect?.length === 0 && (
-                                        <div className="p-2 text-center text-sm text-muted-foreground">
-                                            No se encontraron porterías.
-                                        </div>
+                        <Popover open={businessPopoverOpen} onOpenChange={setBusinessPopoverOpen}>
+                            <PopoverTrigger asChild>
+                                <Input
+                                    placeholder="Buscar portería..."
+                                    value={businessSearchTerm}
+                                    onChange={(e) => {
+                                        setBusinessSearchTerm(e.target.value);
+                                        setSelectedBusinessId('');
+                                        setDriverSearchTerm('');
+                                        setSelectedDriverId('');
+                                        if (e.target.value) {
+                                            setBusinessPopoverOpen(true);
+                                        } else {
+                                            setBusinessPopoverOpen(false);
+                                        }
+                                    }}
+                                />
+                            </PopoverTrigger>
+                            <PopoverContent className="p-0" align="start">
+                                <ScrollArea className="h-auto max-h-48">
+                                    {isLoadingBusinesses ? (
+                                        <div className="p-4 text-center text-sm text-muted-foreground">Cargando...</div>
+                                    ) : filteredBusinessesForSelect && filteredBusinessesForSelect.length > 0 ? (
+                                        filteredBusinessesForSelect.map(b => (
+                                            <Button
+                                                key={b.id}
+                                                variant="ghost"
+                                                className="w-full justify-start rounded-md"
+                                                onClick={() => {
+                                                    setSelectedBusinessId(b.id);
+                                                    setBusinessSearchTerm(b.name);
+                                                    setBusinessPopoverOpen(false);
+                                                }}
+                                            >
+                                                {b.name}
+                                            </Button>
+                                        ))
+                                    ) : (
+                                        <div className="p-4 text-center text-sm text-muted-foreground">No se encontraron porterías.</div>
                                     )}
-                                </SelectContent>
-                            </Select>
-                        </div>
-                        <div className="space-y-2">
-                            <Input
-                                placeholder="Buscar conductor por nombre o placa..."
-                                value={driverSearchTerm}
-                                onChange={(e) => {
-                                    setDriverSearchTerm(e.target.value);
-                                    setSelectedDriverId('');
-                                    setBusinessSearchTerm('');
-                                    setSelectedBusinessId('');
-                                }}
-                            />
-                            <Select 
-                                value={selectedDriverId}
-                                onValueChange={(value) => { 
-                                    setSelectedDriverId(value);
-                                    const driver = drivers?.find(d => d.id === value);
-                                    if (driver) {
-                                        setDriverSearchTerm(driver.name);
-                                    }
-                                    setBusinessSearchTerm('');
-                                    setSelectedBusinessId('');
-                                }}
-                                disabled={isLoadingDrivers}
-                            >
-                                <SelectTrigger>
-                                    <SelectValue placeholder="Seleccionar de la lista..." />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {filteredDriversForSelect?.map(d => <SelectItem key={d.id} value={d.id}>{d.name} ({d.licensePlate})</SelectItem>)}
-                                    {filteredDriversForSelect?.length === 0 && (
-                                        <div className="p-2 text-center text-sm text-muted-foreground">
-                                            No se encontraron conductores.
-                                        </div>
+                                </ScrollArea>
+                            </PopoverContent>
+                        </Popover>
+                        
+                        <Popover open={driverPopoverOpen} onOpenChange={setDriverPopoverOpen}>
+                            <PopoverTrigger asChild>
+                                <Input
+                                    placeholder="Buscar conductor por nombre o placa..."
+                                    value={driverSearchTerm}
+                                    onChange={(e) => {
+                                        setDriverSearchTerm(e.target.value);
+                                        setSelectedDriverId('');
+                                        setBusinessSearchTerm('');
+                                        setSelectedBusinessId('');
+                                        if (e.target.value) {
+                                            setDriverPopoverOpen(true);
+                                        } else {
+                                            setDriverPopoverOpen(false);
+                                        }
+                                    }}
+                                />
+                            </PopoverTrigger>
+                            <PopoverContent className="p-0" align="start">
+                                <ScrollArea className="h-auto max-h-48">
+                                    {isLoadingDrivers ? (
+                                        <div className="p-4 text-center text-sm text-muted-foreground">Cargando...</div>
+                                    ) : filteredDriversForSelect && filteredDriversForSelect.length > 0 ? (
+                                        filteredDriversForSelect.map(d => (
+                                            <Button
+                                                key={d.id}
+                                                variant="ghost"
+                                                className="w-full justify-start rounded-md"
+                                                onClick={() => {
+                                                    setSelectedDriverId(d.id);
+                                                    setDriverSearchTerm(d.name);
+                                                    setDriverPopoverOpen(false);
+                                                }}
+                                            >
+                                                {d.name} ({d.licensePlate})
+                                            </Button>
+                                        ))
+                                    ) : (
+                                        <div className="p-4 text-center text-sm text-muted-foreground">No se encontraron conductores.</div>
                                     )}
-                                </SelectContent>
-                            </Select>
-                        </div>
+                                </ScrollArea>
+                            </PopoverContent>
+                        </Popover>
                     </div>
                     
-                    { (selectedBusinessId || selectedDriverId || businessSearchTerm || driverSearchTerm) && (
+                    { (selectedBusinessId || selectedDriverId) && (
                         <div className="mb-4">
                             <Button variant="ghost" size="sm" onClick={handleClearFilters}>
                                 <X className="h-4 w-4 mr-2" />
