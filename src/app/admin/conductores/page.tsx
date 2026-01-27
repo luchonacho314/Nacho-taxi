@@ -60,6 +60,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Calendar } from '@/components/ui/calendar';
 import { CalendarIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { DataTablePagination } from '@/components/ui/data-table-pagination';
 
 function DriversTable({ drivers, isLoading, onStatusChange, onEdit, onDelete }: { drivers: any[], isLoading: boolean, onStatusChange: (id: string, active: boolean) => void, onEdit: (driver: any) => void, onDelete: (driver: any) => void }) {
     if (isLoading) return <div className="flex justify-center items-center p-8 h-64"><Loader2 className="h-6 w-6 animate-spin" /></div>;
@@ -146,6 +147,10 @@ export default function ConductoresPage() {
     const [driverToDelete, setDriverToDelete] = useState<any | null>(null);
     const [isDeleting, setIsDeleting] = useState(false);
 
+    // Pagination state
+    const [pageIndex, setPageIndex] = useState(0);
+    const [pageSize, setPageSize] = useState(5);
+
     const driversQuery = useMemoFirebase(() =>
         firestore ? collection(firestore, 'taxi_drivers') : null
     , [firestore]);
@@ -212,6 +217,34 @@ export default function ConductoresPage() {
             driver.licensePlate?.toLowerCase().includes(searchTerm.toLowerCase())
         );
     }, [drivers, searchTerm]);
+
+    useEffect(() => {
+        setPageIndex(0);
+    }, [searchTerm]);
+
+    const paginatedDrivers = useMemo(() => {
+        if (pageSize === -1) return filteredDrivers;
+        const start = pageIndex * pageSize;
+        const end = start + pageSize;
+        return filteredDrivers.slice(start, end);
+    }, [filteredDrivers, pageIndex, pageSize]);
+
+    const pageCount = useMemo(() => {
+        if (pageSize === -1) return 1;
+        if (filteredDrivers.length === 0) return 0;
+        return Math.ceil(filteredDrivers.length / pageSize);
+    }, [filteredDrivers.length, pageSize]);
+
+    const canPreviousPage = pageIndex > 0;
+    const canNextPage = pageIndex < pageCount - 1;
+
+    const nextPage = () => {
+        if (canNextPage) setPageIndex(pageIndex + 1);
+    };
+
+    const previousPage = () => {
+        if (canPreviousPage) setPageIndex(pageIndex - 1);
+    };
 
     const handleStatusChange = (driverId: string, active: boolean) => {
         if (!firestore) return;
@@ -386,13 +419,25 @@ export default function ConductoresPage() {
                              </div>
                             <ScrollArea className="flex-1">
                                 <DriversTable 
-                                    drivers={filteredDrivers || []} 
+                                    drivers={paginatedDrivers} 
                                     isLoading={isLoadingDrivers}
                                     onStatusChange={handleStatusChange} 
                                     onEdit={handleEdit}
                                     onDelete={handleDeleteClick}
                                 />
                             </ScrollArea>
+                            <DataTablePagination
+                                pageIndex={pageIndex}
+                                pageCount={pageCount}
+                                pageSize={pageSize}
+                                setPageSize={setPageSize}
+                                setPageIndex={setPageIndex}
+                                previousPage={previousPage}
+                                nextPage={nextPage}
+                                canPreviousPage={canPreviousPage}
+                                canNextPage={canNextPage}
+                                totalRows={filteredDrivers.length}
+                            />
                         </CardContent>
                     </Card>
                 </TabsContent>

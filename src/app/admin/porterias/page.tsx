@@ -54,6 +54,7 @@ import {
 } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Separator } from '@/components/ui/separator';
+import { DataTablePagination } from '@/components/ui/data-table-pagination';
 
 
 const editBusinessSchema = z.object({
@@ -142,6 +143,10 @@ export default function PorteriasPage() {
     const [isDeleting, setIsDeleting] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
 
+    // Pagination state
+    const [pageIndex, setPageIndex] = useState(0);
+    const [pageSize, setPageSize] = useState(5);
+
     const businessesQuery = useMemoFirebase(() =>
         firestore ? collection(firestore, 'businesses') : null
     , [firestore]);
@@ -177,6 +182,33 @@ export default function PorteriasPage() {
         );
     }, [businesses, searchTerm]);
 
+    useEffect(() => {
+        setPageIndex(0);
+    }, [searchTerm]);
+
+    const paginatedBusinesses = useMemo(() => {
+        if (pageSize === -1) return filteredBusinesses;
+        const start = pageIndex * pageSize;
+        const end = start + pageSize;
+        return filteredBusinesses.slice(start, end);
+    }, [filteredBusinesses, pageIndex, pageSize]);
+
+    const pageCount = useMemo(() => {
+        if (pageSize === -1) return 1;
+        if (filteredBusinesses.length === 0) return 0;
+        return Math.ceil(filteredBusinesses.length / pageSize);
+    }, [filteredBusinesses.length, pageSize]);
+
+    const canPreviousPage = pageIndex > 0;
+    const canNextPage = pageIndex < pageCount - 1;
+
+    const nextPage = () => {
+        if (canNextPage) setPageIndex(pageIndex + 1);
+    };
+
+    const previousPage = () => {
+        if (canPreviousPage) setPageIndex(pageIndex - 1);
+    };
 
     const form = useForm<z.infer<typeof editBusinessSchema>>({
         resolver: zodResolver(editBusinessSchema),
@@ -393,13 +425,25 @@ export default function PorteriasPage() {
                              </div>
                              <ScrollArea className="flex-1">
                                 <BusinessesTable 
-                                    businesses={filteredBusinesses || []} 
+                                    businesses={paginatedBusinesses} 
                                     isLoading={isLoadingBusinesses} 
                                     onStatusChange={handleStatusChange} 
                                     onEdit={handleEdit}
                                     onDelete={handleDeleteClick}
                                 />
                             </ScrollArea>
+                            <DataTablePagination
+                                pageIndex={pageIndex}
+                                pageCount={pageCount}
+                                pageSize={pageSize}
+                                setPageSize={setPageSize}
+                                setPageIndex={setPageIndex}
+                                previousPage={previousPage}
+                                nextPage={nextPage}
+                                canPreviousPage={canPreviousPage}
+                                canNextPage={canNextPage}
+                                totalRows={filteredBusinesses.length}
+                            />
                         </CardContent>
                     </Card>
                 </TabsContent>

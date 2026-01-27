@@ -30,6 +30,7 @@ import {
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { DataTablePagination } from '@/components/ui/data-table-pagination';
 
 
 // Helper to format currency
@@ -61,6 +62,10 @@ function DriversWallet() {
     const [searchPlate, setSearchPlate] = useState('');
     const [adjustingDriver, setAdjustingDriver] = useState<any | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
+
+    // Pagination state
+    const [pageIndex, setPageIndex] = useState(0);
+    const [pageSize, setPageSize] = useState(5);
 
     const form = useForm<z.infer<typeof adjustmentSchema>>({
         resolver: zodResolver(adjustmentSchema),
@@ -162,12 +167,40 @@ function DriversWallet() {
             driver.licensePlate?.toLowerCase().includes(searchPlate.toLowerCase())
     ), [driversWithBalance, searchPlate]);
 
+    useEffect(() => {
+        setPageIndex(0);
+    }, [searchPlate]);
+
+    const paginatedDrivers = useMemo(() => {
+        if (pageSize === -1) return filteredDrivers;
+        const start = pageIndex * pageSize;
+        const end = start + pageSize;
+        return filteredDrivers.slice(start, end);
+    }, [filteredDrivers, pageIndex, pageSize]);
+
+    const pageCount = useMemo(() => {
+        if (pageSize === -1) return 1;
+        if (filteredDrivers.length === 0) return 0;
+        return Math.ceil(filteredDrivers.length / pageSize);
+    }, [filteredDrivers.length, pageSize]);
+
+    const canPreviousPage = pageIndex > 0;
+    const canNextPage = pageIndex < pageCount - 1;
+
+    const nextPage = () => {
+        if (canNextPage) setPageIndex(pageIndex + 1);
+    };
+
+    const previousPage = () => {
+        if (canPreviousPage) setPageIndex(pageIndex - 1);
+    };
+
     if (isLoading) {
         return <div className="flex justify-center items-center p-8 h-64"><Loader2 className="h-6 w-6 animate-spin" /></div>;
     }
 
     return (
-        <>
+        <div className="h-full flex flex-col">
             <div className="mb-4">
                 <Input
                     placeholder="Buscar por placa..."
@@ -176,9 +209,9 @@ function DriversWallet() {
                     className="w-full"
                 />
             </div>
-            <ScrollArea className="h-[350px] -mx-2 px-2">
+            <ScrollArea className="h-[350px] -mx-2 px-2 flex-1">
                 <div className="space-y-2">
-                    {filteredDrivers.length > 0 ? filteredDrivers.map(driver => (
+                    {paginatedDrivers.length > 0 ? paginatedDrivers.map(driver => (
                         <Card key={driver.id} className="shadow-sm">
                             <CardContent className="p-3 flex items-center justify-between gap-2">
                                 <div className="flex-1 min-w-0">
@@ -201,6 +234,18 @@ function DriversWallet() {
                     )}
                 </div>
             </ScrollArea>
+             <DataTablePagination
+                pageIndex={pageIndex}
+                pageCount={pageCount}
+                pageSize={pageSize}
+                setPageSize={setPageSize}
+                setPageIndex={setPageIndex}
+                previousPage={previousPage}
+                nextPage={nextPage}
+                canPreviousPage={canPreviousPage}
+                canNextPage={canNextPage}
+                totalRows={filteredDrivers.length}
+            />
 
             <Dialog open={!!adjustingDriver} onOpenChange={(open) => !open && setAdjustingDriver(null)}>
                 <DialogContent>
@@ -281,7 +326,7 @@ function DriversWallet() {
                     </Form>
                 </DialogContent>
             </Dialog>
-        </>
+        </div>
     );
 }
 
@@ -292,6 +337,10 @@ function BusinessesWallet() {
     const [businessesWithBalance, setBusinessesWithBalance] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [payoutRequests, setPayoutRequests] = useState<any[]>([]);
+    
+    // Pagination state
+    const [pageIndex, setPageIndex] = useState(0);
+    const [pageSize, setPageSize] = useState(5);
 
     useEffect(() => {
         if (!firestore) return;
@@ -342,6 +391,31 @@ function BusinessesWallet() {
         fetchBusinessesData();
     }, [firestore, toast]);
     
+    const paginatedBusinesses = useMemo(() => {
+        if (pageSize === -1) return businessesWithBalance;
+        const start = pageIndex * pageSize;
+        const end = start + pageSize;
+        return businessesWithBalance.slice(start, end);
+    }, [businessesWithBalance, pageIndex, pageSize]);
+
+    const pageCount = useMemo(() => {
+        if (pageSize === -1) return 1;
+        if (businessesWithBalance.length === 0) return 0;
+        return Math.ceil(businessesWithBalance.length / pageSize);
+    }, [businessesWithBalance.length, pageSize]);
+
+    const canPreviousPage = pageIndex > 0;
+    const canNextPage = pageIndex < pageCount - 1;
+
+    const nextPage = () => {
+        if (canNextPage) setPageIndex(pageIndex + 1);
+    };
+
+    const previousPage = () => {
+        if (canPreviousPage) setPageIndex(pageIndex - 1);
+    };
+
+
     if (isLoading) {
         return <div className="flex justify-center items-center p-8 h-64"><Loader2 className="h-6 w-6 animate-spin" /></div>;
     }
@@ -349,7 +423,7 @@ function BusinessesWallet() {
     const pendingCount = payoutRequests.length;
 
     return (
-        <>
+        <div className="h-full flex flex-col">
             {pendingCount > 0 && (
                  <Alert variant="default" className="mb-4 bg-primary/10 border-primary/20 text-primary">
                     <BellRing className="h-4 w-4 !text-primary" />
@@ -359,7 +433,7 @@ function BusinessesWallet() {
                     </AlertDescription>
                 </Alert>
             )}
-            <ScrollArea className="h-[350px]">
+            <ScrollArea className="h-[350px] flex-1">
                 <Table>
                     <TableHeader>
                         <TableRow>
@@ -368,7 +442,7 @@ function BusinessesWallet() {
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {businessesWithBalance.map(biz => (
+                        {paginatedBusinesses.map(biz => (
                             <TableRow key={biz.id} className={biz.hasPendingPayout ? 'bg-primary/5' : ''}>
                                 <TableCell className="font-medium flex items-center gap-2">
                                     {biz.name}
@@ -394,7 +468,19 @@ function BusinessesWallet() {
                     </TableBody>
                 </Table>
             </ScrollArea>
-        </>
+             <DataTablePagination
+                pageIndex={pageIndex}
+                pageCount={pageCount}
+                pageSize={pageSize}
+                setPageSize={setPageSize}
+                setPageIndex={setPageIndex}
+                previousPage={previousPage}
+                nextPage={nextPage}
+                canPreviousPage={canPreviousPage}
+                canNextPage={canNextPage}
+                totalRows={businessesWithBalance.length}
+            />
+        </div>
     );
 }
 
@@ -405,6 +491,10 @@ function PayoutRequests() {
     const [requests, setRequests] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [isClient, setIsClient] = useState(false);
+
+    // Pagination state
+    const [pageIndex, setPageIndex] = useState(0);
+    const [pageSize, setPageSize] = useState(5);
 
     const fetchRequests = async () => {
         if (!firestore) return;
@@ -434,6 +524,30 @@ function PayoutRequests() {
         setIsClient(true);
     }, []);
 
+    const paginatedRequests = useMemo(() => {
+        if (pageSize === -1) return requests;
+        const start = pageIndex * pageSize;
+        const end = start + pageSize;
+        return requests.slice(start, end);
+    }, [requests, pageIndex, pageSize]);
+
+    const pageCount = useMemo(() => {
+        if (pageSize === -1) return 1;
+        if (requests.length === 0) return 0;
+        return Math.ceil(requests.length / pageSize);
+    }, [requests.length, pageSize]);
+
+    const canPreviousPage = pageIndex > 0;
+    const canNextPage = pageIndex < pageCount - 1;
+
+    const nextPage = () => {
+        if (canNextPage) setPageIndex(pageIndex + 1);
+    };
+
+    const previousPage = () => {
+        if (canPreviousPage) setPageIndex(pageIndex - 1);
+    };
+
     const handleMarkAsPaid = (requestId: string) => {
         if (!firestore) return;
         const requestDocRef = doc(firestore, 'payout_requests', requestId);
@@ -460,50 +574,64 @@ function PayoutRequests() {
     }
 
     return (
-        <ScrollArea className="h-[400px]">
-            <Table>
-                <TableHeader>
-                    <TableRow>
-                        <TableHead>Portería</TableHead>
-                        <TableHead className="text-center">Fecha</TableHead>
-                        <TableHead className="text-right">Monto</TableHead>
-                        <TableHead className="text-center">Estado</TableHead>
-                    </TableRow>
-                </TableHeader>
-                <TableBody>
-                    {requests.map(req => (
-                        <TableRow key={req.id}>
-                            <TableCell className="font-medium">{req.businessName}</TableCell>
-                            <TableCell className="text-xs text-muted-foreground text-center">
-                                {isClient && req.requestTime ? (
-                                    <div className="leading-tight">
-                                        <div>{format(req.requestTime.toDate(), 'dd/MM/yyyy')}</div>
-                                        <div className="text-[10px] opacity-80">{format(req.requestTime.toDate(), 'hh:mm a')}</div>
-                                    </div>
-                                ) : '...'}
-                            </TableCell>
-                            <TableCell className="text-right font-mono">{formatCurrency(req.amount)}</TableCell>
-                            <TableCell className="text-center">
-                                {req.status === 'pending' ? (
-                                    <Button size="sm" onClick={() => handleMarkAsPaid(req.id)}>
-                                        <Check className="mr-2 h-4 w-4" /> Pagar
-                                    </Button>
-                                ) : (
-                                    <Badge variant="secondary">Completado</Badge>
-                                )}
-                            </TableCell>
-                        </TableRow>
-                    ))}
-                    {requests.length === 0 && (
+        <div className="h-full flex flex-col">
+            <ScrollArea className="h-[400px] flex-1">
+                <Table>
+                    <TableHeader>
                         <TableRow>
-                            <TableCell colSpan={4} className="h-24">
-                                No hay solicitudes de pago.
-                            </TableCell>
+                            <TableHead>Portería</TableHead>
+                            <TableHead className="text-center">Fecha</TableHead>
+                            <TableHead className="text-right">Monto</TableHead>
+                            <TableHead className="text-center">Estado</TableHead>
                         </TableRow>
-                    )}
-                </TableBody>
-            </Table>
-        </ScrollArea>
+                    </TableHeader>
+                    <TableBody>
+                        {paginatedRequests.map(req => (
+                            <TableRow key={req.id}>
+                                <TableCell className="font-medium">{req.businessName}</TableCell>
+                                <TableCell className="text-xs text-muted-foreground text-center">
+                                    {isClient && req.requestTime ? (
+                                        <div className="leading-tight">
+                                            <div>{format(req.requestTime.toDate(), 'dd/MM/yyyy')}</div>
+                                            <div className="text-[10px] opacity-80">{format(req.requestTime.toDate(), 'hh:mm a')}</div>
+                                        </div>
+                                    ) : '...'}
+                                </TableCell>
+                                <TableCell className="text-right font-mono">{formatCurrency(req.amount)}</TableCell>
+                                <TableCell className="text-center">
+                                    {req.status === 'pending' ? (
+                                        <Button size="sm" onClick={() => handleMarkAsPaid(req.id)}>
+                                            <Check className="mr-2 h-4 w-4" /> Pagar
+                                        </Button>
+                                    ) : (
+                                        <Badge variant="secondary">Completado</Badge>
+                                    )}
+                                </TableCell>
+                            </TableRow>
+                        ))}
+                        {requests.length === 0 && (
+                            <TableRow>
+                                <TableCell colSpan={4} className="h-24">
+                                    No hay solicitudes de pago.
+                                </TableCell>
+                            </TableRow>
+                        )}
+                    </TableBody>
+                </Table>
+            </ScrollArea>
+             <DataTablePagination
+                pageIndex={pageIndex}
+                pageCount={pageCount}
+                pageSize={pageSize}
+                setPageSize={setPageSize}
+                setPageIndex={setPageIndex}
+                previousPage={previousPage}
+                nextPage={nextPage}
+                canPreviousPage={canPreviousPage}
+                canNextPage={canNextPage}
+                totalRows={requests.length}
+            />
+        </div>
     );
 }
 
@@ -526,7 +654,7 @@ export default function BilleteraPage() {
                         <CardHeader>
                             <CardTitle>Billeteras de Conductores</CardTitle>
                         </CardHeader>
-                        <CardContent className="flex-1 overflow-hidden">
+                        <CardContent className="flex-1 flex flex-col overflow-hidden">
                             <DriversWallet />
                         </CardContent>
                     </Card>
@@ -536,7 +664,7 @@ export default function BilleteraPage() {
                         <CardHeader>
                             <CardTitle>Billeteras de Porterías</CardTitle>
                         </CardHeader>
-                        <CardContent className="flex-1 overflow-hidden">
+                        <CardContent className="flex-1 flex flex-col overflow-hidden">
                             <BusinessesWallet />
                         </CardContent>
                     </Card>
@@ -547,7 +675,7 @@ export default function BilleteraPage() {
                             <CardTitle>Pagos de Porterías</CardTitle>
                             <CardDescription>Revisa y procesa las solicitudes de pago pendientes.</CardDescription>
                         </CardHeader>
-                        <CardContent className="flex-1 overflow-hidden">
+                        <CardContent className="flex-1 flex flex-col overflow-hidden">
                             <PayoutRequests />
                         </CardContent>
                     </Card>

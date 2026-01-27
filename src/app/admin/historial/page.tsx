@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { DataTablePagination } from '@/components/ui/data-table-pagination';
 
 
 const getStatusVariant = (status: string) => {
@@ -74,6 +75,10 @@ export default function HistorialPage() {
     
     const [isClient, setIsClient] = useState(false);
 
+    // Pagination state
+    const [pageIndex, setPageIndex] = useState(0);
+    const [pageSize, setPageSize] = useState(5);
+
     useEffect(() => {
         setIsClient(true);
     }, []);
@@ -103,7 +108,7 @@ export default function HistorialPage() {
         if (!requests) return { filteredRequests: [], completedCount: 0, cancelledCount: 0 };
         
         if (!selectedFilter) {
-             return { filteredRequests: requests, completedCount: 0, cancelledCount: 0 };
+             return { filteredRequests: requests, completedCount: requests.filter(req => req.status === 'completed').length, cancelledCount: requests.filter(req => req.status === 'cancelled').length };
         }
 
         const filtered = requests.filter(req => {
@@ -122,6 +127,34 @@ export default function HistorialPage() {
         return { filteredRequests: filtered, completedCount: completed, cancelledCount: cancelled };
 
     }, [requests, selectedFilter]);
+
+    useEffect(() => {
+        setPageIndex(0);
+    }, [selectedFilter]);
+
+    const paginatedRequests = useMemo(() => {
+        if (pageSize === -1) return filteredRequests;
+        const start = pageIndex * pageSize;
+        const end = start + pageSize;
+        return filteredRequests.slice(start, end);
+    }, [filteredRequests, pageIndex, pageSize]);
+
+    const pageCount = useMemo(() => {
+        if (pageSize === -1) return 1;
+        if (filteredRequests.length === 0) return 0;
+        return Math.ceil(filteredRequests.length / pageSize);
+    }, [filteredRequests.length, pageSize]);
+
+    const canPreviousPage = pageIndex > 0;
+    const canNextPage = pageIndex < pageCount - 1;
+
+    const nextPage = () => {
+        if (canNextPage) setPageIndex(pageIndex + 1);
+    };
+
+    const previousPage = () => {
+        if (canPreviousPage) setPageIndex(pageIndex - 1);
+    };
 
     const handleSelectSuggestion = (suggestion: {id: string, name: string, type: 'business' | 'driver', licensePlate?: string, address?: string}) => {
         setSelectedFilter({ id: suggestion.id, name: suggestion.name, type: suggestion.type });
@@ -228,7 +261,7 @@ export default function HistorialPage() {
                                         </TableCell>
                                     </TableRow>
                                 )}
-                                {!isLoading && filteredRequests.length > 0 ? filteredRequests.map(req => (
+                                {!isLoading && paginatedRequests.length > 0 ? paginatedRequests.map(req => (
                                     <TableRow key={req.id}>
                                         <TableCell>
                                             <div className="font-medium">{req.businessName}</div>
@@ -261,6 +294,18 @@ export default function HistorialPage() {
                             </TableBody>
                         </Table>
                     </ScrollArea>
+                    <DataTablePagination
+                        pageIndex={pageIndex}
+                        pageCount={pageCount}
+                        pageSize={pageSize}
+                        setPageSize={setPageSize}
+                        setPageIndex={setPageIndex}
+                        previousPage={previousPage}
+                        nextPage={nextPage}
+                        canPreviousPage={canPreviousPage}
+                        canNextPage={canNextPage}
+                        totalRows={filteredRequests.length}
+                    />
                 </CardContent>
             </Card>
         </div>
