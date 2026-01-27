@@ -93,8 +93,7 @@ export default function BusinessDashboardPage() {
     setIsLoadingRequests(true);
     const q = query(
         collection(firestore, 'taxi_requests'), 
-        where('businessId', '==', user.uid),
-        where('status', '!=', 'cancelled')
+        where('businessId', '==', user.uid)
     );
 
     const unsubscribe = onSnapshot(q, (querySnapshot) => {
@@ -261,7 +260,7 @@ export default function BusinessDashboardPage() {
           taxiRequests.map((service) => {
             if (service.status === 'pending') {
               return (
-                <Card key={service.id} className="bg-card shadow-sm flex flex-col border-4 border-black">
+                <Card key={service.id} className="bg-card shadow-sm flex flex-col border-4 border-primary">
                   <CardContent className="flex-grow flex flex-col items-center justify-center space-y-3 p-4 text-center">
                     <div className="relative flex h-16 w-16 items-center justify-center rounded-full bg-primary/20">
                       <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-75"></span>
