@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import * as z from 'zod';
-import { collection, query, where, serverTimestamp, getDocs, doc, getDoc } from 'firebase/firestore';
+import { collection, query, where, serverTimestamp, getDocs, doc, getDoc, onSnapshot } from 'firebase/firestore';
 import { Clock, CarTaxiFront, Plus, Loader2, MessageSquare, X } from 'lucide-react';
 
 import { useUser, useFirestore, addDocumentNonBlocking, updateDocumentNonBlocking, useDoc } from '@/firebase';
@@ -90,37 +90,35 @@ export default function BusinessDashboardPage() {
   useEffect(() => {
     if (!user || !firestore) return;
 
-    const fetchRequests = async () => {
-        setIsLoadingRequests(true);
-        try {
-            const q = query(
-                collection(firestore, 'taxi_requests'), 
-                where('businessId', '==', user.uid)
-            );
-            const querySnapshot = await getDocs(q);
-            const requestsData = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            
-            // Sort in-memory instead of in the query
-            requestsData.sort((a, b) => {
-                const timeA = a.requestTime?.toDate()?.getTime() || 0;
-                const timeB = b.requestTime?.toDate()?.getTime() || 0;
-                return timeB - timeA;
-            });
+    setIsLoadingRequests(true);
+    const q = query(
+        collection(firestore, 'taxi_requests'), 
+        where('businessId', '==', user.uid)
+    );
 
-            setTaxiRequests(requestsData);
-        } catch (error: any) {
-            console.error("Error fetching taxi requests:", error);
-            toast({
-                variant: "destructive",
-                title: "Error al cargar servicios",
-                description: "No se pudo cargar el historial de servicios. " + error.message,
-            });
-        } finally {
-            setIsLoadingRequests(false);
-        }
-    };
+    const unsubscribe = onSnapshot(q, (querySnapshot) => {
+        const requestsData = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        
+        // Sort in-memory instead of in the query
+        requestsData.sort((a, b) => {
+            const timeA = a.requestTime?.toDate()?.getTime() || 0;
+            const timeB = b.requestTime?.toDate()?.getTime() || 0;
+            return timeB - timeA;
+        });
 
-    fetchRequests();
+        setTaxiRequests(requestsData);
+        setIsLoadingRequests(false);
+    }, (error) => {
+        console.error("Error fetching taxi requests:", error);
+        toast({
+            variant: "destructive",
+            title: "Error al cargar servicios",
+            description: "No se pudo cargar el historial de servicios. " + error.message,
+        });
+        setIsLoadingRequests(false);
+    });
+
+    return () => unsubscribe();
   }, [user, firestore, toast]);
 
   useEffect(() => {
