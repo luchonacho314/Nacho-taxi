@@ -283,13 +283,14 @@ export default function BusinessDashboardPage() {
           taxiRequests.map((service) => {
             if (service.status === 'pending') {
               return (
-                <Card key={service.id} className="bg-card shadow-sm flex flex-col">
+                <Card key={service.id} className="bg-card shadow-sm flex flex-col border-4 border-black">
                   <CardContent className="flex-grow flex flex-col items-center justify-center space-y-3 p-4 text-center">
                     <div className="relative flex h-16 w-16 items-center justify-center rounded-full bg-primary/20">
+                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-75"></span>
                       <CarTaxiFront className="h-8 w-8 text-primary" />
                     </div>
                     <p className="text-lg font-semibold text-primary">Buscando Taxi</p>
-                    <p className="text-xs text-muted-foreground">5 - 7 . Mts.</p>
+                    <p className="text-xs text-muted-foreground font-bold">5 - 7 . Mts.</p>
                   </CardContent>
                    <div className="p-2 flex justify-center border-t">
                       <Button variant="ghost" size="icon" onClick={() => handleCancelRequest(service)}>
@@ -336,11 +337,11 @@ export default function BusinessDashboardPage() {
                          {canCancel && isActive && (
                             <Separator orientation="vertical" className="h-6 mx-1 bg-border" />
                         )}
-                        {isActive && (
-                            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={(e) => { e.stopPropagation(); openChat(service); }}>
-                                <MessageSquare className="h-4 w-4 text-muted-foreground" />
-                            </Button>
-                        )}
+                        
+                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={(e) => { e.stopPropagation(); openChat(service); }}>
+                            <MessageSquare className="h-4 w-4 text-muted-foreground" />
+                        </Button>
+                        
                     </div>
                     <Badge variant={getStatusVariant(service.status)} className="whitespace-nowrap">
                       <div className="flex items-center gap-2">
