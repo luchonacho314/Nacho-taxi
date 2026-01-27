@@ -5,13 +5,14 @@ import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import { collection, query, orderBy } from 'firebase/firestore';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Building, Car, X, Search } from 'lucide-react';
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
 
 
 const getStatusVariant = (status: string) => {
@@ -59,9 +60,17 @@ export default function HistorialPage() {
         [firestore]
     );
     const { data: requests, isLoading: isLoadingRequests } = useCollection(requestsQuery);
+
+    const businessesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'businesses') : null, [firestore]);
+    const { data: businesses, isLoading: isLoadingBusinesses } = useCollection(businessesQuery);
+
+    const driversQuery = useMemoFirebase(() => firestore ? collection(firestore, 'taxi_drivers') : null, [firestore]);
+    const { data: drivers, isLoading: isLoadingDrivers } = useCollection(driversQuery);
     
-    // State for filters
+    // State for search and filtering
     const [searchTerm, setSearchTerm] = useState('');
+    const [selectedFilter, setSelectedFilter] = useState<{id: string, name: string, type: 'business' | 'driver'} | null>(null);
+    const [showSuggestions, setShowSuggestions] = useState(false);
     
     const [isClient, setIsClient] = useState(false);
 
@@ -69,24 +78,63 @@ export default function HistorialPage() {
         setIsClient(true);
     }, []);
 
+    // Suggestions logic
+    const suggestions = useMemo(() => {
+        if (!searchTerm) return [];
+        const lowercasedTerm = searchTerm.toLowerCase();
+        
+        const businessSuggestions = (businesses || [])
+            .filter(b => b.name && b.name.toLowerCase().includes(lowercasedTerm))
+            .map(b => ({ ...b, type: 'business' as const }));
+
+        const driverSuggestions = (drivers || [])
+            .filter(d => 
+                (d.name && d.name.toLowerCase().includes(lowercasedTerm)) ||
+                (d.licensePlate && d.licensePlate.toLowerCase().includes(lowercasedTerm))
+            )
+            .map(d => ({ ...d, type: 'driver' as const }));
+
+        return [...businessSuggestions, ...driverSuggestions].slice(0, 10);
+    }, [searchTerm, businesses, drivers]);
+
+
     // Filtering logic for the table
-    const filteredRequests = useMemo(() => {
-        if (!requests) return [];
-        if (!searchTerm.trim()) {
-            return requests;
+    const { filteredRequests, completedCount, cancelledCount } = useMemo(() => {
+        if (!requests) return { filteredRequests: [], completedCount: 0, cancelledCount: 0 };
+        
+        if (!selectedFilter) {
+             return { filteredRequests: requests, completedCount: 0, cancelledCount: 0 };
         }
 
-        const lowercasedTerm = searchTerm.toLowerCase();
+        const filtered = requests.filter(req => {
+            if (selectedFilter.type === 'business') {
+                return req.businessId === selectedFilter.id;
+            }
+            if (selectedFilter.type === 'driver') {
+                return req.driverId === selectedFilter.id;
+            }
+            return false;
+        });
 
-        return requests.filter(req => 
-            req.businessName?.toLowerCase().includes(lowercasedTerm) ||
-            req.driverName?.toLowerCase().includes(lowercasedTerm) ||
-            req.driverVehiclePlate?.toLowerCase().includes(lowercasedTerm) ||
-            req.pickupLocation?.toLowerCase().includes(lowercasedTerm)
-        );
-    }, [requests, searchTerm]);
+        const completed = filtered.filter(req => req.status === 'completed').length;
+        const cancelled = filtered.filter(req => req.status === 'cancelled').length;
 
-    const isLoading = isLoadingRequests;
+        return { filteredRequests: filtered, completedCount: completed, cancelledCount: cancelled };
+
+    }, [requests, selectedFilter]);
+
+    const handleSelectSuggestion = (suggestion: {id: string, name: string, type: 'business' | 'driver', licensePlate?: string, address?: string}) => {
+        setSelectedFilter({ id: suggestion.id, name: suggestion.name, type: suggestion.type });
+        setSearchTerm(suggestion.name);
+        setShowSuggestions(false);
+    };
+
+    const clearFilter = () => {
+        setSelectedFilter(null);
+        setSearchTerm('');
+    };
+
+    const isLoading = isLoadingRequests || isLoadingBusinesses || isLoadingDrivers;
 
     return (
         <div className="p-4 h-full flex flex-col">
@@ -98,16 +146,68 @@ export default function HistorialPage() {
                 <CardHeader>
                     <CardTitle>Todos los Servicios</CardTitle>
                     <CardDescription>
-                        Busca por portería, conductor, placa o dirección para filtrar el historial.
+                        Busca por portería, conductor o placa para filtrar el historial.
                     </CardDescription>
                 </CardHeader>
                 <CardContent className="flex-1 flex flex-col overflow-hidden">
-                     <div className="mb-4">
-                        <Input
-                            placeholder="Buscar por portería, conductor, placa o dirección..."
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
-                        />
+                     <div className="mb-4 space-y-4">
+                        <div className="relative">
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                            <Input
+                                placeholder="Buscar por portería o conductor..."
+                                value={searchTerm}
+                                onChange={(e) => {
+                                    setSearchTerm(e.target.value);
+                                    if (!showSuggestions) setShowSuggestions(true);
+                                    if(e.target.value === '') {
+                                        clearFilter();
+                                    }
+                                }}
+                                onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
+                                onFocus={() => searchTerm && setShowSuggestions(true)}
+                                className="pl-10"
+                            />
+                             {showSuggestions && suggestions.length > 0 && (
+                                <div className="absolute z-10 w-full mt-1 bg-card border rounded-md shadow-lg max-h-60 overflow-y-auto">
+                                    <ul className="py-1">
+                                        {suggestions.map(s => (
+                                            <li
+                                                key={s.id}
+                                                className="px-3 py-2 cursor-pointer hover:bg-accent"
+                                                onMouseDown={() => handleSelectSuggestion(s)}
+                                            >
+                                                <div className="flex items-center gap-3">
+                                                     {s.type === 'business' ? <Building className="h-4 w-4 text-muted-foreground" /> : <Car className="h-4 w-4 text-muted-foreground" />}
+                                                     <div>
+                                                        <p className="font-medium">{s.name}</p>
+                                                        <p className="text-xs text-muted-foreground">{s.type === 'driver' ? s.licensePlate : s.address}</p>
+                                                     </div>
+                                                </div>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            )}
+                        </div>
+
+                        {selectedFilter && (
+                            <Card>
+                                <CardContent className="p-4 flex justify-between items-center">
+                                    <div>
+                                        <p className="text-sm text-muted-foreground">Mostrando resultados para:</p>
+                                        <p className="font-bold">{selectedFilter.name}</p>
+                                        <div className="flex gap-4 mt-1 text-sm">
+                                            <p><span className="font-semibold">{completedCount}</span> Finalizados</p>
+                                            <p><span className="font-semibold">{cancelledCount}</span> Cancelados</p>
+                                        </div>
+                                    </div>
+                                    <Button variant="ghost" size="icon" onClick={clearFilter}>
+                                        <X className="h-4 w-4" />
+                                        <span className="sr-only">Limpiar filtro</span>
+                                    </Button>
+                                </CardContent>
+                            </Card>
+                        )}
                     </div>
 
                     <ScrollArea className="flex-1">
@@ -154,7 +254,7 @@ export default function HistorialPage() {
                                 )) : !isLoading && (
                                     <TableRow>
                                         <TableCell colSpan={4} className="h-24 text-center">
-                                            No se encontraron servicios con los filtros aplicados.
+                                            {selectedFilter ? 'No se encontraron servicios para esta selección.' : 'No hay servicios en el historial.'}
                                         </TableCell>
                                     </TableRow>
                                 )}
