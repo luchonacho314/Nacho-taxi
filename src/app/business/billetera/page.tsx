@@ -106,20 +106,24 @@ export default function BilleteraPage() {
                 totalBalance: 0,
             };
         }
-
-        const completed = services.filter(s => s.status === 'completed').length;
+    
+        const unpaidCompletedServices = services.filter(s => s.status === 'completed' && !s.liquidated);
+    
         const cancelled = services.filter(s => s.status === 'cancelled').length;
         const inProgress = services.filter(s => ['accepted', 'arrived', 'started'].includes(s.status)).length;
         
-        const totalBalance = completed * SERVICE_COMMISSION;
-
+        const totalBalance = unpaidCompletedServices.reduce((acc, service) => {
+            const fee = service.gateFee ?? (businessData?.gateFee ?? SERVICE_COMMISSION);
+            return acc + fee;
+        }, 0);
+    
         return {
-            completed,
+            completed: unpaidCompletedServices.length,
             cancelled,
             inProgress,
             totalBalance,
         };
-    }, [services]);
+    }, [services, businessData]);
 
     const formattedBalance = new Intl.NumberFormat('es-CO', { 
         style: 'currency', 
@@ -175,20 +179,44 @@ export default function BilleteraPage() {
         }
         if (!user || !firestore || !businessData) return;
 
-        const payoutRequestData = {
-            businessId: user.uid,
-            businessName: businessData.name,
-            amount: stats.totalBalance,
-            status: 'pending',
-            requestTime: serverTimestamp()
-        };
-        
-        const payoutRequestsColRef = collection(firestore, 'payout_requests');
-        addDocumentNonBlocking(payoutRequestsColRef, payoutRequestData);
+        const pendingPayoutQuery = query(
+            collection(firestore, 'payout_requests'),
+            where('businessId', '==', user.uid),
+            where('status', '==', 'pending')
+        );
 
-        toast({
-            title: 'Solicitud de Pago Enviada',
-            description: 'Hemos notificado al administrador. Tu pago será procesado pronto.',
+        getDocs(pendingPayoutQuery).then(snapshot => {
+            if (!snapshot.empty) {
+                toast({
+                    variant: 'destructive',
+                    title: 'Solicitud Pendiente',
+                    description: 'Ya tienes una solicitud de pago en proceso.',
+                });
+                return;
+            }
+
+            const payoutRequestData = {
+                businessId: user.uid,
+                businessName: businessData.name,
+                amount: stats.totalBalance,
+                status: 'pending',
+                requestTime: serverTimestamp()
+            };
+            
+            const payoutRequestsColRef = collection(firestore, 'payout_requests');
+            addDocumentNonBlocking(payoutRequestsColRef, payoutRequestData);
+    
+            toast({
+                title: 'Solicitud de Pago Enviada',
+                description: 'Hemos notificado al administrador. Tu pago será procesado pronto.',
+            });
+        }).catch(error => {
+            console.error("Error checking for pending payouts:", error);
+            toast({
+                variant: 'destructive',
+                title: 'Error',
+                description: 'No se pudo verificar si tienes solicitudes pendientes.',
+            });
         });
     };
 
@@ -202,7 +230,7 @@ export default function BilleteraPage() {
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-xs text-muted-foreground">Acumulas ${SERVICE_COMMISSION} por cada servicio finalizado.</p>
+                <p className="text-xs text-muted-foreground">Acumulas ${businessData?.gateFee ?? SERVICE_COMMISSION} por cada servicio finalizado.</p>
               </CardContent>
             </Card>
 
@@ -247,7 +275,7 @@ export default function BilleteraPage() {
                     <CardContent className="space-y-4 animate-in fade-in duration-300">
                         <div className="flex flex-row gap-4">
                             <StatCard 
-                                title="Finalizados" 
+                                title="Finalizados (sin pagar)" 
                                 value={stats.completed} 
                                 icon={CheckCircle2}
                                 isLoading={isLoading} 

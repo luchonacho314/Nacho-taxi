@@ -93,49 +93,27 @@ export default function BusinessDashboardPage() {
     setIsLoadingRequests(true);
     const q = query(
       collection(firestore, 'taxi_requests'),
-      where('businessId', '==', user.uid)
+      where('businessId', '==', user.uid),
+      where('status', '!=', 'cancelled')
     );
   
     const unsubscribe = onSnapshot(q, (querySnapshot) => {
-      // Use docChanges to process individual updates
+      const allServices = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+
+      setTaxiRequests(allServices.sort((a, b) => {
+        const timeA = a.requestTime?.toDate()?.getTime() || 0;
+        const timeB = b.requestTime?.toDate()?.getTime() || 0;
+        return timeB - timeA;
+      }));
+  
+      // Automatically remove completed services after a delay
       querySnapshot.docChanges().forEach((change) => {
-        const docData = { id: change.doc.id, ...change.doc.data() };
-  
-        if (change.type === 'added') {
-          // Add if it's not a cancelled service
-          if (docData.status !== 'cancelled') {
-            setTaxiRequests(prev => [...prev, docData]);
-          }
-        }
-        
-        if (change.type === 'modified') {
-          // If a service is modified to 'cancelled', it will be removed. Otherwise, update it.
-          if (docData.status === 'cancelled') {
-            setTaxiRequests(prev => prev.filter(r => r.id !== docData.id));
-          } else {
-            setTaxiRequests(prev => prev.map(r => r.id === docData.id ? docData : r));
-          }
-        }
-  
-        if (change.type === 'removed') {
-          setTaxiRequests(prev => prev.filter(r => r.id !== docData.id));
-        }
-  
-        // If the change resulted in the service being 'completed'
-        if (docData.status === 'completed' && (change.type === 'added' || change.type === 'modified')) {
-          // Set a timeout to remove it from the UI after 10 seconds
+        if (change.type === 'modified' && change.doc.data().status === 'completed') {
           setTimeout(() => {
-            setTaxiRequests(prev => prev.filter(r => r.id !== docData.id));
+            setTaxiRequests(prev => prev.filter(r => r.id !== change.doc.id));
           }, 10000);
         }
       });
-      
-      // Sort the list after processing changes
-      setTaxiRequests(current => [...current].sort((a, b) => {
-          const timeA = a.requestTime?.toDate()?.getTime() || 0;
-          const timeB = b.requestTime?.toDate()?.getTime() || 0;
-          return timeB - timeA;
-      }));
   
       setIsLoadingRequests(false);
     }, (error) => {
@@ -184,7 +162,7 @@ export default function BusinessDashboardPage() {
       description: 'La solicitud de taxi ha sido cancelada.',
     });
 
-    // Hide the dialog and clear the state for which request to cancel
+    setTaxiRequests(prev => prev.filter(r => r.id !== cancelledRequestId));
     setShowCancelDialog(false);
     setRequestToCancel(null);
   };
@@ -220,6 +198,7 @@ export default function BusinessDashboardPage() {
       driverVehiclePlate: null,
       platformCommission: settings.platformCommission,
       gateFee: businessData.gateFee ?? settings.gateFee,
+      liquidated: false,
     };
     
     addDocumentNonBlocking(collection(firestore, 'taxi_requests'), newRequest);

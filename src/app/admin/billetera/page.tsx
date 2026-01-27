@@ -3,7 +3,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { useFirestore, addDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase';
-import { collection, getDocs, query, where, serverTimestamp, doc, orderBy, limit } from 'firebase/firestore';
+import { collection, getDocs, query, where, serverTimestamp, doc, orderBy, limit, writeBatch } from 'firebase/firestore';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -350,7 +350,7 @@ function BusinessesWallet() {
             try {
                 const [businessesSnapshot, requestsSnapshot, payoutSnapshot] = await Promise.all([
                     getDocs(collection(firestore, 'businesses')),
-                    getDocs(query(collection(firestore, 'taxi_requests'), where('status', '==', 'completed'))),
+                    getDocs(query(collection(firestore, 'taxi_requests'), where('status', '==', 'completed'), where('liquidated', '==', false))),
                     getDocs(query(collection(firestore, 'payout_requests'), where('status', '==', 'pending')))
                 ]);
                 
@@ -491,6 +491,7 @@ function PayoutRequests() {
     const [requests, setRequests] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [isClient, setIsClient] = useState(false);
+    const [payingRequestId, setPayingRequestId] = useState<string | null>(null);
 
     // Pagination state
     const [pageIndex, setPageIndex] = useState(0);
@@ -548,25 +549,53 @@ function PayoutRequests() {
         if (canPreviousPage) setPageIndex(pageIndex - 1);
     };
 
-    const handleMarkAsPaid = (requestId: string) => {
-        if (!firestore) return;
-        const requestDocRef = doc(firestore, 'payout_requests', requestId);
+    const handleMarkAsPaid = async (request: any) => {
+        if (!firestore || payingRequestId) return;
         
-        updateDocumentNonBlocking(requestDocRef, {
-            status: 'completed',
-            completionTime: serverTimestamp()
-        });
+        setPayingRequestId(request.id);
+        const batch = writeBatch(firestore);
 
-        // Optimistically update UI and refresh list
-        setRequests(prev => prev.map(req => req.id === requestId ? { ...req, status: 'completed' } : req));
-        
-        toast({
-            title: "Pago Marcado como Completado",
-            description: "La solicitud ha sido actualizada.",
-        });
+        try {
+            const servicesToPayQuery = query(
+                collection(firestore, 'taxi_requests'),
+                where('businessId', '==', request.businessId),
+                where('status', '==', 'completed'),
+                where('liquidated', '==', false)
+            );
+            const servicesSnapshot = await getDocs(servicesToPayQuery);
+            
+            // Mark related services as liquidated
+            servicesSnapshot.forEach(serviceDoc => {
+                const serviceDocRef = doc(firestore, 'taxi_requests', serviceDoc.id);
+                batch.update(serviceDocRef, { liquidated: true });
+            });
 
-        // Refetch to ensure data is consistent
-        setTimeout(() => fetchRequests(), 1000); 
+            // Mark payout request as completed
+            const requestDocRef = doc(firestore, 'payout_requests', request.id);
+            batch.update(requestDocRef, { 
+                status: 'completed',
+                completionTime: serverTimestamp()
+            });
+
+            await batch.commit();
+
+            toast({
+                title: "Pago Procesado y Saldo Liquidado",
+                description: `El saldo de ${request.businessName} ha sido reiniciado.`,
+            });
+            
+            fetchRequests();
+
+        } catch (error: any) {
+            console.error("Error processing payout:", error);
+            toast({
+                variant: "destructive",
+                title: "Error al procesar el pago",
+                description: error.message || "No se pudo completar la operación.",
+            });
+        } finally {
+            setPayingRequestId(null);
+        }
     };
 
     if (isLoading) {
@@ -600,8 +629,13 @@ function PayoutRequests() {
                                 <TableCell className="text-right font-mono">{formatCurrency(req.amount)}</TableCell>
                                 <TableCell className="text-center">
                                     {req.status === 'pending' ? (
-                                        <Button size="sm" onClick={() => handleMarkAsPaid(req.id)}>
-                                            <Check className="mr-2 h-4 w-4" /> Pagar
+                                        <Button size="sm" onClick={() => handleMarkAsPaid(req)} disabled={payingRequestId === req.id}>
+                                            {payingRequestId === req.id ? (
+                                                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                            ) : (
+                                                <Check className="mr-2 h-4 w-4" />
+                                            )}
+                                            Pagar
                                         </Button>
                                     ) : (
                                         <Badge variant="secondary">Completado</Badge>
