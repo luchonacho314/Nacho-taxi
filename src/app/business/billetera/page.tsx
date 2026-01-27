@@ -52,6 +52,7 @@ export default function BilleteraPage() {
     const [isSaving, setIsSaving] = useState(false);
     const [statsVisible, setStatsVisible] = useState(false);
     const [paymentDetailsVisible, setPaymentDetailsVisible] = useState(false);
+    const [hasPendingPayout, setHasPendingPayout] = useState(false);
     
     const [formData, setFormData] = useState({
         bankAccount: '',
@@ -77,7 +78,7 @@ export default function BilleteraPage() {
         setIsLoading(true);
         const q = query(collection(firestore, 'taxi_requests'), where('businessId', '==', user.uid));
         
-        const unsubscribe = onSnapshot(q, (querySnapshot) => {
+        const unsubscribeServices = onSnapshot(q, (querySnapshot) => {
             const servicesData = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
             setServices(servicesData);
             setIsLoading(false);
@@ -91,8 +92,22 @@ export default function BilleteraPage() {
             setIsLoading(false);
         });
 
+        const pendingPayoutQuery = query(
+            collection(firestore, 'payout_requests'),
+            where('businessId', '==', user.uid),
+            where('status', '==', 'pending')
+        );
+
+        const unsubscribePayouts = onSnapshot(pendingPayoutQuery, (snapshot) => {
+            setHasPendingPayout(!snapshot.empty);
+        });
+
+
         // Cleanup subscription on unmount
-        return () => unsubscribe();
+        return () => {
+            unsubscribeServices();
+            unsubscribePayouts();
+        }
     }, [user, firestore, toast]);
 
     const stats = useMemo(() => {
@@ -175,46 +190,30 @@ export default function BilleteraPage() {
             });
             return;
         }
-        if (!user || !firestore || !businessData) return;
-
-        const pendingPayoutQuery = query(
-            collection(firestore, 'payout_requests'),
-            where('businessId', '==', user.uid),
-            where('status', '==', 'pending')
-        );
-
-        getDocs(pendingPayoutQuery).then(snapshot => {
-            if (!snapshot.empty) {
-                toast({
-                    variant: 'destructive',
-                    title: 'Solicitud Pendiente',
-                    description: 'Ya tienes una solicitud de pago en proceso.',
-                });
-                return;
-            }
-
-            const payoutRequestData = {
-                businessId: user.uid,
-                businessName: businessData.name,
-                amount: stats.totalBalance,
-                status: 'pending',
-                requestTime: serverTimestamp()
-            };
-            
-            const payoutRequestsColRef = collection(firestore, 'payout_requests');
-            addDocumentNonBlocking(payoutRequestsColRef, payoutRequestData);
-    
-            toast({
-                title: 'Solicitud de Pago Enviada',
-                description: 'Hemos notificado al administrador. Tu pago será procesado pronto.',
-            });
-        }).catch(error => {
-            console.error("Error checking for pending payouts:", error);
+        if (hasPendingPayout) {
             toast({
                 variant: 'destructive',
-                title: 'Error',
-                description: 'No se pudo verificar si tienes solicitudes pendientes.',
+                title: 'Solicitud Pendiente',
+                description: 'Ya tienes una solicitud de pago en proceso.',
             });
+            return;
+        }
+        if (!user || !firestore || !businessData) return;
+
+        const payoutRequestData = {
+            businessId: user.uid,
+            businessName: businessData.name,
+            amount: stats.totalBalance,
+            status: 'pending',
+            requestTime: serverTimestamp()
+        };
+        
+        const payoutRequestsColRef = collection(firestore, 'payout_requests');
+        addDocumentNonBlocking(payoutRequestsColRef, payoutRequestData);
+
+        toast({
+            title: 'Solicitud de Pago Enviada',
+            description: 'Hemos notificado al administrador. Tu pago será procesado pronto.',
         });
     };
 
@@ -243,11 +242,16 @@ export default function BilleteraPage() {
                     <Button
                         className="w-full"
                         onClick={handleRequestPayout}
-                        disabled={stats.totalBalance <= 0 || isLoading}
+                        disabled={stats.totalBalance <= 0 || isLoading || hasPendingPayout}
                         size="lg"
                     >
                         {isLoading ? (
                             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        ) : hasPendingPayout ? (
+                            <>
+                                <Clock className="mr-2 h-4 w-4" />
+                                Solicitud Pendiente
+                            </>
                         ) : (
                             <>
                                 <Send className="mr-2 h-4 w-4" />
