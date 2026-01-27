@@ -283,15 +283,13 @@ export default function BusinessDashboardPage() {
           taxiRequests.map((service) => {
             if (service.status === 'pending') {
               return (
-                <Card key={service.id} className="border-4 border-black bg-card shadow-sm flex flex-col">
+                <Card key={service.id} className="bg-card shadow-sm flex flex-col">
                   <CardContent className="flex-grow flex flex-col items-center justify-center space-y-3 p-4 text-center">
-                    <div className="relative flex h-16 w-16 items-center justify-center">
-                      <div className="absolute h-full w-full animate-ping rounded-full bg-primary/20"></div>
-                      <div className="absolute h-3/4 w-3/4 animate-ping rounded-full bg-primary/40 [animation-delay:0.5s]"></div>
+                    <div className="relative flex h-16 w-16 items-center justify-center rounded-full bg-primary/20">
                       <CarTaxiFront className="h-8 w-8 text-primary" />
                     </div>
                     <p className="text-lg font-semibold text-primary">Buscando Taxi</p>
-                    <p className="text-xs text-muted-foreground font-bold">5 - 7 . Mts.</p>
+                    <p className="text-xs text-muted-foreground">5 - 7 . Mts.</p>
                   </CardContent>
                    <div className="p-2 flex justify-center border-t">
                       <Button variant="ghost" size="icon" onClick={() => handleCancelRequest(service)}>
