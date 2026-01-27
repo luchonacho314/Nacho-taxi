@@ -1,8 +1,8 @@
 "use client";
 
 import { useMemo, useState, useEffect } from 'react';
-import { useUser, useFirestore, updateDocumentNonBlocking, addDocumentNonBlocking, useDoc, useMemoFirebase } from '@/firebase';
-import { collection, query, where, getDocs, doc, serverTimestamp, onSnapshot } from 'firebase/firestore';
+import { useUser, useFirestore, updateDocumentNonBlocking, useDoc, useMemoFirebase } from '@/firebase';
+import { collection, query, where, getDocs, doc, serverTimestamp, onSnapshot, writeBatch } from 'firebase/firestore';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Wallet, Loader2, CheckCircle2, XCircle, Clock, Banknote, Edit, Save, X as XIcon, Send, Eye, EyeOff } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
@@ -181,7 +181,7 @@ export default function BilleteraPage() {
           setIsEditing(false);
       };
 
-      const handleRequestPayout = () => {
+      const handleRequestPayout = async () => {
         if (stats.totalBalance <= 0) {
             toast({
                 variant: 'destructive',
@@ -200,21 +200,65 @@ export default function BilleteraPage() {
         }
         if (!user || !firestore || !businessData) return;
 
-        const payoutRequestData = {
-            businessId: user.uid,
-            businessName: businessData.name,
-            amount: stats.totalBalance,
-            status: 'pending',
-            requestTime: serverTimestamp()
-        };
-        
-        const payoutRequestsColRef = collection(firestore, 'payout_requests');
-        addDocumentNonBlocking(payoutRequestsColRef, payoutRequestData);
+        setIsSaving(true);
+        const batch = writeBatch(firestore);
 
-        toast({
-            title: 'Solicitud de Pago Enviada',
-            description: 'Hemos notificado al administrador. Tu pago será procesado pronto.',
-        });
+        try {
+            // 1. Query for services to be liquidated
+            const servicesToLiquidateQuery = query(
+                collection(firestore, 'taxi_requests'),
+                where('businessId', '==', user.uid),
+                where('status', '==', 'completed'),
+                where('liquidated', '==', false)
+            );
+            const servicesSnapshot = await getDocs(servicesToLiquidateQuery);
+
+            if (servicesSnapshot.empty) {
+                toast({
+                    variant: 'destructive',
+                    title: 'Sin saldo',
+                    description: 'No hay servicios completados para liquidar.',
+                });
+                setIsSaving(false);
+                return;
+            }
+
+            // 2. Add service updates to the batch
+            servicesSnapshot.forEach(serviceDoc => {
+                const serviceDocRef = doc(firestore, 'taxi_requests', serviceDoc.id);
+                batch.update(serviceDocRef, { liquidated: true });
+            });
+            
+            // 3. Create the payout request and add it to the batch
+            const payoutRequestRef = doc(collection(firestore, 'payout_requests'));
+            const payoutRequestData = {
+                id: payoutRequestRef.id,
+                businessId: user.uid,
+                businessName: businessData.name,
+                amount: stats.totalBalance,
+                status: 'pending',
+                requestTime: serverTimestamp()
+            };
+            batch.set(payoutRequestRef, payoutRequestData);
+
+            // 4. Commit the atomic batch
+            await batch.commit();
+
+            toast({
+                title: 'Solicitud de Pago Enviada',
+                description: 'Tu saldo ha sido reiniciado y el administrador ha sido notificado.',
+            });
+        
+        } catch (error: any) {
+            console.error("Error requesting payout:", error);
+            toast({
+                variant: "destructive",
+                title: "Error al solicitar el pago",
+                description: error.message || "No se pudo completar la operación.",
+            });
+        } finally {
+            setIsSaving(false);
+        }
     };
 
     return (
@@ -242,10 +286,10 @@ export default function BilleteraPage() {
                     <Button
                         className="w-full"
                         onClick={handleRequestPayout}
-                        disabled={stats.totalBalance <= 0 || isLoading || hasPendingPayout}
+                        disabled={stats.totalBalance <= 0 || isLoading || hasPendingPayout || isSaving}
                         size="lg"
                     >
-                        {isLoading ? (
+                        {isLoading || isSaving ? (
                             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                         ) : hasPendingPayout ? (
                             <>
