@@ -288,7 +288,6 @@ export default function BusinessDashboardPage() {
                       <CarTaxiFront className="h-8 w-8 text-primary" />
                     </div>
                     <p className="text-lg font-semibold text-primary">Buscando Taxi</p>
-                    <p className="text-xs text-muted-foreground font-bold">5 - 7 . Mts.</p>
                   </CardContent>
                    <div className="p-2 flex justify-center border-t">
                       <Button variant="ghost" size="icon" onClick={() => handleCancelRequest(service)}>
@@ -311,10 +310,12 @@ export default function BusinessDashboardPage() {
                 <CardContent className="flex-grow flex items-center justify-between p-3">
                   <div className="flex-1 pr-4">
                     <p className="truncate text-sm font-medium">Pago: {service.paymentMethod}</p>
-                    <p className="flex items-center pt-1 text-xs text-muted-foreground font-bold">
-                      <Clock className="mr-1.5 h-3 w-3" />
-                      5 - 7 . Mts.
-                    </p>
+                    {['accepted', 'arrived', 'started'].includes(service.status) && (
+                      <p className="flex items-center pt-1 text-xs text-muted-foreground font-bold">
+                        <Clock className="mr-1.5 h-3 w-3" />
+                        5 - 7 . Mts.
+                      </p>
+                    )}
                     {['accepted', 'arrived', 'started'].includes(service.status) && service.driverName && (
                       <p className="flex items-center pt-1 text-base font-medium text-black">
                         <CarTaxiFront className="mr-1.5 h-3 w-3" />
