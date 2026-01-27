@@ -94,7 +94,7 @@ export default function BusinessDashboardPage() {
     const q = query(
         collection(firestore, 'taxi_requests'), 
         where('businessId', '==', user.uid),
-        where('status', 'not-in', ['completed', 'cancelled'])
+        where('status', '!=', 'cancelled')
     );
 
     const unsubscribe = onSnapshot(q, (querySnapshot) => {
@@ -290,13 +290,13 @@ export default function BusinessDashboardPage() {
                 <CardContent className="flex-grow flex items-center justify-between p-3">
                   <div className="flex-1 pr-4">
                     <p className="truncate text-sm font-medium">Pago: {service.paymentMethod}</p>
-                    {['accepted', 'arrived', 'started'].includes(service.status) && (
+                    {isActive && (
                       <p className="flex items-center pt-1 text-xs text-muted-foreground font-bold">
                         <Clock className="mr-1.5 h-3 w-3" />
                         5 - 7 . Mts.
                       </p>
                     )}
-                    {['accepted', 'arrived', 'started'].includes(service.status) && service.driverName && (
+                    {service.driverName && (
                       <p className="flex items-center pt-1 text-base font-medium text-black">
                         <CarTaxiFront className="mr-1.5 h-3 w-3" />
                         <span>
@@ -313,7 +313,7 @@ export default function BusinessDashboardPage() {
                                 <span className="sr-only">Cancelar</span>
                             </Button>
                         )}
-                         {canCancel && isActive && (
+                         {canCancel && (
                             <Separator orientation="vertical" className="h-6 mx-1 bg-border" />
                         )}
                         
