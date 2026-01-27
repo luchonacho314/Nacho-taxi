@@ -2,7 +2,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from 'react';
-import { useFirestore, addDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase';
+import { useFirestore, addDocumentNonBlocking, updateDocumentNonBlocking, updateDoc } from '@/firebase';
 import { collection, getDocs, query, where, serverTimestamp, doc, orderBy, limit, writeBatch } from 'firebase/firestore';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -350,7 +350,7 @@ function BusinessesWallet() {
             try {
                 const [businessesSnapshot, requestsSnapshot, payoutSnapshot] = await Promise.all([
                     getDocs(collection(firestore, 'businesses')),
-                    getDocs(query(collection(firestore, 'taxi_requests'), where('status', '==', 'completed'), where('liquidated', '==', false))),
+                    getDocs(query(collection(firestore, 'taxi_requests'), where('status', '==', 'completed'), where('payoutRequestId', '==', null))),
                     getDocs(query(collection(firestore, 'payout_requests'), where('status', '==', 'pending')))
                 ]);
                 
@@ -553,37 +553,20 @@ function PayoutRequests() {
         if (!firestore || payingRequestId) return;
         
         setPayingRequestId(request.id);
-        const batch = writeBatch(firestore);
-
+        
         try {
-            const servicesToPayQuery = query(
-                collection(firestore, 'taxi_requests'),
-                where('businessId', '==', request.businessId),
-                where('status', '==', 'completed'),
-                where('liquidated', '==', false)
-            );
-            const servicesSnapshot = await getDocs(servicesToPayQuery);
-            
-            // Mark related services as liquidated
-            servicesSnapshot.forEach(serviceDoc => {
-                const serviceDocRef = doc(firestore, 'taxi_requests', serviceDoc.id);
-                batch.update(serviceDocRef, { liquidated: true });
-            });
-
-            // Mark payout request as completed
             const requestDocRef = doc(firestore, 'payout_requests', request.id);
-            batch.update(requestDocRef, { 
+            await updateDoc(requestDocRef, { 
                 status: 'completed',
                 completionTime: serverTimestamp()
             });
 
-            await batch.commit();
-
             toast({
-                title: "Pago Procesado y Saldo Liquidado",
-                description: `El saldo de ${request.businessName} ha sido reiniciado.`,
+                title: "Pago Procesado",
+                description: `La solicitud de ${request.businessName} ha sido marcada como completada.`,
             });
             
+            // Re-fetch requests to update the UI
             fetchRequests();
 
         } catch (error: any) {
@@ -635,7 +618,7 @@ function PayoutRequests() {
                                             ) : (
                                                 <Check className="mr-2 h-4 w-4" />
                                             )}
-                                            Pagar
+                                            Marcar como Pagado
                                         </Button>
                                     ) : (
                                         <Badge variant="secondary">Completado</Badge>
@@ -645,7 +628,7 @@ function PayoutRequests() {
                         ))}
                         {requests.length === 0 && (
                             <TableRow>
-                                <TableCell colSpan={4} className="h-24">
+                                <TableCell colSpan={4} className="h-24 text-center">
                                     No hay solicitudes de pago.
                                 </TableCell>
                             </TableRow>

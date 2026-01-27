@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useMemo, useState, useEffect } from 'react';
@@ -120,7 +121,7 @@ export default function BilleteraPage() {
             };
         }
     
-        const unpaidCompletedServices = services.filter(s => s.status === 'completed' && !s.liquidated);
+        const unpaidCompletedServices = services.filter(s => s.status === 'completed' && !s.payoutRequestId);
     
         const cancelled = services.filter(s => s.status === 'cancelled').length;
         const inProgress = services.filter(s => ['accepted', 'arrived', 'started'].includes(s.status)).length;
@@ -201,38 +202,41 @@ export default function BilleteraPage() {
         if (!user || !firestore || !businessData) return;
 
         setIsSaving(true);
-        const batch = writeBatch(firestore);
-
+        
         try {
-            // 1. Query for services to be liquidated
-            const servicesToLiquidateQuery = query(
+            // 1. Query for services to include in the payout.
+            const servicesToPayQuery = query(
                 collection(firestore, 'taxi_requests'),
                 where('businessId', '==', user.uid),
                 where('status', '==', 'completed'),
-                where('liquidated', '==', false)
+                where('payoutRequestId', '==', null)
             );
-            const servicesSnapshot = await getDocs(servicesToLiquidateQuery);
+            const servicesSnapshot = await getDocs(servicesToPayQuery);
 
             if (servicesSnapshot.empty) {
                 toast({
                     variant: 'destructive',
                     title: 'Sin saldo',
-                    description: 'No hay servicios completados para liquidar.',
+                    description: 'No hay servicios completados para solicitar pago.',
                 });
                 setIsSaving(false);
                 return;
             }
 
-            // 2. Add service updates to the batch
-            servicesSnapshot.forEach(serviceDoc => {
-                const serviceDocRef = doc(firestore, 'taxi_requests', serviceDoc.id);
-                batch.update(serviceDocRef, { liquidated: true });
-            });
-            
-            // 3. Create the payout request and add it to the batch
+            const batch = writeBatch(firestore);
+
+            // 2. Create the new payout request document first to get an ID.
             const payoutRequestRef = doc(collection(firestore, 'payout_requests'));
+            const newPayoutId = payoutRequestRef.id;
+
+            // 3. Mark all services from the query with the new payout ID.
+            servicesSnapshot.forEach(serviceDoc => {
+                batch.update(doc(firestore, 'taxi_requests', serviceDoc.id), { payoutRequestId: newPayoutId });
+            });
+
+            // 4. Create the payout request document content.
             const payoutRequestData = {
-                id: payoutRequestRef.id,
+                id: newPayoutId,
                 businessId: user.uid,
                 businessName: businessData.name,
                 amount: stats.totalBalance,
@@ -241,14 +245,14 @@ export default function BilleteraPage() {
             };
             batch.set(payoutRequestRef, payoutRequestData);
 
-            // 4. Commit the atomic batch
+            // 5. Commit the atomic batch.
             await batch.commit();
 
             toast({
                 title: 'Solicitud de Pago Enviada',
                 description: 'Tu saldo ha sido reiniciado y el administrador ha sido notificado.',
             });
-        
+
         } catch (error: any) {
             console.error("Error requesting payout:", error);
             toast({

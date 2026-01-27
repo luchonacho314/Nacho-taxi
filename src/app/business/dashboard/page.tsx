@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
@@ -198,7 +199,7 @@ export default function BusinessDashboardPage() {
       driverVehiclePlate: null,
       platformCommission: settings.platformCommission,
       gateFee: businessData.gateFee ?? settings.gateFee,
-      liquidated: false,
+      payoutRequestId: null,
     };
     
     addDocumentNonBlocking(collection(firestore, 'taxi_requests'), newRequest);
