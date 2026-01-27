@@ -94,12 +94,13 @@ export default function BusinessDashboardPage() {
     setIsLoadingRequests(true);
     const q = query(
       collection(firestore, 'taxi_requests'),
-      where('businessId', '==', user.uid),
-      where('status', '!=', 'cancelled')
+      where('businessId', '==', user.uid)
     );
   
     const unsubscribe = onSnapshot(q, (querySnapshot) => {
-      const allServices = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      const allServices = querySnapshot.docs
+        .map(doc => ({ id: doc.id, ...doc.data() }))
+        .filter(service => service.status !== 'cancelled');
 
       setTaxiRequests(allServices.sort((a, b) => {
         const timeA = a.requestTime?.toDate()?.getTime() || 0;
