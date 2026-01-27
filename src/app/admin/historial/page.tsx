@@ -99,22 +99,24 @@ export default function HistorialPage() {
 
     // Counter logic
     const serviceStats = useMemo(() => {
-        if (!selectedBusinessId && !selectedDriverId) return null;
+        if (!requests || (!selectedBusinessId && !selectedDriverId)) return null;
 
         let targetRequests = requests;
-        if (!targetRequests) return null;
+        let name = 'Selección';
 
         if (selectedBusinessId) {
             targetRequests = targetRequests.filter(req => req.businessId === selectedBusinessId);
+            name = selectedBusiness?.name || 'Portería';
         } else if (selectedDriverId) {
             targetRequests = targetRequests.filter(req => req.driverId === selectedDriverId);
+            name = selectedDriver?.name || 'Conductor';
         }
 
         const completed = targetRequests.filter(r => r.status === 'completed').length;
         const cancelled = targetRequests.filter(r => r.status === 'cancelled').length;
         
         return {
-            name: selectedBusiness?.name || selectedDriver?.name || 'Selección',
+            name,
             completed,
             cancelled,
         };
@@ -127,12 +129,19 @@ export default function HistorialPage() {
 
         if (selectedBusinessId) {
             items = items.filter(req => req.businessId === selectedBusinessId);
+        } else if (businessSearchTerm) {
+            items = items.filter(req => req.businessName.toLowerCase().includes(businessSearchTerm.toLowerCase()));
         } else if (selectedDriverId) {
             items = items.filter(req => req.driverId === selectedDriverId);
+        } else if (driverSearchTerm) {
+            items = items.filter(req => 
+                (req.driverName && req.driverName.toLowerCase().includes(driverSearchTerm.toLowerCase())) ||
+                (req.driverVehiclePlate && req.driverVehiclePlate.toLowerCase().includes(driverSearchTerm.toLowerCase()))
+            );
         }
         
         return items;
-    }, [requests, selectedBusinessId, selectedDriverId]);
+    }, [requests, selectedBusinessId, businessSearchTerm, selectedDriverId, driverSearchTerm]);
 
     const handleClearFilters = () => {
         setSelectedBusinessId('');
@@ -160,15 +169,13 @@ export default function HistorialPage() {
                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                         <div className="space-y-2">
                             <Input
-                                placeholder="Buscar y seleccionar portería..."
+                                placeholder="Buscar portería..."
                                 value={businessSearchTerm}
                                 onChange={(e) => {
                                     setBusinessSearchTerm(e.target.value);
-                                    if (selectedBusinessId) setSelectedBusinessId('');
-                                    if (selectedDriverId || driverSearchTerm) {
-                                        setSelectedDriverId('');
-                                        setDriverSearchTerm('');
-                                    }
+                                    setSelectedBusinessId('');
+                                    setDriverSearchTerm('');
+                                    setSelectedDriverId('');
                                 }}
                             />
                             <Select 
@@ -179,6 +186,8 @@ export default function HistorialPage() {
                                     if (business) {
                                         setBusinessSearchTerm(business.name);
                                     }
+                                    setDriverSearchTerm('');
+                                    setSelectedDriverId('');
                                 }}
                                 disabled={isLoadingBusinesses}
                             >
@@ -197,15 +206,13 @@ export default function HistorialPage() {
                         </div>
                         <div className="space-y-2">
                             <Input
-                                placeholder="Buscar y seleccionar conductor..."
+                                placeholder="Buscar conductor por nombre o placa..."
                                 value={driverSearchTerm}
                                 onChange={(e) => {
                                     setDriverSearchTerm(e.target.value);
-                                    if (selectedDriverId) setSelectedDriverId('');
-                                    if (selectedBusinessId || businessSearchTerm) {
-                                        setSelectedBusinessId('');
-                                        setBusinessSearchTerm('');
-                                    }
+                                    setSelectedDriverId('');
+                                    setBusinessSearchTerm('');
+                                    setSelectedBusinessId('');
                                 }}
                             />
                             <Select 
@@ -216,6 +223,8 @@ export default function HistorialPage() {
                                     if (driver) {
                                         setDriverSearchTerm(driver.name);
                                     }
+                                    setBusinessSearchTerm('');
+                                    setSelectedBusinessId('');
                                 }}
                                 disabled={isLoadingDrivers}
                             >
@@ -234,7 +243,7 @@ export default function HistorialPage() {
                         </div>
                     </div>
                     
-                    { (selectedBusinessId || selectedDriverId) && (
+                    { (selectedBusinessId || selectedDriverId || businessSearchTerm || driverSearchTerm) && (
                         <div className="mb-4">
                             <Button variant="ghost" size="sm" onClick={handleClearFilters}>
                                 <X className="h-4 w-4 mr-2" />
