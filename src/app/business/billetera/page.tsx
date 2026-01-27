@@ -1,9 +1,8 @@
-
 "use client";
 
 import { useMemo, useState, useEffect } from 'react';
 import { useUser, useFirestore, updateDocumentNonBlocking, addDocumentNonBlocking, useDoc, useMemoFirebase } from '@/firebase';
-import { collection, query, where, getDocs, doc, serverTimestamp } from 'firebase/firestore';
+import { collection, query, where, getDocs, doc, serverTimestamp, onSnapshot } from 'firebase/firestore';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Wallet, Loader2, CheckCircle2, XCircle, Clock, Banknote, Edit, Save, X as XIcon, Send, Eye, EyeOff } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
@@ -73,29 +72,28 @@ export default function BilleteraPage() {
       }, [businessData]);
 
     useEffect(() => {
-        if (!user || !firestore || !businessData) return;
+        if (!user || !firestore) return;
 
-        async function fetchServices() {
-            setIsLoading(true);
-            try {
-                const q = query(collection(firestore, 'taxi_requests'), where('businessId', '==', user.uid));
-                const querySnapshot = await getDocs(q);
-                const servicesData = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-                setServices(servicesData);
-            } catch (error: any) {
-                console.error("Error fetching wallet data:", error);
-                toast({
-                    variant: "destructive",
-                    title: "Error al cargar la billetera",
-                    description: "No se pudieron cargar los datos. Por favor, revisa los permisos de la base de datos.",
-                });
-            } finally {
-                setIsLoading(false);
-            }
-        }
+        setIsLoading(true);
+        const q = query(collection(firestore, 'taxi_requests'), where('businessId', '==', user.uid));
         
-        fetchServices();
-    }, [user, firestore, businessData, toast]);
+        const unsubscribe = onSnapshot(q, (querySnapshot) => {
+            const servicesData = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            setServices(servicesData);
+            setIsLoading(false);
+        }, (error) => {
+            console.error("Error fetching wallet data:", error);
+            toast({
+                variant: "destructive",
+                title: "Error al cargar la billetera",
+                description: "No se pudieron cargar los datos. Por favor, revisa los permisos de la base de datos.",
+            });
+            setIsLoading(false);
+        });
+
+        // Cleanup subscription on unmount
+        return () => unsubscribe();
+    }, [user, firestore, toast]);
 
     const stats = useMemo(() => {
         if (!services) {
