@@ -5,13 +5,15 @@ import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import { collection, query, orderBy } from 'firebase/firestore';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { Loader2 } from 'lucide-react';
+import { Loader2, X } from 'lucide-react';
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Button } from '@/components/ui/button';
 
 const getStatusVariant = (status: string) => {
   switch (status) {
@@ -51,31 +53,89 @@ const getStatusText = (status: string) => {
 
 export default function HistorialPage() {
     const firestore = useFirestore();
+    
+    // Data fetching
     const requestsQuery = useMemoFirebase(() =>
         firestore ? query(collection(firestore, 'taxi_requests'), orderBy('requestTime', 'desc')) : null,
         [firestore]
     );
-    const { data: requests, isLoading } = useCollection(requestsQuery);
+    const { data: requests, isLoading: isLoadingRequests } = useCollection(requestsQuery);
+
+    const businessesQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'businesses'), orderBy('name')) : null, [firestore]);
+    const { data: businesses, isLoading: isLoadingBusinesses } = useCollection(businessesQuery);
+
+    const driversQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'taxi_drivers'), orderBy('name')) : null, [firestore]);
+    const { data: drivers, isLoading: isLoadingDrivers } = useCollection(driversQuery);
     
+    // State for filters
     const [searchTerm, setSearchTerm] = useState('');
+    const [selectedBusinessId, setSelectedBusinessId] = useState('');
+    const [selectedDriverId, setSelectedDriverId] = useState('');
+    
     const [isClient, setIsClient] = useState(false);
 
     useEffect(() => {
         setIsClient(true);
     }, []);
 
+    // Derived state for selected entities
+    const selectedBusiness = useMemo(() => businesses?.find(b => b.id === selectedBusinessId), [businesses, selectedBusinessId]);
+    const selectedDriver = useMemo(() => drivers?.find(d => d.id === selectedDriverId), [drivers, selectedDriverId]);
+
+    // Counter logic
+    const serviceStats = useMemo(() => {
+        if (!selectedBusinessId && !selectedDriverId) return null;
+
+        let targetRequests = requests;
+        if (!targetRequests) return null;
+
+        if (selectedBusinessId) {
+            targetRequests = targetRequests.filter(req => req.businessId === selectedBusinessId);
+        } else if (selectedDriverId) {
+            targetRequests = targetRequests.filter(req => req.driverId === selectedDriverId);
+        }
+
+        const completed = targetRequests.filter(r => r.status === 'completed').length;
+        const cancelled = targetRequests.filter(r => r.status === 'cancelled').length;
+        
+        return {
+            name: selectedBusiness?.name || selectedDriver?.name || 'Selección',
+            completed,
+            cancelled,
+        };
+    }, [requests, selectedBusinessId, selectedDriverId, selectedBusiness, selectedDriver]);
+
+    // Filtering logic for the table
     const filteredRequests = useMemo(() => {
         if (!requests) return [];
-        if (!searchTerm.trim()) {
-            return requests;
+        let items = requests;
+
+        if (selectedBusinessId) {
+            items = items.filter(req => req.businessId === selectedBusinessId);
+        } else if (selectedDriverId) {
+            items = items.filter(req => req.driverId === selectedDriverId);
         }
-        return requests.filter(req =>
-            req.businessName?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            req.driverName?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            req.driverVehiclePlate?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            req.pickupLocation?.toLowerCase().includes(searchTerm.toLowerCase())
-        );
-    }, [requests, searchTerm]);
+
+        if (searchTerm.trim()) {
+            const lowercasedTerm = searchTerm.toLowerCase();
+            items = items.filter(req =>
+                req.businessName?.toLowerCase().includes(lowercasedTerm) ||
+                req.driverName?.toLowerCase().includes(lowercasedTerm) ||
+                req.driverVehiclePlate?.toLowerCase().includes(lowercasedTerm) ||
+                req.pickupLocation?.toLowerCase().includes(lowercasedTerm)
+            );
+        }
+        
+        return items;
+    }, [requests, searchTerm, selectedBusinessId, selectedDriverId]);
+
+    const handleClearFilters = () => {
+        setSelectedBusinessId('');
+        setSelectedDriverId('');
+        setSearchTerm('');
+    };
+
+    const isLoading = isLoadingRequests || isLoadingBusinesses || isLoadingDrivers;
 
     return (
         <div className="p-4 h-full flex flex-col">
@@ -87,16 +147,63 @@ export default function HistorialPage() {
                 <CardHeader>
                     <CardTitle>Todos los Servicios</CardTitle>
                     <CardDescription>
-                        <Input
-                            placeholder="Buscar por portería, conductor, placa o dirección..."
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
-                            className="max-w-sm"
-                        />
+                        Filtra para ver el historial de servicios de una portería o conductor específico.
                     </CardDescription>
                 </CardHeader>
-                <CardContent className="flex-1 overflow-auto">
-                    <ScrollArea className="h-full">
+                <CardContent className="flex-1 flex flex-col overflow-hidden">
+                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-4">
+                        <Select 
+                            value={selectedBusinessId} 
+                            onValueChange={(value) => { setSelectedBusinessId(value || ''); setSelectedDriverId(''); }}
+                            disabled={isLoadingBusinesses}
+                        >
+                            <SelectTrigger><SelectValue placeholder="Filtrar por portería..." /></SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="">Todas las porterías</SelectItem>
+                                {businesses?.map(b => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}
+                            </SelectContent>
+                        </Select>
+
+                        <Select 
+                            value={selectedDriverId} 
+                            onValueChange={(value) => { setSelectedDriverId(value || ''); setSelectedBusinessId(''); }}
+                            disabled={isLoadingDrivers}
+                        >
+                            <SelectTrigger><SelectValue placeholder="Filtrar por conductor..." /></SelectTrigger>
+                            <SelectContent>
+                                 <SelectItem value="">Todos los conductores</SelectItem>
+                                {drivers?.map(d => <SelectItem key={d.id} value={d.id}>{d.name} ({d.licensePlate})</SelectItem>)}
+                            </SelectContent>
+                        </Select>
+                        
+                        <div className="flex gap-2">
+                            <Input
+                                placeholder="Buscar en resultados..."
+                                value={searchTerm}
+                                onChange={(e) => setSearchTerm(e.target.value)}
+                            />
+                            {(selectedBusinessId || selectedDriverId || searchTerm) && (
+                                <Button variant="ghost" size="icon" onClick={handleClearFilters}>
+                                    <X className="h-4 w-4" />
+                                    <span className="sr-only">Limpiar filtros</span>
+                                </Button>
+                            )}
+                        </div>
+                    </div>
+
+                    {serviceStats && (
+                        <Card className="mb-4 bg-muted/50">
+                            <CardHeader className="p-4">
+                                <CardTitle className="text-lg">{serviceStats.name}</CardTitle>
+                                <CardDescription className="flex flex-wrap gap-x-4 gap-y-1 pt-1">
+                                    <span>Finalizados: <span className="font-bold text-foreground">{serviceStats.completed}</span></span>
+                                    <span>Cancelados: <span className="font-bold text-foreground">{serviceStats.cancelled}</span></span>
+                                </CardDescription>
+                            </CardHeader>
+                        </Card>
+                    )}
+
+                    <ScrollArea className="flex-1">
                         <Table>
                             <TableHeader>
                                 <TableRow>
@@ -140,7 +247,7 @@ export default function HistorialPage() {
                                 )) : !isLoading && (
                                     <TableRow>
                                         <TableCell colSpan={4} className="h-24 text-center">
-                                            No se encontraron servicios.
+                                            No se encontraron servicios con los filtros aplicados.
                                         </TableCell>
                                     </TableRow>
                                 )}
