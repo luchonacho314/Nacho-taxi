@@ -68,7 +68,8 @@ export default function HistorialPage() {
     const { data: drivers, isLoading: isLoadingDrivers } = useCollection(driversQuery);
     
     // State for filters
-    const [searchTerm, setSearchTerm] = useState('');
+    const [businessSearchTerm, setBusinessSearchTerm] = useState('');
+    const [driverSearchTerm, setDriverSearchTerm] = useState('');
     const [selectedBusinessId, setSelectedBusinessId] = useState('');
     const [selectedDriverId, setSelectedDriverId] = useState('');
     
@@ -77,6 +78,20 @@ export default function HistorialPage() {
     useEffect(() => {
         setIsClient(true);
     }, []);
+
+    // Filtered lists for dropdowns
+    const filteredBusinessesForSelect = useMemo(() => {
+        if (!businessSearchTerm) return businesses;
+        return businesses?.filter(b => b.name.toLowerCase().includes(businessSearchTerm.toLowerCase()));
+    }, [businesses, businessSearchTerm]);
+
+    const filteredDriversForSelect = useMemo(() => {
+        if (!driverSearchTerm) return drivers;
+        return drivers?.filter(d => 
+            d.name.toLowerCase().includes(driverSearchTerm.toLowerCase()) || 
+            (d.licensePlate && d.licensePlate.toLowerCase().includes(driverSearchTerm.toLowerCase()))
+        );
+    }, [drivers, driverSearchTerm]);
 
     // Derived state for selected entities
     const selectedBusiness = useMemo(() => businesses?.find(b => b.id === selectedBusinessId), [businesses, selectedBusinessId]);
@@ -115,24 +130,15 @@ export default function HistorialPage() {
         } else if (selectedDriverId) {
             items = items.filter(req => req.driverId === selectedDriverId);
         }
-
-        if (searchTerm.trim()) {
-            const lowercasedTerm = searchTerm.toLowerCase();
-            items = items.filter(req =>
-                req.businessName?.toLowerCase().includes(lowercasedTerm) ||
-                req.driverName?.toLowerCase().includes(lowercasedTerm) ||
-                req.driverVehiclePlate?.toLowerCase().includes(lowercasedTerm) ||
-                req.pickupLocation?.toLowerCase().includes(lowercasedTerm)
-            );
-        }
         
         return items;
-    }, [requests, searchTerm, selectedBusinessId, selectedDriverId]);
+    }, [requests, selectedBusinessId, selectedDriverId]);
 
     const handleClearFilters = () => {
         setSelectedBusinessId('');
         setSelectedDriverId('');
-        setSearchTerm('');
+        setBusinessSearchTerm('');
+        setDriverSearchTerm('');
     };
 
     const isLoading = isLoadingRequests || isLoadingBusinesses || isLoadingDrivers;
@@ -151,51 +157,92 @@ export default function HistorialPage() {
                     </CardDescription>
                 </CardHeader>
                 <CardContent className="flex-1 flex flex-col overflow-hidden">
-                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-4">
-                        <Select 
-                            value={selectedBusinessId || 'all'}
-                            onValueChange={(value) => { 
-                                setSelectedBusinessId(value === 'all' ? '' : value); 
-                                setSelectedDriverId(''); 
-                            }}
-                            disabled={isLoadingBusinesses}
-                        >
-                            <SelectTrigger><SelectValue placeholder="Filtrar por portería..." /></SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="all">Todas las porterías</SelectItem>
-                                {businesses?.map(b => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}
-                            </SelectContent>
-                        </Select>
-
-                        <Select 
-                            value={selectedDriverId || 'all'}
-                            onValueChange={(value) => { 
-                                setSelectedDriverId(value === 'all' ? '' : value); 
-                                setSelectedBusinessId(''); 
-                            }}
-                            disabled={isLoadingDrivers}
-                        >
-                            <SelectTrigger><SelectValue placeholder="Filtrar por conductor..." /></SelectTrigger>
-                            <SelectContent>
-                                 <SelectItem value="all">Todos los conductores</SelectItem>
-                                {drivers?.map(d => <SelectItem key={d.id} value={d.id}>{d.name} ({d.licensePlate})</SelectItem>)}
-                            </SelectContent>
-                        </Select>
-                        
-                        <div className="flex gap-2">
+                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                        <div className="space-y-2">
                             <Input
-                                placeholder="Buscar en resultados..."
-                                value={searchTerm}
-                                onChange={(e) => setSearchTerm(e.target.value)}
+                                placeholder="Buscar y seleccionar portería..."
+                                value={businessSearchTerm}
+                                onChange={(e) => {
+                                    setBusinessSearchTerm(e.target.value);
+                                    if (selectedBusinessId) setSelectedBusinessId('');
+                                    if (selectedDriverId || driverSearchTerm) {
+                                        setSelectedDriverId('');
+                                        setDriverSearchTerm('');
+                                    }
+                                }}
                             />
-                            {(selectedBusinessId || selectedDriverId || searchTerm) && (
-                                <Button variant="ghost" size="icon" onClick={handleClearFilters}>
-                                    <X className="h-4 w-4" />
-                                    <span className="sr-only">Limpiar filtros</span>
-                                </Button>
-                            )}
+                            <Select 
+                                value={selectedBusinessId}
+                                onValueChange={(value) => { 
+                                    setSelectedBusinessId(value); 
+                                    const business = businesses?.find(b => b.id === value);
+                                    if (business) {
+                                        setBusinessSearchTerm(business.name);
+                                    }
+                                }}
+                                disabled={isLoadingBusinesses}
+                            >
+                                <SelectTrigger>
+                                    <SelectValue placeholder="Seleccionar de la lista..." />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {filteredBusinessesForSelect?.map(b => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}
+                                    {filteredBusinessesForSelect?.length === 0 && (
+                                        <div className="p-2 text-center text-sm text-muted-foreground">
+                                            No se encontraron porterías.
+                                        </div>
+                                    )}
+                                </SelectContent>
+                            </Select>
+                        </div>
+                        <div className="space-y-2">
+                            <Input
+                                placeholder="Buscar y seleccionar conductor..."
+                                value={driverSearchTerm}
+                                onChange={(e) => {
+                                    setDriverSearchTerm(e.target.value);
+                                    if (selectedDriverId) setSelectedDriverId('');
+                                    if (selectedBusinessId || businessSearchTerm) {
+                                        setSelectedBusinessId('');
+                                        setBusinessSearchTerm('');
+                                    }
+                                }}
+                            />
+                            <Select 
+                                value={selectedDriverId}
+                                onValueChange={(value) => { 
+                                    setSelectedDriverId(value);
+                                    const driver = drivers?.find(d => d.id === value);
+                                    if (driver) {
+                                        setDriverSearchTerm(driver.name);
+                                    }
+                                }}
+                                disabled={isLoadingDrivers}
+                            >
+                                <SelectTrigger>
+                                    <SelectValue placeholder="Seleccionar de la lista..." />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {filteredDriversForSelect?.map(d => <SelectItem key={d.id} value={d.id}>{d.name} ({d.licensePlate})</SelectItem>)}
+                                    {filteredDriversForSelect?.length === 0 && (
+                                        <div className="p-2 text-center text-sm text-muted-foreground">
+                                            No se encontraron conductores.
+                                        </div>
+                                    )}
+                                </SelectContent>
+                            </Select>
                         </div>
                     </div>
+                    
+                    { (selectedBusinessId || selectedDriverId) && (
+                        <div className="mb-4">
+                            <Button variant="ghost" size="sm" onClick={handleClearFilters}>
+                                <X className="h-4 w-4 mr-2" />
+                                Limpiar filtro
+                            </Button>
+                        </div>
+                    )}
+
 
                     {serviceStats && (
                         <Card className="mb-4 bg-muted/50">
