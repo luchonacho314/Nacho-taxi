@@ -93,7 +93,8 @@ export default function BusinessDashboardPage() {
     setIsLoadingRequests(true);
     const q = query(
         collection(firestore, 'taxi_requests'), 
-        where('businessId', '==', user.uid)
+        where('businessId', '==', user.uid),
+        where('status', 'not-in', ['completed', 'cancelled'])
     );
 
     const unsubscribe = onSnapshot(q, (querySnapshot) => {
@@ -149,11 +150,6 @@ export default function BusinessDashboardPage() {
     const requestDocRef = doc(firestore, 'taxi_requests', cancelledRequestId);
     updateDocumentNonBlocking(requestDocRef, { status: 'cancelled' });
 
-    // Optimistically update the status to 'cancelled' so the UI can reflect it immediately
-    setTaxiRequests(prev => prev.map(req => 
-        req.id === cancelledRequestId ? { ...req, status: 'cancelled' } : req
-    ));
-
     toast({
       title: 'Servicio Cancelado',
       description: 'La solicitud de taxi ha sido cancelada.',
@@ -162,11 +158,6 @@ export default function BusinessDashboardPage() {
     // Hide the dialog and clear the state for which request to cancel
     setShowCancelDialog(false);
     setRequestToCancel(null);
-
-    // After 3 seconds, remove the item from the list visually
-    setTimeout(() => {
-        setTaxiRequests(prev => prev.filter(req => req.id !== cancelledRequestId));
-    }, 3000);
   };
 
 
@@ -202,18 +193,7 @@ export default function BusinessDashboardPage() {
       gateFee: businessData.gateFee ?? settings.gateFee,
     };
     
-    addDocumentNonBlocking(collection(firestore, 'taxi_requests'), newRequest)
-      .then(docRef => {
-        if (docRef) {
-          // Optimistically update UI
-          const tempNewRequest = {
-              ...newRequest,
-              id: docRef.id,
-              requestTime: new Date() // Use client time for optimistic update
-          };
-          setTaxiRequests(prev => [tempNewRequest, ...prev]);
-        }
-      });
+    addDocumentNonBlocking(collection(firestore, 'taxi_requests'), newRequest);
 
     toast({
       title: 'Buscando conductor...',
