@@ -54,7 +54,6 @@ export default function BilleteraPage() {
     const [statsVisible, setStatsVisible] = useState(false);
     const [paymentDetailsVisible, setPaymentDetailsVisible] = useState(false);
     const [hasPendingPayout, setHasPendingPayout] = useState(false);
-    const [isAwaitingUpdate, setIsAwaitingUpdate] = useState(false);
     
     const [formData, setFormData] = useState({
         bankAccount: '',
@@ -139,12 +138,6 @@ export default function BilleteraPage() {
             totalBalance,
         };
     }, [services, businessData]);
-
-    useEffect(() => {
-        if (isAwaitingUpdate && (stats.totalBalance === 0 || hasPendingPayout)) {
-            setIsAwaitingUpdate(false);
-        }
-    }, [isAwaitingUpdate, stats.totalBalance, hasPendingPayout]);
 
     const formattedBalance = new Intl.NumberFormat('es-CO', { 
         style: 'currency', 
@@ -249,11 +242,21 @@ export default function BilleteraPage() {
 
             await batch.commit();
 
+            // Optimistic update to clear balance immediately
+            setServices(currentServices => 
+                currentServices.map(s => {
+                    const wasPaidOut = servicesSnapshot.docs.some(paidDoc => paidDoc.id === s.id);
+                    if (wasPaidOut) {
+                        return { ...s, payoutRequestId: newPayoutId };
+                    }
+                    return s;
+                })
+            );
+
             toast({
                 title: 'Solicitud de Pago Enviada',
                 description: 'Tu saldo ha sido reiniciado y el administrador ha sido notificado.',
             });
-            setIsAwaitingUpdate(true);
 
         } catch (error: any) {
             console.error("Error requesting payout:", error);
@@ -292,10 +295,10 @@ export default function BilleteraPage() {
                     <Button
                         className="w-full"
                         onClick={handleRequestPayout}
-                        disabled={stats.totalBalance <= 0 || isLoading || hasPendingPayout || isSaving || isAwaitingUpdate}
+                        disabled={stats.totalBalance <= 0 || isLoading || hasPendingPayout || isSaving}
                         size="lg"
                     >
-                        {isSaving || isAwaitingUpdate ? (
+                        {isSaving ? (
                             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                         ) : hasPendingPayout ? (
                             <>
