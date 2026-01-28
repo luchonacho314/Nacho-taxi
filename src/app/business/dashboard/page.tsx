@@ -96,7 +96,7 @@ export default function BusinessDashboardPage() {
     const q = query(
       collection(firestore, 'taxi_requests'),
       where('businessId', '==', user.uid),
-      where('status', '!=', 'cancelled')
+      where('status', 'in', ['pending', 'accepted', 'arrived', 'started', 'completed'])
     );
   
     const unsubscribe = onSnapshot(q, (querySnapshot) => {
