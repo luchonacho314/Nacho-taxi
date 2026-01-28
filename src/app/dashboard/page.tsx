@@ -102,28 +102,21 @@ export default function DashboardPage() {
         setIsLoadingServices(true);
         const q = query(
             collection(firestore, 'taxi_requests'),
-            where('status', '==', 'pending')
+            where('status', '==', 'pending'),
+            where('zone', '==', selectedZone),
+            orderBy('requestTime', 'desc')
         );
 
         const unsubscribe = onSnapshot(q, (snapshot) => {
-            const allPendingServices = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            
-            const servicesInZone = allPendingServices.filter(service => service.zone === selectedZone);
-
-            servicesInZone.sort((a, b) => {
-                const timeA = a.requestTime?.toDate()?.getTime() || 0;
-                const timeB = b.requestTime?.toDate()?.getTime() || 0;
-                return timeB - timeA;
-            });
-
-            setAvailableServices(servicesInZone);
+            const services = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            setAvailableServices(services);
             setIsLoadingServices(false);
         }, (error) => {
             console.error("Error listening to available services: ", error);
              toast({
                 variant: "destructive",
                 title: "Error al cargar servicios",
-                description: "No se pudieron cargar los servicios. Intenta recargar la página."
+                description: "No se pudieron cargar los servicios. Revisa tu conexión o contacta a soporte."
             });
             setIsLoadingServices(false);
         });
