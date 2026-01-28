@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useUser, useFirestore, updateDocumentNonBlocking, addDocumentNonBlocking } from '@/firebase';
@@ -8,6 +7,12 @@ import { Button } from '@/components/ui/button';
 import { MessageSquare, CheckCircle, Navigation, XCircle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import Link from 'next/link';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 
 export function ActiveService({ service }: { service: any }) {
     const firestore = useFirestore();
@@ -48,6 +53,25 @@ export function ActiveService({ service }: { service: any }) {
                 });
             }
         }
+    };
+
+    const openNavigation = (map: 'google' | 'waze') => {
+        if (!service.pickupLocation) {
+            toast({
+                variant: 'destructive',
+                title: 'Error de navegación',
+                description: 'La dirección de recogida no está disponible.'
+            });
+            return;
+        }
+        const address = encodeURIComponent(service.pickupLocation);
+        let url = '';
+        if (map === 'google') {
+            url = `https://www.google.com/maps/dir/?api=1&destination=${address}`;
+        } else {
+            url = `https://waze.com/ul?q=${address}`;
+        }
+        window.open(url, '_blank', 'noopener,noreferrer');
     };
 
     if (!service) {
@@ -96,17 +120,34 @@ export function ActiveService({ service }: { service: any }) {
                 </div>
 
                 <div className="flex gap-2">
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button variant="outline" className="flex-1">
+                                <Navigation className="mr-2 h-4 w-4" />
+                                Navegar
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent className="w-56">
+                             <DropdownMenuItem onSelect={() => openNavigation('google')}>
+                                Google Maps
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => openNavigation('waze')}>
+                                Waze
+                            </DropdownMenuItem>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+
                     <Button asChild variant="outline" className="flex-1">
                         <Link href="/dashboard/messages">
                             <MessageSquare className="mr-2 h-4 w-4" />
                             Chat
                         </Link>
                     </Button>
-                     <Button variant="destructive" className="flex-1" onClick={() => updateStatus(service.id, 'cancelled')}>
-                        <XCircle className="mr-2 h-4 w-4" />
-                        Cancelar
-                    </Button>
                 </div>
+                 <Button variant="destructive" className="w-full" onClick={() => updateStatus(service.id, 'cancelled')}>
+                    <XCircle className="mr-2 h-4 w-4" />
+                    Cancelar
+                </Button>
             </CardContent>
         </Card>
     );
