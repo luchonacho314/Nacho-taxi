@@ -110,23 +110,25 @@ export default function DashboardPage() {
         }
         
         setIsLoadingServices(true);
-        // Query for all pending services in the selected zone
+        // Query for ALL pending services. The filtering by zone will happen on the client.
         const availableQuery = query(
             collection(firestore, 'taxi_requests'),
-            where('status', '==', 'pending'),
-            where('zone', '==', selectedZone)
+            where('status', '==', 'pending')
         );
 
         const unsubscribe = onSnapshot(availableQuery, (snapshot) => {
-            const servicesData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            const allPendingServices = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
             
-            servicesData.sort((a, b) => {
+            // Filter by selectedZone on the client
+            const servicesInZone = allPendingServices.filter(service => service.zone === selectedZone);
+
+            servicesInZone.sort((a, b) => {
                 const timeA = a.requestTime?.toDate()?.getTime() || 0;
                 const timeB = b.requestTime?.toDate()?.getTime() || 0;
                 return timeB - timeA;
             });
 
-            setAvailableServices(servicesData);
+            setAvailableServices(servicesInZone);
             setIsLoadingServices(false);
         }, (error) => {
             console.error("Error listening to available services: ", error);
@@ -139,7 +141,7 @@ export default function DashboardPage() {
         });
 
         return () => unsubscribe();
-    }, [firestore, isTurnoActive, activeService, selectedZone, toast, driverData, isLoadingDriver]);
+    }, [firestore, isTurnoActive, activeService, selectedZone, toast, isLoadingDriver]);
 
 
     const toggleDarkMode = useCallback(() => {
