@@ -101,8 +101,8 @@ export default function DashboardPage() {
     // Effect to listen for AVAILABLE services
     useEffect(() => {
         // Stop if not in a state to receive services, or if data is still loading
-        if (!isTurnoActive || !!activeService || !selectedZone || !firestore || isLoadingDriver || !driverData) {
-            setAvailableServices([]); // Clear available services
+        if (!isTurnoActive || !!activeService || !selectedZone || !firestore) {
+            setAvailableServices([]);
             if (!isLoadingDriver && !activeService) { // Only stop loading if we are not waiting for driver data or an active service
                 setIsLoadingServices(false);
             }
@@ -110,16 +110,15 @@ export default function DashboardPage() {
         }
         
         setIsLoadingServices(true);
-        // Query for all pending services, and filter by zone on the client
+        // Query for all pending services in the selected zone
         const availableQuery = query(
             collection(firestore, 'taxi_requests'),
-            where('status', '==', 'pending')
+            where('status', '==', 'pending'),
+            where('zone', '==', selectedZone)
         );
 
         const unsubscribe = onSnapshot(availableQuery, (snapshot) => {
-            const servicesData = snapshot.docs
-                .map(doc => ({ id: doc.id, ...doc.data() }))
-                .filter(service => service.zone === selectedZone);
+            const servicesData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
             
             servicesData.sort((a, b) => {
                 const timeA = a.requestTime?.toDate()?.getTime() || 0;

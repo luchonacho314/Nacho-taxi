@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
@@ -85,22 +86,28 @@ export default function BusinessDashboardPage() {
 
   const [taxiRequests, setTaxiRequests] = useState<any[]>([]);
   const [isLoadingRequests, setIsLoadingRequests] = useState(true);
-  const [hiddenServices, setHiddenServices] = useState<string[]>([]);
 
-  // Effect to fetch all relevant requests from Firestore
+  // Effect to fetch active requests from Firestore
   useEffect(() => {
     if (!user || !firestore) return;
   
     setIsLoadingRequests(true);
+    // Query for active services only
     const q = query(
       collection(firestore, 'taxi_requests'),
       where('businessId', '==', user.uid),
-      where('status', 'in', ['pending', 'accepted', 'arrived', 'started', 'completed', 'cancelled'])
+      where('status', 'in', ['pending', 'accepted', 'arrived', 'started'])
     );
   
     const unsubscribe = onSnapshot(q, (querySnapshot) => {
-      const allServices = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-      setTaxiRequests(allServices);
+      const activeServices = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }))
+        .sort((a, b) => {
+            const timeA = a.requestTime?.toDate()?.getTime() || 0;
+            const timeB = b.requestTime?.toDate()?.getTime() || 0;
+            return timeB - timeA;
+        });
+
+      setTaxiRequests(activeServices);
       setIsLoadingRequests(false);
     }, (error) => {
       console.error("Error fetching taxi requests:", error);
@@ -114,36 +121,6 @@ export default function BusinessDashboardPage() {
   
     return () => unsubscribe();
   }, [user, firestore, toast]);
-
-  // Effect to manage hiding completed services after a delay
-  useEffect(() => {
-    const servicesToHide = taxiRequests.filter(
-      (service) => (service.status === 'completed' || service.status === 'cancelled') && !hiddenServices.includes(service.id)
-    );
-
-    if (servicesToHide.length > 0) {
-      const timers = servicesToHide.map(service => 
-        setTimeout(() => {
-          setHiddenServices(prev => [...prev, service.id]);
-        }, 10000) // 10 seconds
-      );
-      
-      return () => {
-        timers.forEach(clearTimeout);
-      };
-    }
-  }, [taxiRequests, hiddenServices]);
-
-  // Memoized list of services to display, excluding the hidden ones
-  const visibleRequests = useMemo(() => {
-    return taxiRequests
-      .filter(service => !hiddenServices.includes(service.id))
-      .sort((a, b) => {
-        const timeA = a.requestTime?.toDate()?.getTime() || 0;
-        const timeB = b.requestTime?.toDate()?.getTime() || 0;
-        return timeB - timeA;
-      });
-  }, [taxiRequests, hiddenServices]);
 
 
   useEffect(() => {
@@ -171,7 +148,7 @@ export default function BusinessDashboardPage() {
     if (!requestToCancel || !firestore) return;
 
     const requestDocRef = doc(firestore, 'taxi_requests', requestToCancel.id);
-    updateDocumentNonBlocking(requestDocRef, { status: 'cancelled', cancelledBy: 'business' });
+    updateDocumentNonBlocking(requestDocRef, { status: 'cancelled' });
 
     toast({
       title: 'Servicio Cancelado',
@@ -214,7 +191,6 @@ export default function BusinessDashboardPage() {
       driverVehiclePlate: null,
       platformCommission: settings.platformCommission,
       gateFee: businessData.gateFee ?? settings.gateFee,
-      cancelledBy: null,
     };
     
     addDocumentNonBlocking(collection(firestore, 'taxi_requests'), newRequest);
@@ -282,8 +258,8 @@ export default function BusinessDashboardPage() {
               <Loader2 className="mx-auto h-6 w-6 animate-spin" />
             </div>
           )}
-          {visibleRequests &&
-            visibleRequests.map((service) => {
+          {taxiRequests &&
+            taxiRequests.map((service) => {
               if (service.status === 'pending') {
                 return (
                   <Card key={service.id} className="bg-card shadow-sm flex flex-col border-4 border-primary">
@@ -300,20 +276,6 @@ export default function BusinessDashboardPage() {
                           <span className="sr-only">Cancelar</span>
                         </Button>
                     </div>
-                  </Card>
-                );
-              }
-
-              if (service.status === 'cancelled') {
-                return (
-                  <Card key={service.id} className="bg-destructive/10 border-destructive shadow-sm flex flex-col animate-in fade-in duration-300">
-                    <CardContent className="flex-grow flex flex-col items-center justify-center space-y-2 p-4 text-center">
-                      <XCircle className="h-10 w-10 text-destructive" />
-                      <p className="text-lg font-semibold text-destructive">Servicio Cancelado</p>
-                      {service.cancelledBy === 'driver' && (
-                        <p className="text-sm text-destructive/90">El conductor ha cancelado el viaje.</p>
-                      )}
-                    </CardContent>
                   </Card>
                 );
               }
@@ -377,7 +339,7 @@ export default function BusinessDashboardPage() {
                 </Card>
               );
             })}
-          {visibleRequests?.length === 0 && !isLoadingRequests && (
+          {taxiRequests?.length === 0 && !isLoadingRequests && (
             <p className="py-8 text-center text-sm text-muted-foreground">No has solicitado servicios todavía.</p>
           )}
         </div>

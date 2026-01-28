@@ -102,7 +102,7 @@ function RecentActivity() {
     const handleConfirmCancel = () => {
         if (!firestore || !requestToCancel) return;
         const requestDocRef = doc(firestore, 'taxi_requests', requestToCancel.id);
-        updateDocumentNonBlocking(requestDocRef, { status: 'cancelled', cancelledBy: 'admin' });
+        updateDocumentNonBlocking(requestDocRef, { status: 'cancelled' });
         toast({ title: "Servicio Cancelado", description: "La solicitud ha sido cancelada." });
         setRequestToCancel(null);
     };
