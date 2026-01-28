@@ -5,7 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import * as z from 'zod';
 import { collection, query, where, serverTimestamp, getDocs, doc, getDoc, onSnapshot } from 'firebase/firestore';
-import { Clock, CarTaxiFront, Plus, Loader2, MessageSquare, X, XCircle } from 'lucide-react';
+import { Clock, CarTaxiFront, Plus, Loader2, MessageSquare, X, XCircle, ArrowLeft } from 'lucide-react';
 
 import { useUser, useFirestore, addDocumentNonBlocking, updateDocumentNonBlocking, useDoc } from '@/firebase';
 import { Button } from '@/components/ui/button';
@@ -15,7 +15,6 @@ import { Separator } from '@/components/ui/separator';
 import { Badge } from '@/components/ui/badge';
 import { Form, FormControl, FormField, FormItem, FormMessage } from '@/components/ui/form';
 import { useToast } from '@/hooks/use-toast';
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
 import { ChatWindow } from '@/components/chat/chat-window';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
@@ -86,7 +85,7 @@ export default function BusinessDashboardPage() {
 
   const [taxiRequests, setTaxiRequests] = useState<any[]>([]);
   const [isLoadingRequests, setIsLoadingRequests] = useState(true);
-  const [hiddenCompleted, setHiddenCompleted] = useState<string[]>([]);
+  const [hiddenServices, setHiddenServices] = useState<string[]>([]);
 
   // Effect to fetch all relevant requests from Firestore
   useEffect(() => {
@@ -118,14 +117,14 @@ export default function BusinessDashboardPage() {
 
   // Effect to manage hiding completed services after a delay
   useEffect(() => {
-    const newlyFinishedServices = taxiRequests.filter(
-      (service) => (service.status === 'completed' || service.status === 'cancelled') && !hiddenCompleted.includes(service.id)
+    const servicesToHide = taxiRequests.filter(
+      (service) => (service.status === 'completed' || service.status === 'cancelled') && !hiddenServices.includes(service.id)
     );
 
-    if (newlyFinishedServices.length > 0) {
-      const timers = newlyFinishedServices.map(service => 
+    if (servicesToHide.length > 0) {
+      const timers = servicesToHide.map(service => 
         setTimeout(() => {
-          setHiddenCompleted(prev => [...prev, service.id]);
+          setHiddenServices(prev => [...prev, service.id]);
         }, 10000) // 10 seconds
       );
       
@@ -133,18 +132,18 @@ export default function BusinessDashboardPage() {
         timers.forEach(clearTimeout);
       };
     }
-  }, [taxiRequests, hiddenCompleted]);
+  }, [taxiRequests, hiddenServices]);
 
   // Memoized list of services to display, excluding the hidden ones
   const visibleRequests = useMemo(() => {
     return taxiRequests
-      .filter(service => !hiddenCompleted.includes(service.id))
+      .filter(service => !hiddenServices.includes(service.id))
       .sort((a, b) => {
         const timeA = a.requestTime?.toDate()?.getTime() || 0;
         const timeB = b.requestTime?.toDate()?.getTime() || 0;
         return timeB - timeA;
       });
-  }, [taxiRequests, hiddenCompleted]);
+  }, [taxiRequests, hiddenServices]);
 
 
   useEffect(() => {
@@ -179,7 +178,7 @@ export default function BusinessDashboardPage() {
       description: 'La solicitud de taxi ha sido cancelada.',
     });
 
-    // The onSnapshot listener will automatically remove the service from the list.
+    // The onSnapshot listener will automatically update the service status.
     setShowCancelDialog(false);
     setRequestToCancel(null);
   };
@@ -215,6 +214,7 @@ export default function BusinessDashboardPage() {
       driverVehiclePlate: null,
       platformCommission: settings.platformCommission,
       gateFee: businessData.gateFee ?? settings.gateFee,
+      cancelledBy: null,
     };
     
     addDocumentNonBlocking(collection(firestore, 'taxi_requests'), newRequest);
@@ -231,178 +231,189 @@ export default function BusinessDashboardPage() {
   };
 
   return (
-    <div className="p-4 space-y-6">
-      <Card className="shadow-lg">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 font-headline font-bold">
-            <CarTaxiFront className="h-6 w-6" />
-            Nacho taxi
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-              <FormField
-                control={form.control}
-                name="paymentMethod"
-                render={({ field }) => (
-                  <FormItem>
-                    <Label>Método de Pago</Label>
-                    <Select onValueChange={field.onChange} defaultValue={field.value}>
-                      <FormControl>
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        <SelectItem value="Efectivo">Efectivo</SelectItem>
-                        <SelectItem value="Transferencia">Transferencia</SelectItem>
-                        <SelectItem value="Corporativo">Corporativo</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <Button type="submit" className="w-full !mt-6" size="lg">
-                <Plus className="mr-2 h-5 w-5" />
-                Pedir Taxi
-              </Button>
-            </form>
-          </Form>
-        </CardContent>
-      </Card>
+    <div className="relative h-full">
+      <div className="p-4 space-y-6">
+        <Card className="shadow-lg">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 font-headline font-bold">
+              <CarTaxiFront className="h-6 w-6" />
+              Nacho taxi
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Form {...form}>
+              <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+                <FormField
+                  control={form.control}
+                  name="paymentMethod"
+                  render={({ field }) => (
+                    <FormItem>
+                      <Label>Método de Pago</Label>
+                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="Efectivo">Efectivo</SelectItem>
+                          <SelectItem value="Transferencia">Transferencia</SelectItem>
+                          <SelectItem value="Corporativo">Corporativo</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <Button type="submit" className="w-full !mt-6" size="lg">
+                  <Plus className="mr-2 h-5 w-5" />
+                  Pedir Taxi
+                </Button>
+              </form>
+            </Form>
+          </CardContent>
+        </Card>
 
-      <Separator />
+        <Separator />
 
-      <div className="space-y-4">
-        {isLoadingRequests && (
-          <div className="text-center">
-            <Loader2 className="mx-auto h-6 w-6 animate-spin" />
-          </div>
-        )}
-        {visibleRequests &&
-          visibleRequests.map((service) => {
-            if (service.status === 'pending') {
-              return (
-                <Card key={service.id} className="bg-card shadow-sm flex flex-col border-4 border-primary">
-                  <CardContent className="flex-grow flex flex-col items-center justify-center space-y-3 p-4 text-center">
-                    <div className="relative flex h-16 w-16 items-center justify-center rounded-full bg-primary/20">
-                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-75"></span>
-                      <CarTaxiFront className="h-8 w-8 text-primary" />
-                    </div>
-                    <p className="text-lg font-semibold text-primary">Buscando Taxi</p>
-                  </CardContent>
-                   <div className="p-2 flex justify-center border-t">
-                      <Button variant="ghost" size="icon" onClick={() => handleCancelRequest(service)}>
-                        <X className="h-5 w-5 text-black dark:text-white" />
-                        <span className="sr-only">Cancelar</span>
-                      </Button>
-                  </div>
-                </Card>
-              );
-            }
-
-            if (service.status === 'cancelled') {
-              return (
-                <Card key={service.id} className="bg-destructive/10 border-destructive shadow-sm flex flex-col animate-in fade-in duration-300">
-                  <CardContent className="flex-grow flex flex-col items-center justify-center space-y-2 p-4 text-center">
-                    <XCircle className="h-10 w-10 text-destructive" />
-                    <p className="text-lg font-semibold text-destructive">Servicio Cancelado</p>
-                    {service.cancelledBy === 'driver' && (
-                      <p className="text-sm text-destructive/90">El conductor ha cancelado el viaje.</p>
-                    )}
-                  </CardContent>
-                </Card>
-              );
-            }
-
-            const isActive = ['accepted', 'arrived', 'started'].includes(service.status);
-            const canCancel = ['accepted', 'arrived'].includes(service.status);
-            
-            return (
-              <Card
-                key={service.id}
-                className="shadow-sm border-4 border-black flex flex-col"
-              >
-                <CardContent className="flex-grow flex items-center justify-between p-3">
-                  <div className="flex-1 pr-4">
-                    <p className="truncate text-sm font-medium">Pago: {service.paymentMethod}</p>
-                    {isActive && (
-                       <p className="flex items-center pt-1 text-xs text-muted-foreground font-bold">
-                        <Clock className="mr-1.5 h-3 w-3" />
-                        5 - 7 . Mts.
-                      </p>
-                    )}
-                    {service.driverName && (
-                      <p className="flex items-center pt-1 text-base font-medium text-black">
-                        <CarTaxiFront className="mr-1.5 h-3 w-3" />
-                        <span>
-                          {service.driverName} &bull; {service.driverVehiclePlate}
-                        </span>
-                      </p>
-                    )}
-                  </div>
-                  <div className="flex flex-col items-end gap-2">
-                    <div className="flex items-center">
-                        {canCancel && (
-                             <Button variant="ghost" size="icon" className="h-8 w-8" onClick={(e) => { e.stopPropagation(); handleCancelRequest(service); }}>
-                                <X className="h-5 w-5 text-black dark:text-white" />
-                                <span className="sr-only">Cancelar</span>
-                            </Button>
-                        )}
-                         {canCancel && (
-                            <Separator orientation="vertical" className="h-6 mx-1 bg-border" />
-                        )}
-                        
-                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={(e) => { e.stopPropagation(); openChat(service); }}>
-                            <MessageSquare className="h-4 w-4 text-muted-foreground" />
-                        </Button>
-                        
-                    </div>
-                    <Badge variant={getStatusVariant(service.status)} className="whitespace-nowrap">
-                      <div className="flex items-center gap-2">
-                        {isActive && (
-                          <span className="relative flex h-2 w-2">
-                            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-current opacity-75"></span>
-                            <span className="relative inline-flex h-2 w-2 rounded-full bg-current"></span>
-                          </span>
-                        )}
-                        <span>{getStatusText(service.status)}</span>
+        <div className="space-y-4">
+          {isLoadingRequests && (
+            <div className="text-center">
+              <Loader2 className="mx-auto h-6 w-6 animate-spin" />
+            </div>
+          )}
+          {visibleRequests &&
+            visibleRequests.map((service) => {
+              if (service.status === 'pending') {
+                return (
+                  <Card key={service.id} className="bg-card shadow-sm flex flex-col border-4 border-primary">
+                    <CardContent className="flex-grow flex flex-col items-center justify-center space-y-3 p-4 text-center">
+                      <div className="relative flex h-16 w-16 items-center justify-center rounded-full bg-primary/20">
+                        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-75"></span>
+                        <CarTaxiFront className="h-8 w-8 text-primary" />
                       </div>
-                    </Badge>
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
-        {visibleRequests?.length === 0 && !isLoadingRequests && (
-          <p className="py-8 text-center text-sm text-muted-foreground">No has solicitado servicios todavía.</p>
-        )}
+                      <p className="text-lg font-semibold text-primary">Buscando Taxi</p>
+                    </CardContent>
+                     <div className="p-2 flex justify-center border-t">
+                        <Button variant="ghost" size="icon" onClick={() => handleCancelRequest(service)}>
+                          <X className="h-5 w-5 text-black dark:text-white" />
+                          <span className="sr-only">Cancelar</span>
+                        </Button>
+                    </div>
+                  </Card>
+                );
+              }
+
+              if (service.status === 'cancelled') {
+                return (
+                  <Card key={service.id} className="bg-destructive/10 border-destructive shadow-sm flex flex-col animate-in fade-in duration-300">
+                    <CardContent className="flex-grow flex flex-col items-center justify-center space-y-2 p-4 text-center">
+                      <XCircle className="h-10 w-10 text-destructive" />
+                      <p className="text-lg font-semibold text-destructive">Servicio Cancelado</p>
+                      {service.cancelledBy === 'driver' && (
+                        <p className="text-sm text-destructive/90">El conductor ha cancelado el viaje.</p>
+                      )}
+                    </CardContent>
+                  </Card>
+                );
+              }
+
+              const isActive = ['accepted', 'arrived', 'started'].includes(service.status);
+              const canCancel = ['accepted', 'arrived'].includes(service.status);
+              
+              return (
+                <Card
+                  key={service.id}
+                  className="shadow-sm border-4 border-black flex flex-col"
+                >
+                  <CardContent className="flex-grow flex items-center justify-between p-3">
+                    <div className="flex-1 pr-4">
+                      <p className="truncate text-sm font-medium">Pago: {service.paymentMethod}</p>
+                      {isActive && (
+                         <p className="flex items-center pt-1 text-xs text-muted-foreground font-bold">
+                          <Clock className="mr-1.5 h-3 w-3" />
+                          5 - 7 . Mts.
+                        </p>
+                      )}
+                      {service.driverName && (
+                        <p className="flex items-center pt-1 text-base font-medium text-black">
+                          <CarTaxiFront className="mr-1.5 h-3 w-3" />
+                          <span>
+                            {service.driverName} &bull; {service.driverVehiclePlate}
+                          </span>
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex flex-col items-end gap-2">
+                      <div className="flex items-center">
+                          {canCancel && (
+                               <Button variant="ghost" size="icon" className="h-8 w-8" onClick={(e) => { e.stopPropagation(); handleCancelRequest(service); }}>
+                                  <X className="h-5 w-5 text-black dark:text-white" />
+                                  <span className="sr-only">Cancelar</span>
+                              </Button>
+                          )}
+                           {canCancel && (
+                              <Separator orientation="vertical" className="h-6 mx-1 bg-border" />
+                          )}
+                          
+                          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={(e) => { e.stopPropagation(); openChat(service); }}>
+                              <MessageSquare className="h-4 w-4 text-muted-foreground" />
+                          </Button>
+                          
+                      </div>
+                      <Badge variant={getStatusVariant(service.status)} className="whitespace-nowrap">
+                        <div className="flex items-center gap-2">
+                          {isActive && (
+                            <span className="relative flex h-2 w-2">
+                              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-current opacity-75"></span>
+                              <span className="relative inline-flex h-2 w-2 rounded-full bg-current"></span>
+                            </span>
+                          )}
+                          <span>{getStatusText(service.status)}</span>
+                        </div>
+                      </Badge>
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          {visibleRequests?.length === 0 && !isLoadingRequests && (
+            <p className="py-8 text-center text-sm text-muted-foreground">No has solicitado servicios todavía.</p>
+          )}
+        </div>
+        <AlertDialog open={showCancelDialog} onOpenChange={setShowCancelDialog}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>¿Estás seguro?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Esta acción cancelará la solicitud de taxi. No podrás deshacer esta acción.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel onClick={() => setRequestToCancel(null)}>Volver</AlertDialogCancel>
+              <AlertDialogAction onClick={confirmCancelRequest}>Si, Cancelar</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
-      <Sheet open={!!chattingServiceId} onOpenChange={(isOpen) => !isOpen && setChattingServiceId(null)}>
-        <SheetContent className="flex w-full flex-col p-0" side="right">
-          <SheetHeader className="border-b p-4">
-            <SheetTitle>Chat con Conductor</SheetTitle>
-            {selectedService && <SheetDescription className="truncate">Servicio desde: {selectedService.pickupLocation}</SheetDescription>}
-          </SheetHeader>
-          {chattingServiceId && <ChatWindow taxiRequestId={chattingServiceId} currentUserType="business" />}
-        </SheetContent>
-      </Sheet>
-      <AlertDialog open={showCancelDialog} onOpenChange={setShowCancelDialog}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>¿Estás seguro?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Esta acción cancelará la solicitud de taxi. No podrás deshacer esta acción.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => setRequestToCancel(null)}>Volver</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmCancelRequest}>Si, Cancelar</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+
+      {chattingServiceId && (
+        <div className="absolute inset-0 z-20 flex h-full w-full flex-col bg-background animate-in slide-in-from-right-full duration-300">
+          <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center border-b bg-card px-4">
+            <Button variant="ghost" size="icon" onClick={() => setChattingServiceId(null)}>
+              <ArrowLeft className="h-5 w-5" />
+            </Button>
+            <div className="flex-1 text-center">
+              <h1 className="text-lg font-semibold">Chat con Conductor</h1>
+              {selectedService && <p className="text-sm text-muted-foreground truncate">Servicio: {selectedService.pickupLocation}</p>}
+            </div>
+            <div className="w-9" /> {/* Spacer */}
+          </header>
+          <div className="flex-1 overflow-hidden">
+            <ChatWindow taxiRequestId={chattingServiceId} currentUserType="business" />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
