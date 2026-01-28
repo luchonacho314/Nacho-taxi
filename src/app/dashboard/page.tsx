@@ -460,7 +460,7 @@ export default function DashboardPage() {
                         </AlertDialogContent>
                     </AlertDialog>
                 </div>
-                <audio ref={audioRef} src="https://cdn.freesound.org/previews/219/219244_4101476-lq.mp3" loop preload="auto" />
+                <audio ref={audioRef} src="https://www.soundjay.com/phone/phone-ringing-3.mp3" loop preload="auto" />
                 </div>
         </MobileFrame>
         </div>
