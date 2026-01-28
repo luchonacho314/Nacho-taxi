@@ -37,7 +37,7 @@ export default function DashboardPage() {
 
 
     const [isDarkMode, setIsDarkMode] = useState(false);
-    const [isTurnoActive, setIsTurnoActive] = useState(driverData?.available || false);
+    const [isTurnoActive, setIsTurnoActive] = useState(false);
     const [selectedZone, setSelectedZone] = useState<string | undefined>(undefined);
     const [queuePosition, setQueuePosition] = useState(0);
     const [totalInQueue, setTotalInQueue] = useState(0);
@@ -53,38 +53,32 @@ export default function DashboardPage() {
     useEffect(() => {
         if (driverData) {
             setIsTurnoActive(driverData.available || false);
-            if (driverData.zone && !selectedZone) {
-                setSelectedZone(driverData.zone);
-            }
+            setSelectedZone(driverData.zone);
         }
-    }, [driverData, selectedZone]);
+    }, [driverData]);
     
     // Effect to listen for the driver's ACTIVE service
     useEffect(() => {
-        if (!firestore || !driverData?.id) {
-            if (!isLoadingDriver) {
-                setActiveService(null);
-                setIsLoadingServices(false);
-            }
+        if (!firestore || !user?.uid) {
+            setActiveService(null);
             return;
         }
 
-        setIsLoadingServices(true);
-        const activeQuery = query(
+        const q = query(
           collection(firestore, 'taxi_requests'),
-          where('driverId', '==', driverData.id),
+          where('driverId', '==', user.uid),
           where('status', 'in', ['accepted', 'arrived', 'started']),
           limit(1)
         );
 
-        const unsubscribe = onSnapshot(activeQuery, (snapshot) => {
+        const unsubscribe = onSnapshot(q, (snapshot) => {
             if (!snapshot.empty) {
                 const service = { id: snapshot.docs[0].id, ...snapshot.docs[0].data() };
                 setActiveService(service);
             } else {
                 setActiveService(null);
             }
-            setIsLoadingServices(false);
+             setIsLoadingServices(false);
         }, (error) => {
             console.error("Error listening to active service: ", error);
             toast({
@@ -96,30 +90,24 @@ export default function DashboardPage() {
         });
 
         return () => unsubscribe();
-    }, [firestore, driverData, isLoadingDriver, toast]);
+    }, [firestore, user, toast]);
 
     // Effect to listen for AVAILABLE services
     useEffect(() => {
-        // Stop if not in a state to receive services, or if data is still loading
-        if (!isTurnoActive || !!activeService || !selectedZone || !firestore) {
+        if (!isTurnoActive || !selectedZone || !firestore || !!activeService) {
             setAvailableServices([]);
-            if (!isLoadingDriver && !activeService) { // Only stop loading if we are not waiting for driver data or an active service
-                setIsLoadingServices(false);
-            }
             return;
         }
         
         setIsLoadingServices(true);
-        // Query for ALL pending services. The filtering by zone will happen on the client.
-        const availableQuery = query(
+        const q = query(
             collection(firestore, 'taxi_requests'),
             where('status', '==', 'pending')
         );
 
-        const unsubscribe = onSnapshot(availableQuery, (snapshot) => {
+        const unsubscribe = onSnapshot(q, (snapshot) => {
             const allPendingServices = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
             
-            // Filter by selectedZone on the client
             const servicesInZone = allPendingServices.filter(service => service.zone === selectedZone);
 
             servicesInZone.sort((a, b) => {
@@ -141,7 +129,7 @@ export default function DashboardPage() {
         });
 
         return () => unsubscribe();
-    }, [firestore, isTurnoActive, activeService, selectedZone, toast, isLoadingDriver]);
+    }, [firestore, isTurnoActive, selectedZone, activeService, toast]);
 
 
     const toggleDarkMode = useCallback(() => {
@@ -431,3 +419,5 @@ export default function DashboardPage() {
         </div>
     );
 }
+
+  
