@@ -95,7 +95,7 @@ export function ActiveService({ service }: { service: any }) {
                 </div>
                  <div>
                     <p className="text-sm font-semibold">Pago:</p>
-                    <p>{service.paymentMethod}</p>
+                    <p className="uppercase font-bold text-primary">{service.paymentMethod}</p>
                 </div>
 
                 <div className="flex gap-2 justify-center pt-4">
