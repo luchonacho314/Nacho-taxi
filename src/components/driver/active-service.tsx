@@ -18,7 +18,13 @@ export function ActiveService({ service }: { service: any }) {
         if (!firestore || !user) return;
         
         const requestDocRef = doc(firestore, 'taxi_requests', serviceId);
-        updateDocumentNonBlocking(requestDocRef, { status });
+
+        const dataToUpdate: { status: string; cancelledBy?: string; } = { status };
+        if (status === 'cancelled') {
+            dataToUpdate.cancelledBy = 'driver';
+        }
+
+        updateDocumentNonBlocking(requestDocRef, dataToUpdate);
 
         let toastMessage = '';
         switch(status) {

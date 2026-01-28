@@ -5,7 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import * as z from 'zod';
 import { collection, query, where, serverTimestamp, getDocs, doc, getDoc, onSnapshot } from 'firebase/firestore';
-import { Clock, CarTaxiFront, Plus, Loader2, MessageSquare, X } from 'lucide-react';
+import { Clock, CarTaxiFront, Plus, Loader2, MessageSquare, X, XCircle } from 'lucide-react';
 
 import { useUser, useFirestore, addDocumentNonBlocking, updateDocumentNonBlocking, useDoc } from '@/firebase';
 import { Button } from '@/components/ui/button';
@@ -96,7 +96,7 @@ export default function BusinessDashboardPage() {
     const q = query(
       collection(firestore, 'taxi_requests'),
       where('businessId', '==', user.uid),
-      where('status', 'in', ['pending', 'accepted', 'arrived', 'started', 'completed'])
+      where('status', 'in', ['pending', 'accepted', 'arrived', 'started', 'completed', 'cancelled'])
     );
   
     const unsubscribe = onSnapshot(q, (querySnapshot) => {
@@ -118,12 +118,12 @@ export default function BusinessDashboardPage() {
 
   // Effect to manage hiding completed services after a delay
   useEffect(() => {
-    const newlyCompletedServices = taxiRequests.filter(
-      (service) => service.status === 'completed' && !hiddenCompleted.includes(service.id)
+    const newlyFinishedServices = taxiRequests.filter(
+      (service) => (service.status === 'completed' || service.status === 'cancelled') && !hiddenCompleted.includes(service.id)
     );
 
-    if (newlyCompletedServices.length > 0) {
-      const timers = newlyCompletedServices.map(service => 
+    if (newlyFinishedServices.length > 0) {
+      const timers = newlyFinishedServices.map(service => 
         setTimeout(() => {
           setHiddenCompleted(prev => [...prev, service.id]);
         }, 10000) // 10 seconds
@@ -172,7 +172,7 @@ export default function BusinessDashboardPage() {
     if (!requestToCancel || !firestore) return;
 
     const requestDocRef = doc(firestore, 'taxi_requests', requestToCancel.id);
-    updateDocumentNonBlocking(requestDocRef, { status: 'cancelled' });
+    updateDocumentNonBlocking(requestDocRef, { status: 'cancelled', cancelledBy: 'business' });
 
     toast({
       title: 'Servicio Cancelado',
@@ -299,6 +299,20 @@ export default function BusinessDashboardPage() {
                         <span className="sr-only">Cancelar</span>
                       </Button>
                   </div>
+                </Card>
+              );
+            }
+
+            if (service.status === 'cancelled') {
+              return (
+                <Card key={service.id} className="bg-destructive/10 border-destructive shadow-sm flex flex-col animate-in fade-in duration-300">
+                  <CardContent className="flex-grow flex flex-col items-center justify-center space-y-2 p-4 text-center">
+                    <XCircle className="h-10 w-10 text-destructive" />
+                    <p className="text-lg font-semibold text-destructive">Servicio Cancelado</p>
+                    {service.cancelledBy === 'driver' && (
+                      <p className="text-sm text-destructive/90">El conductor ha cancelado el viaje.</p>
+                    )}
+                  </CardContent>
                 </Card>
               );
             }
