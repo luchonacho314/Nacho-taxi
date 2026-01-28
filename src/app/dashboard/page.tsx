@@ -52,37 +52,43 @@ export default function DashboardPage() {
 
     // Effect to handle ringtone for new services
     useEffect(() => {
-        // Initialize Audio object on client side only once
-        if (!audioRef.current) {
-            // A loud, classic phone ringtone for incoming service requests.
-            const audio = new Audio('https://cdn.freesound.org/previews/219/219244_4101476-lq.mp3');
-            audio.loop = true;
-            audioRef.current = audio;
-        }
-
         const audio = audioRef.current;
+        // Ensure the audio element is available before trying to use it.
+        if (!audio) {
+            return;
+        }
         
-        // Play sound if turno is active, there are available services, and no service is currently active.
         const shouldPlay = isTurnoActive && availableServices.length > 0 && !activeService;
 
         if (shouldPlay) {
-            // play() returns a promise which can be rejected if autoplay is blocked.
-            audio.play().catch(error => {
-                console.error("Ringtone play failed. Browser may be blocking autoplay.", error);
-                // We don't toast here to avoid spamming the user if autoplay is consistently blocked.
-                // The user must interact with the document for autoplay to work.
-            });
+            const playPromise = audio.play();
+            if (playPromise !== undefined) {
+                playPromise.catch(error => {
+                    // Autoplay was prevented.
+                    // The NotSupportedError is when the source is invalid.
+                    if (error.name === 'NotSupportedError') {
+                        console.error("Ringtone play failed: The audio source is invalid or not supported.", error);
+                    } else {
+                        // This is common in browsers and requires user interaction.
+                        console.error("Ringtone play failed: Browser may be blocking autoplay.", error);
+                    }
+                });
+            }
         } else {
-            // Stop and reset the sound if conditions are not met.
             audio.pause();
-            audio.currentTime = 0;
+            // Reset audio to the beginning only if it has been played.
+            if (audio.currentTime > 0) {
+              audio.currentTime = 0;
+            }
         }
 
         // Cleanup function to stop the sound when the component unmounts.
         return () => {
             if (audio) {
                 audio.pause();
-                audio.currentTime = 0;
+                if (audio.currentTime > 0) {
+                   audio.currentTime = 0;
+                }
             }
         };
     }, [isTurnoActive, availableServices, activeService]); // Reruns when these states change.
@@ -454,6 +460,7 @@ export default function DashboardPage() {
                         </AlertDialogContent>
                     </AlertDialog>
                 </div>
+                <audio ref={audioRef} src="https://cdn.freesound.org/previews/219/219244_4101476-lq.mp3" loop preload="auto" />
                 </div>
         </MobileFrame>
         </div>
