@@ -112,7 +112,8 @@ export default function DashboardPage() {
         setIsLoadingServices(true);
         const availableQuery = query(
             collection(firestore, 'taxi_requests'),
-            where('status', '==', 'pending')
+            where('status', '==', 'pending'),
+            where('zone', '==', selectedZone)
         );
 
         const unsubscribe = onSnapshot(availableQuery, (snapshot) => {
