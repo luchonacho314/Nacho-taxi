@@ -85,6 +85,9 @@ export default function BusinessDashboardPage() {
 
   const [taxiRequests, setTaxiRequests] = useState<any[]>([]);
   const [isLoadingRequests, setIsLoadingRequests] = useState(true);
+  const [hiddenServices, setHiddenServices] = useState<string[]>([]);
+  const [cancelledByDriverService, setCancelledByDriverService] = useState<any | null>(null);
+
 
   // Effect to fetch active requests from Firestore
   useEffect(() => {
@@ -95,18 +98,33 @@ export default function BusinessDashboardPage() {
     const q = query(
       collection(firestore, 'taxi_requests'),
       where('businessId', '==', user.uid),
-      where('status', 'in', ['pending', 'accepted', 'arrived', 'started'])
+       where('status', 'in', ['pending', 'accepted', 'arrived', 'started', 'completed', 'cancelled'])
     );
   
     const unsubscribe = onSnapshot(q, (querySnapshot) => {
-      const activeServices = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }))
+       const allServices = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }))
         .sort((a, b) => {
             const timeA = a.requestTime?.toDate()?.getTime() || 0;
             const timeB = b.requestTime?.toDate()?.getTime() || 0;
             return timeB - timeA;
         });
 
-      setTaxiRequests(activeServices);
+      allServices.forEach(service => {
+        if(service.status === 'completed' && !hiddenServices.includes(service.id)) {
+          setTimeout(() => {
+            setHiddenServices(prev => [...prev, service.id]);
+          }, 10000);
+        }
+        if(service.status === 'cancelled' && service.cancelledBy === 'driver' && !hiddenServices.includes(service.id)){
+            setCancelledByDriverService(service);
+             setTimeout(() => {
+                setCancelledByDriverService(null);
+                setHiddenServices(prev => [...prev, service.id]);
+            }, 10000);
+        }
+      });
+      
+      setTaxiRequests(allServices);
       setIsLoadingRequests(false);
     }, (error) => {
       console.error("Error fetching taxi requests:", error);
@@ -119,7 +137,15 @@ export default function BusinessDashboardPage() {
     });
   
     return () => unsubscribe();
-  }, [user, firestore, toast]);
+  }, [user, firestore, toast, hiddenServices]);
+
+  const visibleServices = useMemo(() => {
+    return taxiRequests.filter(service => {
+      if (hiddenServices.includes(service.id)) return false;
+      if (service.status === 'cancelled' && service.id !== cancelledByDriverService?.id) return false;
+      return true;
+    }).filter(service => !['completed', 'cancelled'].includes(service.status));
+  }, [taxiRequests, hiddenServices, cancelledByDriverService]);
 
 
   useEffect(() => {
@@ -147,14 +173,13 @@ export default function BusinessDashboardPage() {
     if (!requestToCancel || !firestore) return;
 
     const requestDocRef = doc(firestore, 'taxi_requests', requestToCancel.id);
-    updateDocumentNonBlocking(requestDocRef, { status: 'cancelled' });
+    updateDocumentNonBlocking(requestDocRef, { status: 'cancelled', cancelledBy: 'business' });
 
     toast({
       title: 'Servicio Cancelado',
       description: 'La solicitud de taxi ha sido cancelada.',
     });
 
-    // The onSnapshot listener will automatically update the service status.
     setShowCancelDialog(false);
     setRequestToCancel(null);
   };
@@ -190,6 +215,7 @@ export default function BusinessDashboardPage() {
       driverVehiclePlate: null,
       platformCommission: settings.platformCommission,
       gateFee: businessData.gateFee ?? settings.gateFee,
+      cancelledBy: null,
     };
     
     addDocumentNonBlocking(collection(firestore, 'taxi_requests'), newRequest);
@@ -212,7 +238,7 @@ export default function BusinessDashboardPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 font-headline font-bold">
               <CarTaxiFront className="h-6 w-6" />
-              Nacho taxi
+              {businessData?.name || "..."}
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -257,8 +283,18 @@ export default function BusinessDashboardPage() {
               <Loader2 className="mx-auto h-6 w-6 animate-spin" />
             </div>
           )}
-          {taxiRequests &&
-            taxiRequests.map((service) => {
+
+          {cancelledByDriverService && (
+             <Card className="bg-destructive/10 border-destructive shadow-sm flex flex-col">
+                <CardContent className="flex-grow flex flex-col items-center justify-center space-y-2 p-4 text-center">
+                    <p className="text-base font-semibold text-destructive">Servicio Cancelado</p>
+                    <p className="text-sm text-destructive/80">El conductor ha cancelado el viaje.</p>
+                </CardContent>
+             </Card>
+          )}
+
+          {visibleServices &&
+            visibleServices.map((service) => {
               if (service.status === 'pending') {
                 return (
                   <Card key={service.id} className="bg-card shadow-sm flex flex-col border-4 border-primary">
@@ -338,7 +374,7 @@ export default function BusinessDashboardPage() {
                 </Card>
               );
             })}
-          {taxiRequests?.length === 0 && !isLoadingRequests && (
+          {visibleServices?.length === 0 && !isLoadingRequests && !cancelledByDriverService && (
             <p className="py-8 text-center text-sm text-muted-foreground">No has solicitado servicios todavía.</p>
           )}
         </div>
