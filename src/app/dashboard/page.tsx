@@ -110,14 +110,16 @@ export default function DashboardPage() {
         }
         
         setIsLoadingServices(true);
+        // Query for all pending services, and filter by zone on the client
         const availableQuery = query(
             collection(firestore, 'taxi_requests'),
-            where('status', '==', 'pending'),
-            where('zone', '==', selectedZone)
+            where('status', '==', 'pending')
         );
 
         const unsubscribe = onSnapshot(availableQuery, (snapshot) => {
-            const servicesData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            const servicesData = snapshot.docs
+                .map(doc => ({ id: doc.id, ...doc.data() }))
+                .filter(service => service.zone === selectedZone);
             
             servicesData.sort((a, b) => {
                 const timeA = a.requestTime?.toDate()?.getTime() || 0;
