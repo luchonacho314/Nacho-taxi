@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
@@ -87,6 +86,7 @@ export default function BusinessDashboardPage() {
 
   const [taxiRequests, setTaxiRequests] = useState<any[]>([]);
   const [isLoadingRequests, setIsLoadingRequests] = useState(true);
+  const [hiddenCompleted, setHiddenCompleted] = useState<string[]>([]);
 
   useEffect(() => {
     if (!user || !firestore) return;
@@ -100,7 +100,7 @@ export default function BusinessDashboardPage() {
     const unsubscribe = onSnapshot(q, (querySnapshot) => {
       const allServices = querySnapshot.docs
         .map(doc => ({ id: doc.id, ...doc.data() }))
-        .filter(service => service.status !== 'cancelled');
+        .filter(service => service.status !== 'cancelled' && !hiddenCompleted.includes(service.id));
 
       setTaxiRequests(allServices.sort((a, b) => {
         const timeA = a.requestTime?.toDate()?.getTime() || 0;
@@ -108,12 +108,15 @@ export default function BusinessDashboardPage() {
         return timeB - timeA;
       }));
   
-      // Automatically remove completed services after a delay
+      // Schedule newly completed services to be hidden after a delay
       querySnapshot.docChanges().forEach((change) => {
+        const docId = change.doc.id;
         if (change.type === 'modified' && change.doc.data().status === 'completed') {
-          setTimeout(() => {
-            setTaxiRequests(prev => prev.filter(r => r.id !== change.doc.id));
-          }, 10000);
+           if (!hiddenCompleted.includes(docId)) {
+                setTimeout(() => {
+                    setHiddenCompleted(prev => [...prev, docId]);
+                }, 10000); // 10 seconds
+            }
         }
       });
   
@@ -129,7 +132,7 @@ export default function BusinessDashboardPage() {
     });
   
     return () => unsubscribe();
-  }, [user, firestore, toast]);
+  }, [user, firestore, toast, hiddenCompleted]);
 
   useEffect(() => {
     if (!firestore) return;
