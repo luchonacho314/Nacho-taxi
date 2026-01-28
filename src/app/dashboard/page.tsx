@@ -112,7 +112,6 @@ export default function DashboardPage() {
         setIsLoadingServices(true);
         const availableQuery = query(
             collection(firestore, 'taxi_requests'),
-            where('zone', '==', selectedZone),
             where('status', '==', 'pending')
         );
 
