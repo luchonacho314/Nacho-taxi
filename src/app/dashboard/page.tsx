@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
@@ -287,12 +286,17 @@ export default function DashboardPage() {
                     </div>
                     </div>
                     <div className="flex items-center gap-2">
-                        <div className={cn("flex items-center gap-2 rounded-full p-1 pr-2 transition-colors", isTurnoActive ? "bg-primary/10" : "bg-muted")}>
-                            <Switch id="turno-switch" checked={isTurnoActive} onCheckedChange={handleTurnoChange} aria-label="Activar o desactivar turno" />
-                             <Label htmlFor="turno-switch" className={cn("font-semibold text-xs cursor-pointer", isTurnoActive ? "text-primary" : "text-muted-foreground")}>
-                                {isTurnoActive ? 'EN LÍNEA' : 'INICIAR TURNO'}
-                            </Label>
-                        </div>
+                        <Button
+                            variant={isTurnoActive ? "ghost" : "outline"}
+                            size="sm"
+                            onClick={() => handleTurnoChange(!isTurnoActive)}
+                            className={cn(
+                                "font-semibold",
+                                isTurnoActive && "text-primary hover:text-primary hover:bg-primary/10"
+                            )}
+                        >
+                            {isTurnoActive ? 'EN LÍNEA' : 'DESCONECTADO'}
+                        </Button>
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild><Button variant="ghost" size="icon"><Menu className="h-5 w-5" /><span className="sr-only">Abrir menú</span></Button></DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
