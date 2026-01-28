@@ -88,38 +88,20 @@ export default function BusinessDashboardPage() {
   const [isLoadingRequests, setIsLoadingRequests] = useState(true);
   const [hiddenCompleted, setHiddenCompleted] = useState<string[]>([]);
 
+  // Effect to fetch all relevant requests from Firestore
   useEffect(() => {
     if (!user || !firestore) return;
   
     setIsLoadingRequests(true);
     const q = query(
       collection(firestore, 'taxi_requests'),
-      where('businessId', '==', user.uid)
+      where('businessId', '==', user.uid),
+      where('status', '!=', 'cancelled')
     );
   
     const unsubscribe = onSnapshot(q, (querySnapshot) => {
-      const allServices = querySnapshot.docs
-        .map(doc => ({ id: doc.id, ...doc.data() }))
-        .filter(service => service.status !== 'cancelled' && !hiddenCompleted.includes(service.id));
-
-      setTaxiRequests(allServices.sort((a, b) => {
-        const timeA = a.requestTime?.toDate()?.getTime() || 0;
-        const timeB = b.requestTime?.toDate()?.getTime() || 0;
-        return timeB - timeA;
-      }));
-  
-      // Schedule newly completed services to be hidden after a delay
-      querySnapshot.docChanges().forEach((change) => {
-        const docId = change.doc.id;
-        if (change.type === 'modified' && change.doc.data().status === 'completed') {
-           if (!hiddenCompleted.includes(docId)) {
-                setTimeout(() => {
-                    setHiddenCompleted(prev => [...prev, docId]);
-                }, 10000); // 10 seconds
-            }
-        }
-      });
-  
+      const allServices = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      setTaxiRequests(allServices);
       setIsLoadingRequests(false);
     }, (error) => {
       console.error("Error fetching taxi requests:", error);
@@ -132,7 +114,38 @@ export default function BusinessDashboardPage() {
     });
   
     return () => unsubscribe();
-  }, [user, firestore, toast, hiddenCompleted]);
+  }, [user, firestore, toast]);
+
+  // Effect to manage hiding completed services after a delay
+  useEffect(() => {
+    const newlyCompletedServices = taxiRequests.filter(
+      (service) => service.status === 'completed' && !hiddenCompleted.includes(service.id)
+    );
+
+    if (newlyCompletedServices.length > 0) {
+      const timers = newlyCompletedServices.map(service => 
+        setTimeout(() => {
+          setHiddenCompleted(prev => [...prev, service.id]);
+        }, 10000) // 10 seconds
+      );
+      
+      return () => {
+        timers.forEach(clearTimeout);
+      };
+    }
+  }, [taxiRequests, hiddenCompleted]);
+
+  // Memoized list of services to display, excluding the hidden ones
+  const visibleRequests = useMemo(() => {
+    return taxiRequests
+      .filter(service => !hiddenCompleted.includes(service.id))
+      .sort((a, b) => {
+        const timeA = a.requestTime?.toDate()?.getTime() || 0;
+        const timeB = b.requestTime?.toDate()?.getTime() || 0;
+        return timeB - timeA;
+      });
+  }, [taxiRequests, hiddenCompleted]);
+
 
   useEffect(() => {
     if (!firestore) return;
@@ -158,8 +171,7 @@ export default function BusinessDashboardPage() {
   const confirmCancelRequest = () => {
     if (!requestToCancel || !firestore) return;
 
-    const cancelledRequestId = requestToCancel.id;
-    const requestDocRef = doc(firestore, 'taxi_requests', cancelledRequestId);
+    const requestDocRef = doc(firestore, 'taxi_requests', requestToCancel.id);
     updateDocumentNonBlocking(requestDocRef, { status: 'cancelled' });
 
     toast({
@@ -167,7 +179,7 @@ export default function BusinessDashboardPage() {
       description: 'La solicitud de taxi ha sido cancelada.',
     });
 
-    setTaxiRequests(prev => prev.filter(r => r.id !== cancelledRequestId));
+    // The onSnapshot listener will automatically remove the service from the list.
     setShowCancelDialog(false);
     setRequestToCancel(null);
   };
@@ -269,8 +281,8 @@ export default function BusinessDashboardPage() {
             <Loader2 className="mx-auto h-6 w-6 animate-spin" />
           </div>
         )}
-        {taxiRequests &&
-          taxiRequests.map((service) => {
+        {visibleRequests &&
+          visibleRequests.map((service) => {
             if (service.status === 'pending') {
               return (
                 <Card key={service.id} className="bg-card shadow-sm flex flex-col border-4 border-primary">
@@ -350,7 +362,7 @@ export default function BusinessDashboardPage() {
               </Card>
             );
           })}
-        {taxiRequests?.length === 0 && !isLoadingRequests && (
+        {visibleRequests?.length === 0 && !isLoadingRequests && (
           <p className="py-8 text-center text-sm text-muted-foreground">No has solicitado servicios todavía.</p>
         )}
       </div>
