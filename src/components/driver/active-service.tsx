@@ -80,9 +80,27 @@ export function ActiveService({ service }: { service: any }) {
 
     return (
          <Card className="border-primary shadow-lg animate-in fade-in duration-500">
-            <CardHeader>
-                <CardTitle className="text-primary">Servicio en Curso</CardTitle>
-                <CardDescription>Tienes un servicio activo. Dirígete al punto de recogida.</CardDescription>
+            <CardHeader className="flex flex-row items-center justify-between">
+                <div>
+                    <CardTitle className="text-primary">Servicio en Curso</CardTitle>
+                    <CardDescription>Tienes un servicio activo.</CardDescription>
+                </div>
+                <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="icon">
+                            <Navigation className="h-5 w-5" />
+                            <span className="sr-only">Navegar</span>
+                        </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                         <DropdownMenuItem onSelect={() => openNavigation('google')}>
+                            Google Maps
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => openNavigation('waze')}>
+                            Waze
+                        </DropdownMenuItem>
+                    </DropdownMenuContent>
+                </DropdownMenu>
             </CardHeader>
             <CardContent className="space-y-4">
                 <div>
@@ -120,23 +138,6 @@ export function ActiveService({ service }: { service: any }) {
                 </div>
 
                 <div className="flex gap-2">
-                    <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                            <Button variant="outline" className="flex-1">
-                                <Navigation className="mr-2 h-4 w-4" />
-                                Navegar
-                            </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent className="w-56">
-                             <DropdownMenuItem onSelect={() => openNavigation('google')}>
-                                Google Maps
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onSelect={() => openNavigation('waze')}>
-                                Waze
-                            </DropdownMenuItem>
-                        </DropdownMenuContent>
-                    </DropdownMenu>
-
                     <Button asChild variant="outline" className="flex-1">
                         <Link href="/dashboard/messages">
                             <MessageSquare className="mr-2 h-4 w-4" />
