@@ -342,7 +342,7 @@ export default function DashboardPage() {
                                 onValueChange={handleZoneChange}
                                 disabled={isLoadingZones}
                             >
-                                <SelectTrigger id="zone-select">
+                                <SelectTrigger id="zone-select" className="border-primary border-2">
                                     <SelectValue placeholder="Selecciona una zona..." />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -410,4 +410,3 @@ export default function DashboardPage() {
         </div>
     );
 }
-
