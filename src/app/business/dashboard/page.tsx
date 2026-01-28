@@ -234,7 +234,7 @@ export default function BusinessDashboardPage() {
   return (
     <div className="relative h-full">
       <div className="p-4 space-y-6">
-        <Card className="shadow-lg">
+        <Card className="shadow-lg border-4 border-black">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 font-headline font-bold">
               <CarTaxiFront className="h-6 w-6" />
