@@ -43,6 +43,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { DataTablePagination } from '@/components/ui/data-table-pagination';
 
 
 const formSchema = z.object({
@@ -92,12 +93,42 @@ function RecentActivity() {
     const { toast } = useToast();
     const requestsQuery = useMemoFirebase(() =>
         firestore
-            ? query(collection(firestore, 'taxi_requests'), orderBy('requestTime', 'desc'), limit(10))
+            ? query(collection(firestore, 'taxi_requests'), orderBy('requestTime', 'desc'))
             : null,
         [firestore]
     );
     const { data: requests, isLoading } = useCollection(requestsQuery);
     const [requestToCancel, setRequestToCancel] = useState<any | null>(null);
+
+    // Pagination state
+    const [pageIndex, setPageIndex] = useState(0);
+    const [pageSize, setPageSize] = useState(5);
+
+    const paginatedRequests = useMemo(() => {
+        if (!requests) return [];
+        if (pageSize === -1) return requests;
+        const start = pageIndex * pageSize;
+        const end = start + pageSize;
+        return requests.slice(start, end);
+    }, [requests, pageIndex, pageSize]);
+
+    const pageCount = useMemo(() => {
+        if (!requests) return 0;
+        if (pageSize === -1) return 1;
+        if (requests.length === 0) return 0;
+        return Math.ceil(requests.length / pageSize);
+    }, [requests, pageSize]);
+
+    const canPreviousPage = pageIndex > 0;
+    const canNextPage = pageIndex < pageCount - 1;
+
+    const nextPage = () => {
+        if (canNextPage) setPageIndex(pageIndex + 1);
+    };
+
+    const previousPage = () => {
+        if (canPreviousPage) setPageIndex(pageIndex - 1);
+    };
 
     const handleConfirmCancel = () => {
         if (!firestore || !requestToCancel) return;
@@ -115,17 +146,9 @@ function RecentActivity() {
         );
     }
 
-    if (!requests || requests.length === 0) {
-        return (
-            <div className="flex items-center justify-center h-full">
-                <p className="text-muted-foreground">No hay actividad reciente.</p>
-            </div>
-        );
-    }
-
     return (
-        <>
-            <ScrollArea className="h-full">
+        <div className="h-full flex flex-col">
+            <ScrollArea className="flex-1">
                 <Table>
                     <TableHeader>
                         <TableRow>
@@ -136,7 +159,7 @@ function RecentActivity() {
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {requests.map(req => (
+                        {paginatedRequests && paginatedRequests.length > 0 ? paginatedRequests.map(req => (
                             <TableRow key={req.id}>
                                 <TableCell>
                                     <div className="font-medium">{req.businessName}</div>
@@ -164,11 +187,29 @@ function RecentActivity() {
                                     )}
                                 </TableCell>
                             </TableRow>
-                        ))}
+                        )) : (
+                             <TableRow>
+                                <TableCell colSpan={4} className="h-24 text-center">
+                                    No hay actividad reciente.
+                                </TableCell>
+                            </TableRow>
+                        )}
                     </TableBody>
                 </Table>
             </ScrollArea>
-             <AlertDialog open={!!requestToCancel} onOpenChange={(open) => !open && setRequestToCancel(null)}>
+            <DataTablePagination
+                pageIndex={pageIndex}
+                pageCount={pageCount}
+                pageSize={pageSize}
+                setPageSize={setPageSize}
+                setPageIndex={setPageIndex}
+                previousPage={previousPage}
+                nextPage={nextPage}
+                canPreviousPage={canPreviousPage}
+                canNextPage={canNextPage}
+                totalRows={requests?.length || 0}
+            />
+            <AlertDialog open={!!requestToCancel} onOpenChange={(open) => !open && setRequestToCancel(null)}>
                 <AlertDialogContent>
                     <AlertDialogHeader>
                         <AlertDialogTitle>¿Estás seguro?</AlertDialogTitle>
@@ -182,7 +223,7 @@ function RecentActivity() {
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
-        </>
+        </div>
     );
 }
 
@@ -434,7 +475,7 @@ export default function NuevoServicioPage() {
                         <CardTitle>Actividad Reciente</CardTitle>
                         <CardDescription>Resumen de las últimas solicitudes de la plataforma.</CardDescription>
                     </CardHeader>
-                    <CardContent className="flex-1 overflow-auto">
+                    <CardContent className="flex-1 flex flex-col overflow-hidden">
                         <RecentActivity />
                     </CardContent>
                 </Card>
