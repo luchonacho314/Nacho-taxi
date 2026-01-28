@@ -103,11 +103,11 @@ export default function DashboardPage() {
         const q = query(
             collection(firestore, 'taxi_requests'),
             where('status', '==', 'pending'),
+            where('zone', '==', selectedZone)
         );
 
         const unsubscribe = onSnapshot(q, (snapshot) => {
-            const allPendingServices = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            const servicesInZone = allPendingServices.filter(service => service.zone === selectedZone);
+            const servicesInZone = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
             setAvailableServices(servicesInZone);
             setIsLoadingServices(false);
         }, (error) => {
@@ -295,7 +295,7 @@ export default function DashboardPage() {
                                 isTurnoActive && "text-primary hover:text-primary hover:bg-primary/10"
                             )}
                         >
-                            {isTurnoActive ? 'EN LÍNEA' : 'DESCONECTADO'}
+                            {isTurnoActive ? 'EN LÍNEA' : 'INACTIVO'}
                         </Button>
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild><Button variant="ghost" size="icon"><Menu className="h-5 w-5" /><span className="sr-only">Abrir menú</span></Button></DropdownMenuTrigger>
