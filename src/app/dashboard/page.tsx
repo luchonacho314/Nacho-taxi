@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { MapPin, LogOut, Moon, Sun, Menu, User, Wallet, History, MessageSquare, Loader2 } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
@@ -48,6 +48,45 @@ export default function DashboardPage() {
     const [activeService, setActiveService] = useState<any | null>(null);
     const [availableServices, setAvailableServices] = useState<any[]>([]);
     const [isLoadingServices, setIsLoadingServices] = useState(true);
+    const audioRef = useRef<HTMLAudioElement | null>(null);
+
+    // Effect to handle ringtone for new services
+    useEffect(() => {
+        // Initialize Audio object on client side only once
+        if (!audioRef.current) {
+            // A loud, classic phone ringtone for incoming service requests.
+            const audio = new Audio('https://cdn.freesound.org/previews/219/219244_4101476-lq.mp3');
+            audio.loop = true;
+            audioRef.current = audio;
+        }
+
+        const audio = audioRef.current;
+        
+        // Play sound if turno is active, there are available services, and no service is currently active.
+        const shouldPlay = isTurnoActive && availableServices.length > 0 && !activeService;
+
+        if (shouldPlay) {
+            // play() returns a promise which can be rejected if autoplay is blocked.
+            audio.play().catch(error => {
+                console.error("Ringtone play failed. Browser may be blocking autoplay.", error);
+                // We don't toast here to avoid spamming the user if autoplay is consistently blocked.
+                // The user must interact with the document for autoplay to work.
+            });
+        } else {
+            // Stop and reset the sound if conditions are not met.
+            audio.pause();
+            audio.currentTime = 0;
+        }
+
+        // Cleanup function to stop the sound when the component unmounts.
+        return () => {
+            if (audio) {
+                audio.pause();
+                audio.currentTime = 0;
+            }
+        };
+    }, [isTurnoActive, availableServices, activeService]); // Reruns when these states change.
+
 
     // Effect to set initial state from driverData
     useEffect(() => {
