@@ -94,7 +94,7 @@ export default function DashboardPage() {
 
     // Effect to listen for AVAILABLE services
     useEffect(() => {
-        if (!isTurnoActive || !selectedZone || !firestore || !!activeService) {
+        if (!isTurnoActive || !firestore || !!activeService) {
             setAvailableServices([]);
             return;
         }
@@ -103,13 +103,12 @@ export default function DashboardPage() {
         const q = query(
             collection(firestore, 'taxi_requests'),
             where('status', '==', 'pending'),
-            where('zone', '==', selectedZone),
-            orderBy('requestTime', 'desc')
         );
 
         const unsubscribe = onSnapshot(q, (snapshot) => {
-            const services = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            setAvailableServices(services);
+            const allPendingServices = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            const servicesInZone = allPendingServices.filter(service => service.zone === selectedZone);
+            setAvailableServices(servicesInZone);
             setIsLoadingServices(false);
         }, (error) => {
             console.error("Error listening to available services: ", error);
@@ -360,7 +359,6 @@ export default function DashboardPage() {
                                     )}
                                 </SelectContent>
                             </Select>
-                            <p className="text-sm text-muted-foreground">Elige tu zona de trabajo. El administrador puede crear más zonas en el panel de configuración.</p>
                             </div>
                         </CardContent>
                     </Card>
@@ -413,4 +411,3 @@ export default function DashboardPage() {
     );
 }
 
-  
