@@ -54,14 +54,14 @@ service cloud.firestore {
     match /taxi_drivers/{userId}/transactions/{transactionId} {
        // A driver can only read their own transactions. Admins can read any.
        allow read: if (isAuth() && request.auth.uid == userId) || isAdmin();
-       // Only drivers can create their own history (implicitly through app logic)
-       allow write: if isAuth() && request.auth.uid == userId;
+       // A driver can create their own history, and an admin can create adjustments.
+       allow write: if (isAuth() && request.auth.uid == userId) || isAdmin();
     }
     match /taxi_drivers/{userId}/service_history/{historyId} {
        // A driver can only read their own service history. Admins can read any.
        allow read: if (isAuth() && request.auth.uid == userId) || isAdmin();
-        // Only drivers can create their own history (implicitly through app logic)
-       allow write: if isAuth() && request.auth.uid == userId;
+        // A driver can create their own history, and an admin can manage it.
+       allow write: if (isAuth() && request.auth.uid == userId) || isAdmin();
     }
 
     // --- Taxi Requests ---
