@@ -1,20 +1,18 @@
+
 "use client";
 
 import { useState, useMemo, useEffect } from 'react';
-import { useUser, useFirestore, useCollection, useMemoFirebase, addDocumentNonBlocking, useDoc } from '@/firebase';
-import { collection, query, where, serverTimestamp, doc, orderBy } from 'firebase/firestore';
+import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { collection, query, where, orderBy } from 'firebase/firestore';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { Loader2, Wallet, Banknote, History, CheckCircle } from 'lucide-react';
+import { Loader2, Wallet, History, CheckCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { DataTablePagination } from '@/components/ui/data-table-pagination';
-import { useToast } from '@/hooks/use-toast';
-import { Badge } from '@/components/ui/badge';
-import { Separator } from '@/components/ui/separator';
 
 // Helper to format currency
 const formatCurrency = (value: number) => {
@@ -28,10 +26,6 @@ const formatCurrency = (value: number) => {
 export default function BilleteraPage() {
     const { user } = useUser();
     const firestore = useFirestore();
-    const { toast } = useToast();
-
-    const businessDocRef = useMemoFirebase(() => user ? doc(firestore, 'businesses', user.uid) : null, [firestore, user]);
-    const { data: businessData } = useDoc(businessDocRef);
 
     const servicesQuery = useMemoFirebase(() =>
         user ? query(
@@ -42,181 +36,135 @@ export default function BilleteraPage() {
         [user, firestore]
     );
     const { data: completedServices, isLoading: isLoadingServices } = useCollection(servicesQuery);
-    
-    const payoutsQuery = useMemoFirebase(() => 
-        user ? query(
-            collection(firestore, 'businesses', user.uid, 'payout_requests'), 
-            orderBy('requestDate', 'desc')
-        ) : null,
-        [user, firestore]
-    );
-    const { data: payoutRequests, isLoading: isLoadingPayouts } = useCollection(payoutsQuery);
-    
-    const [isRequesting, setIsRequesting] = useState(false);
+
     const [isClient, setIsClient] = useState(false);
 
     useEffect(() => {
         setIsClient(true);
     }, []);
 
-    const { totalEarnings, totalPaidOut, pendingAmount, availableBalance } = useMemo(() => {
-        const totalEarnings = completedServices?.reduce((acc, service) => acc + (service.gateFee || 900), 0) || 0;
-        
-        const paid = payoutRequests?.filter(r => r.status === 'paid').reduce((acc, r) => acc + r.amount, 0) || 0;
-        const pending = payoutRequests?.filter(r => r.status === 'pending').reduce((acc, r) => acc + r.amount, 0) || 0;
-        
-        const available = totalEarnings - paid - pending;
+    const totalEarnings = useMemo(() => {
+        return completedServices?.reduce((acc, service) => acc + (service.gateFee || 900), 0) || 0;
+    }, [completedServices]);
 
-        return {
-            totalEarnings,
-            totalPaidOut: paid,
-            pendingAmount: pending,
-            availableBalance: available
-        };
-
-    }, [completedServices, payoutRequests]);
-
-    const hasPendingRequest = useMemo(() => payoutRequests?.some(r => r.status === 'pending'), [payoutRequests]);
-
-    const handleRequestPayout = () => {
-        if (!user || !firestore || !businessData || availableBalance <= 0 || hasPendingRequest) {
-            toast({
-                variant: 'destructive',
-                title: 'No se puede solicitar el pago',
-                description: 'Asegúrate de tener saldo disponible y no tener una solicitud pendiente.'
-            })
-            return;
-        }
-        setIsRequesting(true);
-        const payoutData = {
-            businessId: user.uid,
-            businessName: businessData.name,
-            amount: availableBalance,
-            requestDate: serverTimestamp(),
-            status: 'pending'
-        };
-
-        const payoutColRef = collection(firestore, 'businesses', user.uid, 'payout_requests');
-        addDocumentNonBlocking(payoutColRef, payoutData)
-            .then(() => {
-                toast({
-                    title: 'Solicitud Enviada',
-                    description: 'Tu solicitud de pago ha sido enviada para su revisión.'
-                });
-            })
-            .catch((error: any) => {
-                toast({
-                    variant: 'destructive',
-                    title: 'Error al solicitar pago',
-                    description: error.message || 'Ocurrió un error inesperado.'
-                });
-            })
-            .finally(() => {
-                setIsRequesting(false);
-            });
-    }
-    
-    const sortedPayouts = useMemo(() => {
-        if (!payoutRequests) return [];
-        return [...payoutRequests].sort((a, b) => {
-            const timeA = a.requestDate?.toDate()?.getTime() || 0;
-            const timeB = b.requestDate?.toDate()?.getTime() || 0;
-            return timeB - timeA;
+    const sortedServices = useMemo(() => {
+        if (!completedServices) return [];
+        // Sort descending by requestTime
+        return [...completedServices].sort((a, b) => {
+             const timeA = a.requestTime?.toDate()?.getTime() || 0;
+             const timeB = b.requestTime?.toDate()?.getTime() || 0;
+             return timeB - timeA;
         });
-    }, [payoutRequests]);
+    }, [completedServices]);
+    
+    // Pagination state
+    const [pageIndex, setPageIndex] = useState(0);
+    const [pageSize, setPageSize] = useState(10);
+    
+    const paginatedServices = useMemo(() => {
+        if (!sortedServices) return [];
+        if (pageSize === -1) return sortedServices;
+        const start = pageIndex * pageSize;
+        const end = start + pageSize;
+        return sortedServices.slice(start, end);
+    }, [sortedServices, pageIndex, pageSize]);
 
-    const isLoading = isLoadingServices || isLoadingPayouts;
+    const pageCount = useMemo(() => {
+        if (!sortedServices) return 0;
+        if (pageSize === -1) return 1;
+        return Math.ceil(sortedServices.length / pageSize);
+    }, [sortedServices, pageSize]);
+
+    const canPreviousPage = pageIndex > 0;
+    const canNextPage = pageIndex < pageCount - 1;
+
+    const nextPage = () => {
+        if (canNextPage) setPageIndex(pageIndex + 1);
+    };
+
+    const previousPage = () => {
+        if (canPreviousPage) setPageIndex(pageIndex - 1);
+    };
+
+
+    const isLoading = isLoadingServices;
 
     return (
         <div className="p-0 md:p-4 h-full flex flex-col space-y-6">
             <div className="space-y-1 px-4 md:px-0">
                 <h1 className="text-2xl font-bold font-headline tracking-tight">Billetera</h1>
-                <p className="text-muted-foreground">Consulta tu saldo y solicita tus pagos.</p>
+                <p className="text-muted-foreground">Consulta tu saldo acumulado y el historial de servicios completados.</p>
             </div>
             
             <div className="px-4 md:px-0">
                 <Card className="shadow-md">
                   <CardHeader>
-                    <CardDescription>Saldo Disponible para Solicitar</CardDescription>
+                    <CardDescription>Saldo Acumulado</CardDescription>
                     <CardTitle className="text-4xl font-bold font-headline tracking-tighter">
-                      {isLoading ? <Loader2 className="h-8 w-8 mx-auto animate-spin" /> : formatCurrency(availableBalance)}
+                      {isLoading ? <Loader2 className="h-8 w-8 mx-auto animate-spin" /> : formatCurrency(totalEarnings)}
                     </CardTitle>
                   </CardHeader>
-                  <CardContent>
-                     <Button 
-                        className="w-full" 
-                        onClick={handleRequestPayout}
-                        disabled={availableBalance <= 0 || hasPendingRequest || isRequesting || isLoading}
-                     >
-                         {isRequesting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Banknote className="mr-2 h-4 w-4" />}
-                         {hasPendingRequest ? 'Solicitud Pendiente' : 'Solicitar Pago'}
-                     </Button>
-                     <div className="grid grid-cols-3 gap-2 text-center mt-4 pt-4 border-t">
-                        <div>
-                            <p className="text-xs text-muted-foreground">Ganancias</p>
-                            <p className="text-sm font-bold">{formatCurrency(totalEarnings)}</p>
-                        </div>
-                         <div>
-                            <p className="text-xs text-muted-foreground">Pendiente</p>
-                            <p className="text-sm font-bold">{formatCurrency(pendingAmount)}</p>
-                        </div>
-                         <div>
-                            <p className="text-xs text-muted-foreground">Pagado</p>
-                            <p className="text-sm font-bold">{formatCurrency(totalPaidOut)}</p>
-                        </div>
-                     </div>
-                  </CardContent>
                 </Card>
             </div>
 
             <Card className="flex-1 flex flex-col overflow-hidden shadow-none md:shadow-sm border-none md:border">
                 <CardHeader className="px-4 md:px-6">
-                    <CardTitle className="flex items-center gap-2"><History className="h-5 w-5" /> Historial de Solicitudes de Pago</CardTitle>
+                    <CardTitle className="flex items-center gap-2"><History className="h-5 w-5" /> Historial de Ganancias</CardTitle>
+                    <CardDescription>Servicios completados que suman a tu saldo.</CardDescription>
                 </CardHeader>
                 <CardContent className="flex-1 flex flex-col overflow-hidden p-0 md:p-6 md:pt-0">
                     <ScrollArea className="flex-1">
                         <Table>
                             <TableHeader>
                                 <TableRow>
-                                    <TableHead>Fecha Solicitud</TableHead>
-                                    <TableHead>Monto</TableHead>
-                                    <TableHead>Estado</TableHead>
-                                    <TableHead>Fecha de Pago</TableHead>
+                                    <TableHead>Fecha</TableHead>
+                                    <TableHead>Conductor</TableHead>
+                                    <TableHead className="text-right">Ganancia</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
                                 {isLoading && (
                                     <TableRow>
-                                        <TableCell colSpan={4} className="h-24 text-center">
+                                        <TableCell colSpan={3} className="h-24 text-center">
                                             <Loader2 className="mx-auto h-6 w-6 animate-spin text-muted-foreground" />
                                         </TableCell>
                                     </TableRow>
                                 )}
-                                {!isLoading && sortedPayouts.length > 0 ? sortedPayouts.map(req => (
-                                    <TableRow key={req.id}>
+                                {!isLoading && paginatedServices.length > 0 ? paginatedServices.map(service => (
+                                    <TableRow key={service.id}>
                                         <TableCell className="text-xs">
-                                            {isClient && req.requestDate ? format(req.requestDate.toDate(), 'dd/MM/yy hh:mm a', { locale: es }) : '...'}
+                                            {isClient && service.requestTime ? format(service.requestTime.toDate(), 'dd/MM/yy hh:mm a', { locale: es }) : '...'}
                                         </TableCell>
-                                        <TableCell className="font-mono">{formatCurrency(req.amount)}</TableCell>
                                         <TableCell>
-                                            <Badge variant={req.status === 'paid' ? 'success' : 'default'}>
-                                                {req.status === 'paid' ? 'Pagado' : 'Pendiente'}
-                                            </Badge>
+                                            <p className="font-medium">{service.driverName}</p>
+                                            <p className="text-xs text-muted-foreground">{service.driverVehiclePlate}</p>
                                         </TableCell>
-                                        <TableCell className="text-xs">
-                                             {isClient && req.paymentDate ? format(req.paymentDate.toDate(), 'dd/MM/yy', { locale: es }) : 'N/A'}
+                                        <TableCell className="text-right font-mono font-semibold text-green-600">
+                                            {formatCurrency(service.gateFee || 900)}
                                         </TableCell>
                                     </TableRow>
                                 )) : !isLoading && (
                                     <TableRow>
-                                        <TableCell colSpan={4} className="h-24 text-center">
-                                            No has realizado solicitudes de pago.
+                                        <TableCell colSpan={3} className="h-24 text-center">
+                                            Aún no tienes ganancias registradas.
                                         </TableCell>
                                     </TableRow>
                                 )}
                             </TableBody>
                         </Table>
                     </ScrollArea>
+                    <DataTablePagination
+                        pageIndex={pageIndex}
+                        pageCount={pageCount}
+                        pageSize={pageSize}
+                        setPageSize={setPageSize}
+                        setPageIndex={setPageIndex}
+                        previousPage={previousPage}
+                        nextPage={nextPage}
+                        canPreviousPage={canPreviousPage}
+                        canNextPage={canNextPage}
+                        totalRows={sortedServices.length}
+                    />
                 </CardContent>
             </Card>
         </div>

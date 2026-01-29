@@ -157,22 +157,6 @@
         "defaultGateFee": { "type": "number", "description": "The default fee paid to the business/gate for arranging the service." }
       },
       "required": ["defaultPlatformCommission", "defaultGateFee"]
-    },
-    "PayoutRequest": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "title": "PayoutRequest",
-      "type": "object",
-      "description": "Represents a request from a business to pay out their accumulated earnings.",
-      "properties": {
-        "id": { "type": "string" },
-        "businessId": { "type": "string", "description": "The ID of the business requesting the payout." },
-        "businessName": { "type": "string", "description": "Denormalized name of the business." },
-        "amount": { "type": "number", "description": "The amount requested for payout." },
-        "requestDate": { "type": "string", "format": "date-time", "description": "When the payout was requested." },
-        "paymentDate": { "type": "string", "format": "date-time", "description": "When the payout was processed." },
-        "status": { "type": "string", "enum": ["pending", "paid"], "description": "The status of the payout request." }
-      },
-      "required": ["businessId", "businessName", "amount", "requestDate", "status"]
     }
   },
   "auth": {
@@ -197,14 +181,6 @@
           "entityName": "Business",
           "schema": { "$ref": "#/backend/entities/Business" },
           "description": "Stores business (porteria) profiles. `businessId` is the Firebase Authentication UID."
-        }
-      },
-      {
-        "path": "/businesses/{businessId}/payout_requests/{payoutRequestId}",
-        "definition": {
-          "entityName": "PayoutRequest",
-          "schema": { "$ref": "#/backend/entities/PayoutRequest" },
-          "description": "Stores payout requests from a specific business."
         }
       },
       {
@@ -272,7 +248,7 @@
         }
       }
     ],
-    "reasoning": "The Firestore structure has been flattened to support efficient, real-time querying. A single root-level `/taxi_requests` collection is used for drivers to query available jobs across all businesses. Admins are stored in a root-level `/admins` collection to easily verify administrative privileges. Driver-specific and business-specific data are stored in their respective root-level collections, keyed by user ID for secure access. A new `/notifications` collection is added for admins to broadcast messages. A `/zones` collection is added for admins to manage operational zones. A `/platform_settings` collection is added for admins to manage global settings like commissions. A `/payout_requests` collection has been added as a subcollection of `/businesses` to manage payout requests securely."
+    "reasoning": "The Firestore structure has been flattened to support efficient, real-time querying. A single root-level `/taxi_requests` collection is used for drivers to query available jobs across all businesses. Admins are stored in a root-level `/admins` collection to easily verify administrative privileges. Driver-specific and business-specific data are stored in their respective root-level collections, keyed by user ID for secure access. A new `/notifications` collection is added for admins to broadcast messages. A `/zones` collection is added for admins to manage operational zones. A `/platform_settings` collection is added for admins to manage global settings like commissions."
   }
 }
 
