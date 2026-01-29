@@ -3,6 +3,12 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { MessageSquare, CheckCircle, Navigation, XCircle, Zap, X, MapPin } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import Link from 'next/link';
@@ -208,15 +214,23 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
                 )}
                 
                 {service.status === 'accepted' && (
-                  <div className="grid grid-cols-2 gap-2 pt-2">
-                      <Button variant="outline" onClick={() => openNavigation('waze')}>
+                  <div className="pt-2">
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="outline" className="w-full">
                           <Navigation className="mr-2 h-4 w-4" />
-                          Waze
-                      </Button>
-                      <Button variant="outline" onClick={() => openNavigation('google')}>
-                          <Navigation className="mr-2 h-4 w-4" />
-                          Google Maps
-                      </Button>
+                          Navegar
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent>
+                        <DropdownMenuItem onClick={() => openNavigation('waze')}>
+                           Waze
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => openNavigation('google')}>
+                           Google Maps
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </div>
                 )}
                 
