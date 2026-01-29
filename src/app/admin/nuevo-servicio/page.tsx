@@ -336,6 +336,7 @@ export default function NuevoServicioPage() {
             platformCommission: settings.platformCommission,
             gateFee: selectedBusiness.gateFee ?? settings.gateFee,
             corporatePaidOut: false,
+            gateFeePaidOut: false,
         };
 
         const taxiRequestsCollectionRef = collection(firestore, 'taxi_requests');
@@ -486,6 +487,3 @@ export default function NuevoServicioPage() {
         </div>
     );
 }
-
-    
-    

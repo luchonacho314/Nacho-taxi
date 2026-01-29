@@ -350,7 +350,11 @@ function BusinessesWallet() {
             try {
                 const [businessesSnapshot, requestsSnapshot] = await Promise.all([
                     getDocs(collection(firestore, 'businesses')),
-                    getDocs(query(collection(firestore, 'taxi_requests'), where('status', '==', 'completed')))
+                    getDocs(query(
+                        collection(firestore, 'taxi_requests'), 
+                        where('status', '==', 'completed'),
+                        where('gateFeePaidOut', '!=', true)
+                    ))
                 ]);
                 
                 const businessesData = businessesSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));

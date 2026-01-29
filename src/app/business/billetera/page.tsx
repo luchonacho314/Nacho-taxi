@@ -2,8 +2,8 @@
 "use client";
 
 import { useState, useMemo, useEffect } from 'react';
-import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc, addDocumentNonBlocking } from '@/firebase';
-import { collection, query, where, orderBy, doc, serverTimestamp } from 'firebase/firestore';
+import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc } from '@/firebase';
+import { collection, query, where, orderBy, doc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { Loader2, Wallet, History, CheckCircle, Send } from 'lucide-react';
@@ -43,16 +43,30 @@ export default function BilleteraPage() {
     , [user, firestore]);
     const { data: businessData, isLoading: isLoadingBusiness } = useDoc(businessDocRef);
 
-    // Fetch completed services to calculate earnings
-    const servicesQuery = useMemoFirebase(() =>
+    // Query for services that contribute to the current balance (unpaid)
+    const unpaidServicesQuery = useMemoFirebase(() =>
         user ? query(
             collection(firestore, 'taxi_requests'),
             where('businessId', '==', user.uid),
-            where('status', '==', 'completed')
+            where('status', '==', 'completed'),
+            where('gateFeePaidOut', '==', false)
         ) : null,
         [user, firestore]
     );
-    const { data: completedServices, isLoading: isLoadingServices } = useCollection(servicesQuery);
+    const { data: unpaidServices, isLoading: isLoadingServices } = useCollection(unpaidServicesQuery);
+    
+    // Query for the full history of completed services
+    const historyServicesQuery = useMemoFirebase(() =>
+        user ? query(
+            collection(firestore, 'taxi_requests'),
+            where('businessId', '==', user.uid),
+            where('status', '==', 'completed'),
+            orderBy('requestTime', 'desc')
+        ) : null,
+        [user, firestore]
+    );
+    const { data: historyServices, isLoading: isLoadingHistory } = useCollection(historyServicesQuery);
+
 
     // Fetch pending payment requests to disable button if one exists
     const pendingRequestsQuery = useMemoFirebase(() =>
@@ -71,35 +85,26 @@ export default function BilleteraPage() {
     }, []);
 
     const totalEarnings = useMemo(() => {
-        return completedServices?.reduce((acc, service) => acc + (service.gateFee || 900), 0) || 0;
-    }, [completedServices]);
-
-    const sortedServices = useMemo(() => {
-        if (!completedServices) return [];
-        return [...completedServices].sort((a, b) => {
-             const timeA = a.requestTime?.toDate()?.getTime() || 0;
-             const timeB = b.requestTime?.toDate()?.getTime() || 0;
-             return timeB - timeA;
-        });
-    }, [completedServices]);
+        return unpaidServices?.reduce((acc, service) => acc + (service.gateFee || 900), 0) || 0;
+    }, [unpaidServices]);
     
     // Pagination state for services history
     const [pageIndex, setPageIndex] = useState(0);
     const [pageSize, setPageSize] = useState(10);
     
     const paginatedServices = useMemo(() => {
-        if (!sortedServices) return [];
-        if (pageSize === -1) return sortedServices;
+        if (!historyServices) return [];
+        if (pageSize === -1) return historyServices;
         const start = pageIndex * pageSize;
         const end = start + pageSize;
-        return sortedServices.slice(start, end);
-    }, [sortedServices, pageIndex, pageSize]);
+        return historyServices.slice(start, end);
+    }, [historyServices, pageIndex, pageSize]);
 
     const pageCount = useMemo(() => {
-        if (!sortedServices) return 0;
+        if (!historyServices) return 0;
         if (pageSize === -1) return 1;
-        return Math.ceil(sortedServices.length / pageSize);
-    }, [sortedServices, pageSize]);
+        return Math.ceil(historyServices.length / pageSize);
+    }, [historyServices, pageSize]);
 
     const canPreviousPage = pageIndex > 0;
     const canNextPage = pageIndex < pageCount - 1;
@@ -112,8 +117,8 @@ export default function BilleteraPage() {
         if (canPreviousPage) setPageIndex(pageIndex - 1);
     };
 
-    const handleRequestPayment = () => {
-        if (!firestore || !user || !businessData || totalEarnings <= 0) {
+    const handleRequestPayment = async () => {
+        if (!firestore || !user || !businessData || totalEarnings <= 0 || !unpaidServices || unpaidServices.length === 0) {
             toast({
                 variant: "destructive",
                 title: "Error",
@@ -123,40 +128,54 @@ export default function BilleteraPage() {
         }
 
         setIsRequestingPayment(true);
-        const paymentRequest = {
-            businessId: user.uid,
-            businessName: businessData.name,
-            amount: totalEarnings,
-            status: 'pending',
-            requestedAt: serverTimestamp(),
-            bankAccount: businessData.bankAccount || 'N/A',
-            bankName: businessData.bankName || 'N/A',
-            accountHolder: businessData.accountHolder || 'N/A',
-            accountType: businessData.accountType || 'N/A',
-        };
+        
+        try {
+            const batch = writeBatch(firestore);
 
-        const paymentRequestsColRef = collection(firestore, 'payment_requests');
-        addDocumentNonBlocking(paymentRequestsColRef, paymentRequest)
-            .then(() => {
-                toast({
-                    title: "Solicitud Enviada",
-                    description: "Tu solicitud de pago ha sido enviada. El administrador la procesará pronto."
-                });
-            })
-            .catch((error) => {
-                toast({
-                    variant: "destructive",
-                    title: "Error al solicitar",
-                    description: error.message || "No se pudo enviar tu solicitud."
-                });
-            })
-            .finally(() => {
-                setIsRequestingPayment(false);
-                setShowRequestDialog(false);
+            // 1. Create the PaymentRequest document
+            const paymentRequestRef = doc(collection(firestore, 'payment_requests'));
+            const paymentRequestData = {
+                id: paymentRequestRef.id,
+                businessId: user.uid,
+                businessName: businessData.name,
+                amount: totalEarnings,
+                status: 'pending',
+                requestedAt: serverTimestamp(),
+                bankAccount: businessData.bankAccount || 'N/A',
+                bankName: businessData.bankName || 'N/A',
+                accountHolder: businessData.accountHolder || 'N/A',
+                accountType: businessData.accountType || 'N/A',
+            };
+            batch.set(paymentRequestRef, paymentRequestData);
+
+            // 2. Mark all unpaid services as paid out
+            unpaidServices.forEach(service => {
+                const serviceRef = doc(firestore, 'taxi_requests', service.id);
+                batch.update(serviceRef, { gateFeePaidOut: true });
             });
+
+            // 3. Commit the batch
+            await batch.commit();
+            
+            toast({
+                title: "Solicitud Enviada",
+                description: "Tu solicitud de pago ha sido enviada. El administrador la procesará pronto."
+            });
+
+        } catch (error: any) {
+            console.error("Error creating payment request:", error);
+            toast({
+                variant: "destructive",
+                title: "Error al solicitar",
+                description: error.message || "No se pudo enviar tu solicitud."
+            });
+        } finally {
+            setIsRequestingPayment(false);
+            setShowRequestDialog(false);
+        }
     };
 
-    const isLoading = isLoadingServices || isLoadingBusiness || isLoadingPending;
+    const isLoading = isLoadingServices || isLoadingBusiness || isLoadingPending || isLoadingHistory;
     const isPaymentInfoMissing = !businessData?.bankAccount || !businessData?.bankName || !businessData?.accountHolder || !businessData?.accountType;
 
     return (
@@ -169,9 +188,9 @@ export default function BilleteraPage() {
             <div className="px-4 md:px-0">
                 <Card className="shadow-md">
                   <CardHeader>
-                    <CardDescription>Saldo Acumulado</CardDescription>
+                    <CardDescription>Saldo Actual</CardDescription>
                     <CardTitle className="text-4xl font-bold font-headline tracking-tighter">
-                      {isLoading ? <Loader2 className="h-8 w-8 mx-auto animate-spin" /> : formatCurrency(totalEarnings)}
+                      {isLoadingServices ? <Loader2 className="h-8 w-8 mx-auto animate-spin" /> : formatCurrency(totalEarnings)}
                     </CardTitle>
                   </CardHeader>
                   <CardContent>
@@ -227,14 +246,14 @@ export default function BilleteraPage() {
                                             </TableRow>
                                         </TableHeader>
                                         <TableBody>
-                                            {isLoadingServices && (
+                                            {isLoadingHistory && (
                                                 <TableRow>
                                                     <TableCell colSpan={3} className="h-24 text-center">
                                                         <Loader2 className="mx-auto h-6 w-6 animate-spin text-muted-foreground" />
                                                     </TableCell>
                                                 </TableRow>
                                             )}
-                                            {!isLoadingServices && paginatedServices.length > 0 ? paginatedServices.map(service => (
+                                            {!isLoadingHistory && paginatedServices.length > 0 ? paginatedServices.map(service => (
                                                 <TableRow key={service.id}>
                                                     <TableCell className="text-xs">
                                                         {isClient && service.requestTime ? format(service.requestTime.toDate(), 'dd/MM/yy hh:mm a', { locale: es }) : '...'}
@@ -247,7 +266,7 @@ export default function BilleteraPage() {
                                                         {formatCurrency(service.gateFee || 900)}
                                                     </TableCell>
                                                 </TableRow>
-                                            )) : !isLoadingServices && (
+                                            )) : !isLoadingHistory && (
                                                 <TableRow>
                                                     <TableCell colSpan={3} className="h-24 text-center">
                                                         Aún no tienes ganancias registradas.
@@ -267,7 +286,7 @@ export default function BilleteraPage() {
                                     nextPage={nextPage}
                                     canPreviousPage={canPreviousPage}
                                     canNextPage={canNextPage}
-                                    totalRows={sortedServices.length}
+                                    totalRows={historyServices?.length || 0}
                                 />
                             </div>
                         </AccordionContent>

@@ -43,7 +43,8 @@
         "gateFee": { "type": "number", "description": "The fee paid to the business/gate for arranging the service." },
         "arrivedAt": { "type": "string", "format": "date-time", "description": "Timestamp of when the driver arrived at the pickup location." },
         "cancelledBy": { "type": "string", "enum": ["driver", "business", "admin"], "description": "Indicates who cancelled the request." },
-        "corporatePaidOut": { "type": "boolean", "description": "Indicates if a corporate service has been paid out to the driver by the platform." }
+        "corporatePaidOut": { "type": "boolean", "description": "Indicates if a corporate service has been paid out to the driver by the platform." },
+        "gateFeePaidOut": { "type": "boolean", "description": "Indicates if the gate fee for this service has been included in a payment request and paid out to the business." }
       },
       "required": ["id", "businessId", "requestTime", "pickupLocation", "status", "zone", "businessName", "paymentMethod"]
     },
@@ -179,7 +180,7 @@
             "accountHolder": { "type": "string", "description": "Name of the bank account holder." },
             "accountType": { "type": "string", "enum": ["Ahorros", "Corriente"], "description": "Type of bank account." }
         },
-        "required": ["businessId", "businessName", "amount", "status", "requestedAt", "bankAccount", "bankName", "accountHolder", "accountType"]
+        "required": ["id", "businessId", "businessName", "amount", "status", "requestedAt", "bankAccount", "bankName", "accountHolder", "accountType"]
     }
   },
   "auth": {

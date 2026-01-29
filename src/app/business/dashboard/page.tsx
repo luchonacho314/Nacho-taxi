@@ -220,6 +220,7 @@ export default function BusinessDashboardPage() {
       gateFee: businessData.gateFee ?? settings.gateFee,
       cancelledBy: null,
       corporatePaidOut: false,
+      gateFeePaidOut: false,
     };
     
     addDocumentNonBlocking(collection(firestore, 'taxi_requests'), newRequest);
@@ -418,5 +419,3 @@ export default function BusinessDashboardPage() {
     </div>
   );
 }
-
-    
