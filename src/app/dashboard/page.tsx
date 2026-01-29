@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { MapPin, LogOut, Moon, Sun, Menu, User, Wallet, History, MessageSquare, Loader2, Zap } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
-import { useUser, useFirestore, useDoc, useMemoFirebase, updateDocumentNonBlocking, useCollection } from '@/firebase';
+import { useUser, useFirestore, useDoc, useMemoFirebase, updateDocumentNonBlocking, useCollection, addDocumentNonBlocking } from '@/firebase';
 import { doc, collection, query, where, getDocs, onSnapshot, serverTimestamp, limit, orderBy } from 'firebase/firestore';
 import { redirect } from 'next/navigation';
 
@@ -16,7 +16,6 @@ import { MobileFrame } from '@/components/ui/mobile-frame';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/components/ui/alert-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ActiveService } from '@/components/driver/active-service';
 import { cn } from '@/lib/utils';
 import { NewServiceOverlay } from '@/components/driver/new-service-overlay';
 import { formatDistanceToNow } from 'date-fns';
@@ -49,13 +48,14 @@ export default function DashboardPage() {
     const [activeService, setActiveService] = useState<any | null>(null);
     const [availableServices, setAvailableServices] = useState<any[]>([]);
     const [isLoadingServices, setIsLoadingServices] = useState(true);
-    const [rejectedServiceIds, setRejectedServiceIds] = useState<string[]>([]); // New state for rejected/missed services
+    const [rejectedServiceIds, setRejectedServiceIds] = useState<string[]>([]);
 
-    // Service to show in the overlay
-    const serviceToShow = useMemo(() => {
-      return availableServices.find(s => !rejectedServiceIds.includes(s.id));
-    }, [availableServices, rejectedServiceIds]);
-
+    // Logic to determine what to show in the overlay
+    const serviceToDisplay = useMemo(() => {
+        if (activeService) return activeService;
+        return availableServices.find(s => !rejectedServiceIds.includes(s.id));
+    }, [activeService, availableServices, rejectedServiceIds]);
+    
     // Effect to set initial state from driverData
     useEffect(() => {
         if (driverData) {
@@ -297,6 +297,45 @@ export default function DashboardPage() {
       setRejectedServiceIds(prev => [...prev, serviceId]);
     };
 
+    const updateStatus = (serviceId: string, status: 'arrived' | 'started' | 'completed' | 'cancelled') => {
+        if (!firestore || !user) return;
+        
+        const service = serviceToDisplay; 
+        if (!service) return;
+
+        const requestDocRef = doc(firestore, 'taxi_requests', serviceId);
+
+        updateDocumentNonBlocking(requestDocRef, { status });
+
+        let toastMessage = '';
+        switch(status) {
+            case 'arrived': toastMessage = 'Has llegado. El pasajero ha sido notificado.'; break;
+            case 'started': toastMessage = '¡Buen viaje! El servicio ha comenzado.'; break;
+            case 'completed': toastMessage = '¡Servicio Finalizado!'; break;
+            case 'cancelled': toastMessage = 'Servicio Cancelado.'; break;
+        }
+        toast({ title: toastMessage });
+
+        if (status === 'completed' || status === 'cancelled') {
+            const historyColRef = collection(firestore, 'taxi_drivers', user.uid, 'service_history');
+            addDocumentNonBlocking(historyColRef, {
+                taxiRequestId: serviceId,
+                status: status === 'completed' ? 'Finalizado' : 'Cancelado',
+                completionTime: serverTimestamp(),
+                pickupLocation: service.pickupLocation,
+            });
+
+            if (status === 'completed' && service.platformCommission > 0) {
+                const transactionColRef = collection(firestore, 'taxi_drivers', user.uid, 'transactions');
+                addDocumentNonBlocking(transactionColRef, {
+                    date: serverTimestamp(),
+                    description: `Comisión servicio #${serviceId.slice(0, 5)}`,
+                    amount: -service.platformCommission, // a debit
+                });
+            }
+        }
+    };
+
     if (isUserLoading || isLoadingDriver) {
         return (
              <div className="flex min-h-screen w-full items-center justify-center bg-zinc-100 dark:bg-zinc-950 p-4">
@@ -407,33 +446,35 @@ export default function DashboardPage() {
                         </CardContent>
                     </Card>
                     
-                    {isLoadingServices ? (
-                         <div className="flex h-full items-center justify-center">
-                            <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-                        </div>
-                    ) : activeService ? (
-                        <ActiveService service={activeService} />
-                    ) : isTurnoActive && driverData && driverData.active ? (
+                    {isTurnoActive && !serviceToDisplay && (
                          <div className="space-y-4 pt-6 border-t">
                             <h3 className="font-semibold text-lg px-1">Esperando Servicios...</h3>
                              <Card className="bg-transparent border-dashed">
                                 <CardContent className="p-6 text-center">
-                                    <p className="text-muted-foreground">No hay servicios disponibles en tu zona en este momento.</p>
+                                    {isLoadingServices ? (
+                                        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground mx-auto" />
+                                    ) : (
+                                        <p className="text-muted-foreground">No hay servicios disponibles en tu zona en este momento.</p>
+                                    )}
                                 </CardContent>
                             </Card>
                          </div>
-                    ) : (
+                    )}
+
+                    {!isTurnoActive && (
                          <p className="text-sm text-center text-muted-foreground py-8">Activa tu turno para ver servicios disponibles.</p>
                     )}
                 </main>
 
+
                 {/* --- OVERLAY LOGIC --- */}
-                {serviceToShow && !activeService && (
+                {serviceToDisplay && (
                   <NewServiceOverlay
-                    service={serviceToShow}
+                    service={serviceToDisplay}
                     driverData={driverData}
                     onAccept={handleAcceptService}
                     onReject={handleRejectService}
+                    onUpdateStatus={updateStatus}
                   />
                 )}
 
