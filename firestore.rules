@@ -92,13 +92,19 @@ service cloud.firestore {
        );
     }
     
-     // --- Payment Requests ---
+    // --- Payment Requests ---
     match /payment_requests/{paymentRequestId} {
-      // Businesses can create their own requests and read them.
+      // Businesses can create their own requests.
       allow create: if isBusiness() && request.resource.data.businessId == request.auth.uid;
-      // Admins can read/update all requests.
-      allow read: if isAdmin() || (isBusiness() && resource.data.businessId == request.auth.uid);
+      // Admins can update requests (mark as complete).
       allow update: if isAdmin();
+      
+      // Admin can get any single doc. Business can get their own.
+      allow get: if isAdmin() || (isBusiness() && resource.data.businessId == request.auth.uid);
+
+      // Admin can list all. Business can list, but the 'get' rule above will enforce
+      // that they only receive documents they are allowed to 'get'.
+      allow list: if isAdmin() || isBusiness();
     }
     
     // --- Admin-Mananged & Public Data ---

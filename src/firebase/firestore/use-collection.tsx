@@ -68,6 +68,22 @@ export function useCollection<T = any>(
       setError(null);
       return;
     }
+    
+    // GUARDRAIL as per user instruction to prevent root queries
+    const path: string =
+      memoizedTargetRefOrQuery.type === 'collection'
+        ? (memoizedTargetRefOrQuery as CollectionReference).path
+        : (memoizedTargetRefOrQuery as unknown as InternalQuery)._query.path.canonicalString()
+    
+    if (!path || path === "/") {
+        const invalidQueryError = new Error("Invalid query: Attempted to query the root of Firestore, which is not allowed.");
+        console.error(invalidQueryError.message, { query: memoizedTargetRefOrQuery });
+        setError(invalidQueryError);
+        setData(null);
+        setIsLoading(false);
+        return;
+    }
+
 
     setIsLoading(true);
     setError(null);
@@ -86,11 +102,6 @@ export function useCollection<T = any>(
       },
       (error: FirestoreError) => {
         // This logic extracts the path from either a ref or a query
-        const path: string =
-          memoizedTargetRefOrQuery.type === 'collection'
-            ? (memoizedTargetRefOrQuery as CollectionReference).path
-            : (memoizedTargetRefOrQuery as unknown as InternalQuery)._query.path.canonicalString()
-
         const contextualError = new FirestorePermissionError({
           operation: 'list',
           path,
