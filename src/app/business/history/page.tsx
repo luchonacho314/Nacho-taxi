@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useMemo, useEffect } from 'react';
@@ -25,7 +26,7 @@ const getStatusVariant = (status: string) => {
     case 'arrived':
       return 'outline';
     case 'started':
-      return 'secondary';
+      return 'ongoing';
     case 'cancelled':
       return 'destructive';
     default:
