@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, redirect } from 'next/navigation';
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
 import { Building, Car, CreditCard, Home, MessageSquare, Menu, Sun, Moon, LogOut, Settings, Send, Loader2, History } from 'lucide-react';
 import { MobileFrame } from '@/components/ui/mobile-frame';
 import { cn } from '@/lib/utils';
@@ -14,7 +14,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Button } from '@/components/ui/button';
-import { useUser } from '@/firebase';
+import { useUser, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
+import { doc } from 'firebase/firestore';
 
 
 const menuItems = [
@@ -36,6 +37,12 @@ export default function AdminLayout({
   const pathname = usePathname();
   const [isDarkMode, setIsDarkMode] = useState(false);
   const { user, isUserLoading } = useUser();
+  const firestore = useFirestore();
+
+  const adminDocRef = useMemoFirebase(() => 
+    user ? doc(firestore, 'admins', user.uid) : null
+  , [firestore, user]);
+  const { data: adminData, isLoading: isAdminLoading } = useDoc(adminDocRef);
 
   useEffect(() => {
     const isDark = localStorage.getItem('darkMode') === 'true';
@@ -60,8 +67,10 @@ export default function AdminLayout({
         return newIsDark;
     });
   }, []);
+  
+  const isLoading = isUserLoading || isAdminLoading;
 
-  if (isUserLoading) {
+  if (isLoading) {
       return (
         <div className="flex h-screen w-full items-center justify-center">
             <Loader2 className="h-8 w-8 animate-spin" />
@@ -69,7 +78,7 @@ export default function AdminLayout({
       )
   }
 
-  if (!user) {
+  if (!user || !adminData) {
       redirect('/login');
   }
 
