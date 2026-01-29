@@ -3,7 +3,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { useFirestore, addDocumentNonBlocking, updateDocumentNonBlocking, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, getDocs, query, where, serverTimestamp, doc, orderBy, limit, writeBatch } from 'firebase/firestore';
+import { collection, getDocs, query, where, serverTimestamp, doc, orderBy, limit, writeBatch, collectionGroup } from 'firebase/firestore';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -457,16 +457,16 @@ function PayoutRequests() {
     const firestore = useFirestore();
     const { toast } = useToast();
     const payoutRequestsQuery = useMemoFirebase(() => 
-        firestore ? query(collection(firestore, 'payout_requests'), orderBy('requestDate', 'desc')) : null
+        firestore ? query(collectionGroup(firestore, 'payout_requests'), orderBy('requestDate', 'desc')) : null
     , [firestore]);
     
     const { data: requests, isLoading } = useCollection(payoutRequestsQuery);
     const [isUpdating, setIsUpdating] = useState<string | null>(null);
 
-    const handleMarkAsPaid = (requestId: string) => {
+    const handleMarkAsPaid = (req: any) => {
         if (!firestore) return;
-        setIsUpdating(requestId);
-        const requestDocRef = doc(firestore, 'payout_requests', requestId);
+        setIsUpdating(req.id);
+        const requestDocRef = doc(firestore, 'businesses', req.businessId, 'payout_requests', req.id);
         updateDocumentNonBlocking(requestDocRef, {
             status: 'paid',
             paymentDate: serverTimestamp()
@@ -516,7 +516,7 @@ function PayoutRequests() {
                                     {req.status === 'pending' && (
                                         <Button 
                                             size="sm" 
-                                            onClick={() => handleMarkAsPaid(req.id)}
+                                            onClick={() => handleMarkAsPaid(req)}
                                             disabled={isUpdating === req.id}
                                         >
                                             {isUpdating === req.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
@@ -594,3 +594,5 @@ export default function BilleteraPage() {
         </div>
     );
 }
+
+    

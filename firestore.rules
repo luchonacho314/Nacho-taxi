@@ -29,6 +29,14 @@ service cloud.firestore {
       allow write: if isAuth() && (request.auth.uid == userId || isAdmin());
       allow create: if isAuth();
     }
+    
+    match /businesses/{businessId}/payout_requests/{payoutRequestId} {
+        // Business can create and read their own requests
+        allow read, create: if isBusiness() && request.auth.uid == businessId;
+        // Admin can update a request to mark as paid
+        allow update: if isAdmin();
+    }
+
     match /taxi_drivers/{userId} {
       allow read: if isAuth();
       allow write: if isAuth() && (request.auth.uid == userId || isAdmin());
@@ -73,16 +81,6 @@ service cloud.firestore {
        );
     }
     
-    // --- Payout Requests ---
-    match /payout_requests/{payoutId} {
-      // Businesses can create their own payout requests
-      allow create: if isBusiness() && request.resource.data.businessId == request.auth.uid;
-      // Businesses can read their own payout requests, Admins can read all
-      allow read: if isAdmin() || (isBusiness() && resource.data.businessId == request.auth.uid);
-      // Only Admins can update (to mark as paid)
-      allow update: if isAdmin();
-    }
-    
     // --- Publicly Readable Data ---
     match /zones/{zoneId} {
       allow read: if isAuth();
@@ -99,3 +97,5 @@ service cloud.firestore {
     }
   }
 }
+
+    

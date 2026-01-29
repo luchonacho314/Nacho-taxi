@@ -200,6 +200,14 @@
         }
       },
       {
+        "path": "/businesses/{businessId}/payout_requests/{payoutRequestId}",
+        "definition": {
+          "entityName": "PayoutRequest",
+          "schema": { "$ref": "#/backend/entities/PayoutRequest" },
+          "description": "Stores payout requests from a specific business."
+        }
+      },
+      {
         "path": "/taxi_drivers/{taxiDriverId}",
         "definition": {
           "entityName": "TaxiDriver",
@@ -262,16 +270,10 @@
           "schema": { "$ref": "#/backend/entities/PlatformSettings" },
           "description": "Stores global platform settings. Should only contain one document (e.g., with id 'main')."
         }
-      },
-      {
-        "path": "/payout_requests/{payoutRequestId}",
-        "definition": {
-          "entityName": "PayoutRequest",
-          "schema": { "$ref": "#/backend/entities/PayoutRequest" },
-          "description": "Stores payout requests from businesses."
-        }
       }
     ],
-    "reasoning": "The Firestore structure has been flattened to support efficient, real-time querying. A single root-level `/taxi_requests` collection is used for drivers to query available jobs across all businesses. Admins are stored in a root-level `/admins` collection to easily verify administrative privileges. Driver-specific and business-specific data are stored in their respective root-level collections, keyed by user ID for secure access. A new `/notifications` collection is added for admins to broadcast messages. A `/zones` collection is added for admins to manage operational zones. A `/platform_settings` collection is added for admins to manage global settings like commissions. A `/payout_requests` collection has been added to manage payout requests from businesses. This structure supports role-based access control and efficient queries for all user types (business, driver, admin)."
+    "reasoning": "The Firestore structure has been flattened to support efficient, real-time querying. A single root-level `/taxi_requests` collection is used for drivers to query available jobs across all businesses. Admins are stored in a root-level `/admins` collection to easily verify administrative privileges. Driver-specific and business-specific data are stored in their respective root-level collections, keyed by user ID for secure access. A new `/notifications` collection is added for admins to broadcast messages. A `/zones` collection is added for admins to manage operational zones. A `/platform_settings` collection is added for admins to manage global settings like commissions. A `/payout_requests` collection has been added as a subcollection of `/businesses` to manage payout requests securely."
   }
 }
+
+    

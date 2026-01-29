@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useEffect } from 'react';
 import { useUser, useFirestore, useCollection, useMemoFirebase, addDocumentNonBlocking, useDoc } from '@/firebase';
-import { collection, query, where, serverTimestamp, doc } from 'firebase/firestore';
+import { collection, query, where, serverTimestamp, doc, orderBy } from 'firebase/firestore';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { Loader2, Wallet, Banknote, History, CheckCircle } from 'lucide-react';
@@ -45,8 +45,8 @@ export default function BilleteraPage() {
     
     const payoutsQuery = useMemoFirebase(() => 
         user ? query(
-            collection(firestore, 'payout_requests'), 
-            where('businessId', '==', user.uid)
+            collection(firestore, 'businesses', user.uid, 'payout_requests'), 
+            orderBy('requestDate', 'desc')
         ) : null,
         [user, firestore]
     );
@@ -96,7 +96,7 @@ export default function BilleteraPage() {
             status: 'pending'
         };
 
-        const payoutColRef = collection(firestore, 'payout_requests');
+        const payoutColRef = collection(firestore, 'businesses', user.uid, 'payout_requests');
         addDocumentNonBlocking(payoutColRef, payoutData)
             .then(() => {
                 toast({
@@ -222,3 +222,5 @@ export default function BilleteraPage() {
         </div>
     );
 }
+
+    
