@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useFirestore, addDocumentNonBlocking, updateDocumentNonBlocking, useCollection, useMemoFirebase } from '@/firebase';
 import { collection, getDocs, query, where, serverTimestamp, doc, orderBy, writeBatch, updateDoc } from 'firebase/firestore';
 import { useForm } from 'react-hook-form';
@@ -468,12 +468,12 @@ function PaymentRequests() {
     const [isLoading, setIsLoading] = useState(true);
     const [isUpdating, setIsUpdating] = useState<string | null>(null);
 
-    const fetchRequests = async () => {
+    const fetchRequests = useCallback(async () => {
         if (!firestore) return;
         setIsLoading(true);
         try {
-            const pendingQuery = query(collection(firestore, 'payment_requests'), where('status', '==', 'pending'), orderBy('requestedAt', 'asc'));
-            const completedQuery = query(collection(firestore, 'payment_requests'), where('status', '==', 'completed'), orderBy('completedAt', 'desc'));
+            const pendingQuery = query(collection(firestore, 'payment_requests'), where('status', '==', 'pending'));
+            const completedQuery = query(collection(firestore, 'payment_requests'), where('status', '==', 'completed'));
 
             const [pendingSnapshot, completedSnapshot] = await Promise.all([
                 getDocs(pendingQuery),
@@ -482,6 +482,9 @@ function PaymentRequests() {
 
             const pendingData = pendingSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
             const completedData = completedSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+
+            pendingData.sort((a, b) => (a.requestedAt?.toDate()?.getTime() || 0) - (b.requestedAt?.toDate()?.getTime() || 0));
+            completedData.sort((a, b) => (b.completedAt?.toDate()?.getTime() || 0) - (a.completedAt?.toDate()?.getTime() || 0));
 
             setPendingRequests(pendingData);
             setCompletedRequests(completedData);
@@ -495,12 +498,12 @@ function PaymentRequests() {
         } finally {
             setIsLoading(false);
         }
-    };
+    }, [firestore, toast]);
     
     useEffect(() => {
         setIsClient(true);
         fetchRequests();
-    }, [firestore]);
+    }, [fetchRequests]);
 
     const handleMarkAsPaid = async (request: any) => {
         if (!firestore) return;
