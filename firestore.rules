@@ -72,13 +72,6 @@ service cloud.firestore {
          isAdmin()
        );
     }
-
-    // --- Business payout requests (Business can create, admin can manage)
-     match /payout_requests/{payoutRequestId} {
-        allow create: if isAuth() && isBusiness() && request.resource.data.businessId == request.auth.uid;
-        allow read: if isAuth() && (isAdmin() || (isBusiness() && resource.data.businessId == request.auth.uid));
-        allow update, delete: if isAuth() && isAdmin();
-     }
     
     // --- Publicly Readable Data ---
     match /zones/{zoneId} {

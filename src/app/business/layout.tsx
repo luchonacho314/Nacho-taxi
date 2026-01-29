@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useUser } from '@/firebase';
 import { usePathname, redirect } from 'next/navigation';
-import { Building, CreditCard, Home, LogOut, Menu, Moon, Sun, User, Loader2 } from 'lucide-react';
+import { Building, CreditCard, Home, LogOut, Menu, Moon, Sun, User, Loader2, History, MessageSquare } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useEffect, useState, useCallback } from 'react';
 import { cn } from '@/lib/utils';
@@ -18,7 +18,6 @@ import {
 const menuItems = [
   { href: '/business/dashboard', label: 'Pedir Servicio', icon: Home },
   { href: '/business/profile', label: 'Perfil de Negocio', icon: User },
-  { href: '/business/billetera', label: 'Billetera', icon: CreditCard },
 ];
 
 export default function BusinessLayout({
@@ -66,57 +65,48 @@ export default function BusinessLayout({
 
   return (
      <>
-        {/* Mobile View */}
-        <div className="md:hidden flex min-h-screen w-full flex-col bg-muted/40">
-           <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between border-b bg-background px-4 sm:px-6">
-                <div className="flex items-center gap-3">
-                    <Link href="/business/dashboard" className="flex items-center gap-3 font-semibold">
-                        <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-foreground bg-muted">
-                            <span className="font-logo text-[10px] font-bold leading-none text-center">Nacho<br/>taxi</span>
-                        </div>
-                        <h1 className="text-lg font-semibold font-headline">PORTERÍA</h1>
-                    </Link>
-                </div>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon">
-                      <Menu className="h-5 w-5" />
-                      <span className="sr-only">Abrir menú</span>
-                      </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                      {menuItems.map((item) => (
-                          <DropdownMenuItem key={item.href} asChild className={cn(pathname === item.href && "bg-accent")}>
-                              <Link href={item.href}>
-                                  <item.icon className="mr-2 h-4 w-4" />
-                                  <span>{item.label}</span>
-                              </Link>
-                          </DropdownMenuItem>
-                      ))}
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem onClick={toggleDarkMode}>
-                      {isDarkMode ? <Sun className="mr-2 h-4 w-4" /> : <Moon className="mr-2 h-4 w-4" />}
-                      <span>{isDarkMode ? 'Modo Claro' : 'Modo Oscuro'}</span>
+        <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between border-b bg-background px-4 sm:px-6 md:hidden">
+            <div className="flex items-center gap-3">
+                <Link href="/business/dashboard" className="flex items-center gap-3 font-semibold">
+                    <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-foreground bg-muted">
+                        <span className="font-logo text-[10px] font-bold leading-none text-center">Nacho<br/>taxi</span>
+                    </div>
+                    <h1 className="text-lg font-semibold font-headline">PORTERÍA</h1>
+                </Link>
+            </div>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon">
+                  <Menu className="h-5 w-5" />
+                  <span className="sr-only">Abrir menú</span>
+                  </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                  {menuItems.map((item) => (
+                      <DropdownMenuItem key={item.href} asChild className={cn(pathname === item.href && "bg-accent")}>
+                          <Link href={item.href}>
+                              <item.icon className="mr-2 h-4 w-4" />
+                              <span>{item.label}</span>
+                          </Link>
                       </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem asChild>
-                      <Link href="/login">
-                          <LogOut className="mr-2 h-4 w-4" />
-                          <span>Cerrar Sesión</span>
-                      </Link>
-                      </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-            </header>
-            <main className="flex-1 overflow-auto">
-                {children}
-            </main>
-        </div>
-
-
-        {/* Desktop View */}
-        <div className="hidden md:flex min-h-screen w-full">
-            <aside className="w-64 flex-shrink-0 border-r bg-card flex flex-col">
+                  ))}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={toggleDarkMode}>
+                  {isDarkMode ? <Sun className="mr-2 h-4 w-4" /> : <Moon className="mr-2 h-4 w-4" />}
+                  <span>{isDarkMode ? 'Modo Claro' : 'Modo Oscuro'}</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem asChild>
+                  <Link href="/login">
+                      <LogOut className="mr-2 h-4 w-4" />
+                      <span>Cerrar Sesión</span>
+                  </Link>
+                  </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+        </header>
+        <div className="md:grid md:grid-cols-[256px_1fr] min-h-screen w-full">
+            <aside className="hidden md:flex w-64 flex-shrink-0 border-r bg-card  flex-col">
                 <div className="flex h-16 items-center border-b px-6">
                     <Link href="/business/dashboard" className="flex items-center gap-3 font-semibold">
                         <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-foreground bg-muted">
