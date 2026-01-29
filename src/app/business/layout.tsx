@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useUser } from '@/firebase';
 import { usePathname, redirect } from 'next/navigation';
-import { Building, CreditCard, Home, LogOut, Menu, Moon, Sun, User, Loader2, MessageSquare, History } from 'lucide-react';
+import { Building, CreditCard, Home, LogOut, Menu, Moon, Sun, User, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useEffect, useState, useCallback } from 'react';
 import { cn } from '@/lib/utils';
@@ -19,8 +19,6 @@ const menuItems = [
   { href: '/business/dashboard', label: 'Pedir Servicio', icon: Home },
   { href: '/business/profile', label: 'Perfil de Negocio', icon: User },
   { href: '/business/billetera', label: 'Billetera', icon: CreditCard },
-  { href: '/business/messages', label: 'Mensajes', icon: MessageSquare },
-  { href: '/business/history', label: 'Historial', icon: History },
 ];
 
 export default function BusinessLayout({
@@ -76,7 +74,7 @@ export default function BusinessLayout({
                         <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-foreground bg-muted">
                             <span className="font-logo text-[10px] font-bold leading-none text-center">Nacho<br/>taxi</span>
                         </div>
-                        <h1 className="text-lg font-semibold font-headline hidden sm:block">PORTERÍA</h1>
+                        <h1 className="text-lg font-semibold font-headline">PORTERÍA</h1>
                     </Link>
                 </div>
                 <DropdownMenu>
