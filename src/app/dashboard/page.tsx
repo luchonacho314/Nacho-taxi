@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { MapPin, LogOut, Moon, Sun, Menu, User, Wallet, History, MessageSquare, Loader2 } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 import { useUser, useFirestore, useDoc, useMemoFirebase, updateDocumentNonBlocking, useCollection, addDocumentNonBlocking } from '@/firebase';
-import { doc, collection, query, where, getDocs, onSnapshot, serverTimestamp, limit, orderBy } from 'firebase/firestore';
+import { doc, collection, query, where, getDocs, onSnapshot, serverTimestamp, limit } from 'firebase/firestore';
 import { redirect } from 'next/navigation';
 
 import { Button } from '@/components/ui/button';
@@ -103,12 +103,19 @@ export default function DashboardPage() {
         const q = query(
             collection(firestore, 'taxi_requests'),
             where('status', '==', 'pending'),
-            where('zone', '==', selectedZone),
-            orderBy('requestTime', 'asc')
+            where('zone', '==', selectedZone)
         );
 
         const unsubscribe = onSnapshot(q, (snapshot) => {
             const services = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            
+            // Sort client-side to ensure oldest requests are shown first
+            services.sort((a, b) => {
+                const timeA = a.requestTime?.toDate()?.getTime() || 0;
+                const timeB = b.requestTime?.toDate()?.getTime() || 0;
+                return timeA - timeB;
+            });
+
             setAllPendingServicesInZone(services);
             setIsLoadingServices(false);
         }, (error) => {
@@ -502,5 +509,7 @@ export default function DashboardPage() {
         </div>
     );
 }
+
+    
 
     
