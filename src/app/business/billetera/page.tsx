@@ -16,6 +16,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { DataTablePagination } from '@/components/ui/data-table-pagination';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 
 
 // Helper to format currency
@@ -203,66 +204,76 @@ export default function BilleteraPage() {
                 </Card>
             </div>
 
-            <Card className="flex-1 flex flex-col overflow-hidden shadow-none md:shadow-sm border-none md:border">
-                <CardHeader className="px-4 md:px-6">
-                    <CardTitle className="flex items-center gap-2"><History className="h-5 w-5" /> Historial de Ganancias</CardTitle>
-                    <CardDescription>Servicios completados que suman a tu saldo.</CardDescription>
-                </CardHeader>
-                <CardContent className="flex-1 flex flex-col overflow-hidden p-0 md:p-6 md:pt-0">
-                    <ScrollArea className="flex-1">
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>Fecha</TableHead>
-                                    <TableHead>Conductor</TableHead>
-                                    <TableHead className="text-right">Ganancia</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {isLoadingServices && (
-                                    <TableRow>
-                                        <TableCell colSpan={3} className="h-24 text-center">
-                                            <Loader2 className="mx-auto h-6 w-6 animate-spin text-muted-foreground" />
-                                        </TableCell>
-                                    </TableRow>
-                                )}
-                                {!isLoadingServices && paginatedServices.length > 0 ? paginatedServices.map(service => (
-                                    <TableRow key={service.id}>
-                                        <TableCell className="text-xs">
-                                            {isClient && service.requestTime ? format(service.requestTime.toDate(), 'dd/MM/yy hh:mm a', { locale: es }) : '...'}
-                                        </TableCell>
-                                        <TableCell>
-                                            <p className="font-medium">{service.driverName}</p>
-                                            <p className="text-xs text-muted-foreground">{service.driverVehiclePlate}</p>
-                                        </TableCell>
-                                        <TableCell className="text-right font-mono font-semibold text-green-600">
-                                            {formatCurrency(service.gateFee || 900)}
-                                        </TableCell>
-                                    </TableRow>
-                                )) : !isLoadingServices && (
-                                    <TableRow>
-                                        <TableCell colSpan={3} className="h-24 text-center">
-                                            Aún no tienes ganancias registradas.
-                                        </TableCell>
-                                    </TableRow>
-                                )}
-                            </TableBody>
-                        </Table>
-                    </ScrollArea>
-                    <DataTablePagination
-                        pageIndex={pageIndex}
-                        pageCount={pageCount}
-                        pageSize={pageSize}
-                        setPageSize={setPageSize}
-                        setPageIndex={setPageIndex}
-                        previousPage={previousPage}
-                        nextPage={nextPage}
-                        canPreviousPage={canPreviousPage}
-                        canNextPage={canNextPage}
-                        totalRows={sortedServices.length}
-                    />
-                </CardContent>
-            </Card>
+            <Accordion type="single" collapsible className="w-full px-4 md:px-0">
+                <Card className="shadow-none md:shadow-sm border-none md:border">
+                    <AccordionItem value="item-1" className="border-b-0">
+                        <AccordionTrigger className="hover:no-underline p-0">
+                             <CardHeader className="flex-1 flex-row items-center p-4 md:p-6">
+                                <div className="text-left">
+                                    <CardTitle className="flex items-center gap-2 text-base md:text-xl"><History className="h-5 w-5" /> Historial de Ganancias</CardTitle>
+                                    <CardDescription className="pt-1">Pulsa para ver los servicios completados.</CardDescription>
+                                </div>
+                            </CardHeader>
+                        </AccordionTrigger>
+                        <AccordionContent>
+                           <div className="flex-1 flex flex-col overflow-hidden px-0 pb-2 md:p-6 md:pt-0">
+                                <ScrollArea className="flex-1 h-96">
+                                    <Table>
+                                        <TableHeader>
+                                            <TableRow>
+                                                <TableHead>Fecha</TableHead>
+                                                <TableHead>Conductor</TableHead>
+                                                <TableHead className="text-right">Ganancia</TableHead>
+                                            </TableRow>
+                                        </TableHeader>
+                                        <TableBody>
+                                            {isLoadingServices && (
+                                                <TableRow>
+                                                    <TableCell colSpan={3} className="h-24 text-center">
+                                                        <Loader2 className="mx-auto h-6 w-6 animate-spin text-muted-foreground" />
+                                                    </TableCell>
+                                                </TableRow>
+                                            )}
+                                            {!isLoadingServices && paginatedServices.length > 0 ? paginatedServices.map(service => (
+                                                <TableRow key={service.id}>
+                                                    <TableCell className="text-xs">
+                                                        {isClient && service.requestTime ? format(service.requestTime.toDate(), 'dd/MM/yy hh:mm a', { locale: es }) : '...'}
+                                                    </TableCell>
+                                                    <TableCell>
+                                                        <p className="font-medium">{service.driverName}</p>
+                                                        <p className="text-xs text-muted-foreground">{service.driverVehiclePlate}</p>
+                                                    </TableCell>
+                                                    <TableCell className="text-right font-mono font-semibold text-green-600">
+                                                        {formatCurrency(service.gateFee || 900)}
+                                                    </TableCell>
+                                                </TableRow>
+                                            )) : !isLoadingServices && (
+                                                <TableRow>
+                                                    <TableCell colSpan={3} className="h-24 text-center">
+                                                        Aún no tienes ganancias registradas.
+                                                    </TableCell>
+                                                </TableRow>
+                                            )}
+                                        </TableBody>
+                                    </Table>
+                                </ScrollArea>
+                                <DataTablePagination
+                                    pageIndex={pageIndex}
+                                    pageCount={pageCount}
+                                    pageSize={pageSize}
+                                    setPageSize={setPageSize}
+                                    setPageIndex={setPageIndex}
+                                    previousPage={previousPage}
+                                    nextPage={nextPage}
+                                    canPreviousPage={canPreviousPage}
+                                    canNextPage={canNextPage}
+                                    totalRows={sortedServices.length}
+                                />
+                            </div>
+                        </AccordionContent>
+                    </AccordionItem>
+                </Card>
+            </Accordion>
 
             <AlertDialog open={showRequestDialog} onOpenChange={setShowRequestDialog}>
                 <AlertDialogContent>
@@ -284,5 +295,3 @@ export default function BilleteraPage() {
         </div>
     );
 }
-
-    
