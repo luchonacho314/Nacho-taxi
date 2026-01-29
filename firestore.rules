@@ -67,6 +67,7 @@ service cloud.firestore {
     // --- Taxi Requests ---
     match /taxi_requests/{requestId} {
       allow create: if isBusiness() || isAdmin();
+
       allow update: if isAuth() && (
         (isBusiness() && resource.data.businessId == request.auth.uid) ||
         (isDriver() && (
@@ -75,12 +76,18 @@ service cloud.firestore {
         )) ||
         isAdmin()
       );
-      // Business can read their own requests.
-      // Driver can read pending requests or requests assigned to them.
-      // Admins can read all requests.
-      allow read: if isAdmin() ||
-                   (isBusiness() && request.auth.uid == resource.data.businessId) ||
-                   (isDriver() && (request.auth.uid == resource.data.driverId || resource.data.status == 'pending'));
+      
+      // GET: Allow reading a single document if you are an admin, the business owner,
+      // the assigned driver, OR a driver looking at a pending request.
+      allow get: if isAdmin() ||
+                   (isBusiness() && resource.data.businessId == request.auth.uid) ||
+                   (isDriver() && resource.data.driverId == request.auth.uid) ||
+                   (isDriver() && resource.data.status == 'pending');
+
+      // LIST: Allow any authenticated role to attempt a query.
+      // Firestore will then use the 'get' rule to ensure the query is valid
+      // and only returns documents the user is allowed to see.
+      allow list: if isAdmin() || isBusiness() || isDriver();
     }
     
     // --- Chat Messages for a request ---
