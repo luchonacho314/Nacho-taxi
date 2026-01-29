@@ -22,26 +22,17 @@ interface ServiceOverlayProps {
   onAccept: (service: any) => void;
   onReject: (serviceId: string) => void;
   onUpdateStatus: (serviceId: string, status: 'arrived' | 'started' | 'completed' | 'cancelled') => void;
+  audioRef: React.RefObject<HTMLAudioElement | null>;
 }
 
 const SERVICE_TIMEOUT = 30000; // 30 seconds
 const WAIT_TIME = 300; // 5 minutes in seconds
 
-export function NewServiceOverlay({ service, driverData, onAccept, onReject, onUpdateStatus }: ServiceOverlayProps) {
+export function NewServiceOverlay({ service, driverData, onAccept, onReject, onUpdateStatus, audioRef }: ServiceOverlayProps) {
   const { toast } = useToast();
-  const audioRef = useRef<HTMLAudioElement | null>(null);
   const [progress, setProgress] = useState(100);
   const [now, setNow] = useState(new Date());
   const hasShownToastRef = useRef(false);
-  
-  // Initialize audioRef once on the client side.
-  // This ensures a single, persistent audio object.
-  useEffect(() => {
-    if (typeof window !== 'undefined' && !audioRef.current) {
-        audioRef.current = new Audio('/ringtone.mp3');
-        audioRef.current.loop = true;
-    }
-  }, []);
 
   // Timer to update 'now' state every second for the wait timer
   useEffect(() => {
@@ -130,7 +121,7 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
       if (interval) clearInterval(interval);
       if (timer) clearTimeout(timer);
     }
-  }, [service, onReject]);
+  }, [service, onReject, audioRef]);
   
 
   const openNavigation = (map: 'google' | 'waze') => {

@@ -50,6 +50,40 @@ export default function DashboardPage() {
     const [cancelledByUserService, setCancelledByUserService] = useState<any | null>(null);
     const [hiddenCancelledServices, setHiddenCancelledServices] = useState<string[]>([]);
 
+    const audioRef = useRef<HTMLAudioElement | null>(null);
+
+    // Effect to initialize the single, persistent audio object and set up the "unlock" listener.
+    useEffect(() => {
+        // This effect runs only once.
+        if (typeof window !== 'undefined' && !audioRef.current) {
+            audioRef.current = new Audio('/ringtone.mp3');
+            audioRef.current.loop = true;
+
+            const unlockAudio = () => {
+                // A "silent" play-then-pause on the first user interaction to satisfy browser autoplay policies.
+                audioRef.current?.play()
+                    .then(() => {
+                        if (audioRef.current) {
+                           audioRef.current.pause();
+                           audioRef.current.currentTime = 0;
+                        }
+                    })
+                    .catch(() => {
+                        // Ignore errors, this is just to get the user gesture.
+                    });
+            };
+            
+            // Listen for the very first click on the document.
+            document.addEventListener('click', unlockAudio, { once: true });
+
+            return () => {
+                // Though `once: true` handles removal, it's good practice for component unmount cleanup.
+                document.removeEventListener('click', unlockAudio);
+            };
+        }
+    }, []); // Empty dependency array ensures this runs only once.
+
+
     // Effect to set up push notifications
     useEffect(() => {
         if (typeof window !== 'undefined' && 'serviceWorker' in navigator && user && firestore && driverDocRef) {
@@ -504,6 +538,7 @@ export default function DashboardPage() {
                 onAccept={handleAcceptService}
                 onReject={handleRejectService}
                 onUpdateStatus={updateStatus}
+                audioRef={audioRef}
               />
             )}
 
@@ -539,5 +574,4 @@ export default function DashboardPage() {
     
 
     
-
 
