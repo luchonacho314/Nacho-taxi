@@ -41,7 +41,8 @@
         "zone": { "type": "string", "description": "The zone of the pickup location." },
         "platformCommission": { "type": "number", "description": "The commission earned by the platform for this service." },
         "gateFee": { "type": "number", "description": "The fee paid to the business/gate for arranging the service." },
-        "arrivedAt": { "type": "string", "format": "date-time", "description": "Timestamp of when the driver arrived at the pickup location." }
+        "arrivedAt": { "type": "string", "format": "date-time", "description": "Timestamp of when the driver arrived at the pickup location." },
+        "cancelledBy": { "type": "string", "enum": ["driver", "business", "admin"], "description": "Indicates who cancelled the request." }
       },
       "required": ["id", "businessId", "requestTime", "pickupLocation", "status", "zone", "businessName", "paymentMethod"]
     },
@@ -252,3 +253,5 @@
     "reasoning": "The Firestore structure has been flattened to support efficient, real-time querying. A single root-level `/taxi_requests` collection is used for drivers to query available jobs across all businesses. Admins are stored in a root-level `/admins` collection to easily verify administrative privileges. Driver-specific and business-specific data are stored in their respective root-level collections, keyed by user ID for secure access. A new `/notifications` collection is added for admins to broadcast messages. A `/zones` collection is added for admins to manage operational zones. A `/platform_settings` collection is added for admins to manage global settings like commissions."
   }
 }
+
+    

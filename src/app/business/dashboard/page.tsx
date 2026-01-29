@@ -291,7 +291,7 @@ export default function BusinessDashboardPage() {
              <Card className="bg-destructive/10 border-destructive shadow-sm flex flex-col">
                 <CardContent className="flex-grow flex flex-col items-center justify-center space-y-2 p-4 text-center">
                     <p className="text-base font-semibold text-destructive">Servicio Cancelado</p>
-                    <p className="text-sm text-destructive/80">El conductor ha cancelado el viaje.</p>
+                    <p className="text-sm text-destructive/80">Cancelado por Conductor</p>
                 </CardContent>
              </Card>
           )}
@@ -417,3 +417,5 @@ export default function BusinessDashboardPage() {
     </div>
   );
 }
+
+    

@@ -50,6 +50,9 @@ export default function DashboardPage() {
     const [rejectedServiceIds, setRejectedServiceIds] = useState<string[]>([]);
     const [isLoadingServices, setIsLoadingServices] = useState(true);
     
+    const [cancelledByUserService, setCancelledByUserService] = useState<any | null>(null);
+    const [hiddenCancelledServices, setHiddenCancelledServices] = useState<string[]>([]);
+
     // Effect to set initial state from driverData
     useEffect(() => {
         if (driverData) {
@@ -66,19 +69,38 @@ export default function DashboardPage() {
         }
 
         const q = query(
-          collection(firestore, 'taxi_requests'),
-          where('driverId', '==', user.uid),
-          where('status', 'in', ['accepted', 'arrived', 'started']),
-          limit(1)
+            collection(firestore, 'taxi_requests'),
+            where('driverId', '==', user.uid),
+            where('status', 'in', ['accepted', 'arrived', 'started', 'cancelled'])
         );
 
         const unsubscribe = onSnapshot(q, (snapshot) => {
-            if (!snapshot.empty) {
-                const service = { id: snapshot.docs[0].id, ...snapshot.docs[0].data() };
-                setActiveService(service);
-            } else {
-                setActiveService(null);
-            }
+            let active = null;
+            const now = new Date().getTime();
+            const fiveMinutesAgo = now - 5 * 60 * 1000;
+
+            snapshot.docs.forEach(doc => {
+                const service = { id: doc.id, ...doc.data() };
+                
+                const requestTime = service.requestTime?.toDate().getTime() || 0;
+                if (service.status === 'cancelled' && requestTime < fiveMinutesAgo) {
+                    if (!hiddenCancelledServices.includes(service.id)) {
+                        setHiddenCancelledServices(prev => [...prev, service.id]);
+                    }
+                    return;
+                }
+
+                if (['accepted', 'arrived', 'started'].includes(service.status)) {
+                    active = service;
+                } else if (service.status === 'cancelled' && (service.cancelledBy === 'business' || service.cancelledBy === 'admin') && !hiddenCancelledServices.includes(service.id)) {
+                    setCancelledByUserService(service);
+                    setTimeout(() => {
+                        setCancelledByUserService(null);
+                        setHiddenCancelledServices(prev => [...prev, service.id]);
+                    }, 10000);
+                }
+            });
+            setActiveService(active);
         }, (error) => {
             console.error("Error listening to active service: ", error);
             toast({
@@ -89,7 +111,7 @@ export default function DashboardPage() {
         });
 
         return () => unsubscribe();
-    }, [firestore, user, toast]);
+    }, [firestore, user, toast, hiddenCancelledServices]);
 
     // EFFECT 1: Fetch all pending services in the selected zone and store them
     useEffect(() => {
@@ -109,7 +131,6 @@ export default function DashboardPage() {
         const unsubscribe = onSnapshot(q, (snapshot) => {
             const services = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
             
-            // Sort client-side to ensure oldest requests are shown first
             services.sort((a, b) => {
                 const timeA = a.requestTime?.toDate()?.getTime() || 0;
                 const timeB = b.requestTime?.toDate()?.getTime() || 0;
@@ -314,6 +335,9 @@ export default function DashboardPage() {
         if (status === 'arrived') {
             dataToUpdate.arrivedAt = serverTimestamp();
         }
+        if (status === 'cancelled') {
+            dataToUpdate.cancelledBy = 'driver';
+        }
 
         updateDocumentNonBlocking(requestDocRef, dataToUpdate);
 
@@ -399,6 +423,13 @@ export default function DashboardPage() {
                 </header>
 
                 <main className="flex-1 overflow-y-auto p-4 space-y-6">
+                    {cancelledByUserService && (
+                        <Card className="bg-destructive/10 border-destructive shadow-sm flex flex-col">
+                            <CardContent className="flex-grow flex flex-col items-center justify-center space-y-2 p-4 text-center">
+                                <p className="text-lg font-semibold text-destructive">Cancelado por Usuario</p>
+                            </CardContent>
+                        </Card>
+                    )}
                     <Card className="w-full border-none shadow-none p-0">
                         <CardHeader className="px-0">
                             <CardTitle className="text-xl font-headline">Control de Turno</CardTitle>
@@ -509,6 +540,8 @@ export default function DashboardPage() {
         </div>
     );
 }
+
+    
 
     
 
