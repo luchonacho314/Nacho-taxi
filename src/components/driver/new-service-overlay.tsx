@@ -193,7 +193,7 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
                     <p className="uppercase font-bold text-primary">{service.paymentMethod}</p>
                 </div>
 
-                {service.status === 'arrived' && (
+                {service.status === 'arrived' && waitTime > 0 && (
                     <div className="text-center py-2 bg-muted rounded-md">
                         <p className="text-sm text-muted-foreground">Tiempo de espera restante</p>
                         <p className="text-2xl font-bold font-mono text-primary">
