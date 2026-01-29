@@ -2,298 +2,271 @@
 "use client";
 
 import { useMemo, useState, useEffect } from 'react';
-import { useUser, useFirestore, updateDocumentNonBlocking, useDoc, useMemoFirebase } from '@/firebase';
-import { collection, query, where, getDocs, doc, serverTimestamp, onSnapshot, writeBatch } from 'firebase/firestore';
+import { useUser, useFirestore, useDoc, useMemoFirebase, useCollection, updateDocumentNonBlocking } from '@/firebase';
+import { collection, query, where, doc, serverTimestamp, onSnapshot, addDoc, updateDoc, orderBy } from 'firebase/firestore';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Wallet, Loader2, CheckCircle2, XCircle, Clock, Banknote, Edit, Save, X as XIcon, Send, Eye, EyeOff } from 'lucide-react';
+import { Wallet, Loader2, Banknote, Send, History } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Badge } from "@/components/ui/badge";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { format } from 'date-fns';
 
-const SERVICE_COMMISSION = 900;
 
-function StatCard({ title, value, icon: Icon, isLoading }: { title: string, value: string | number, icon: React.ElementType, isLoading: boolean }) {
-    return (
-        <Card className="flex-1">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">{title}</CardTitle>
-                <Icon className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-                {isLoading ? (
-                    <Loader2 className="h-6 w-6 animate-spin" />
-                ) : (
-                    <div className="text-2xl font-bold">{value}</div>
-                )}
-            </CardContent>
-        </Card>
-    )
-}
-
-const InfoItem = ({ label, value }: { label: string, value: string | undefined }) => (
-    <div className="flex justify-between items-center py-2">
-      <p className="text-sm text-muted-foreground">{label}</p>
-      <p className="font-medium text-sm break-words">{value || 'No establecido'}</p>
-    </div>
-  );
+const formatCurrency = (value: number) => {
+    return new Intl.NumberFormat('es-CO', { 
+        style: 'currency', 
+        currency: 'COP', 
+        minimumFractionDigits: 0 
+    }).format(value);
+};
 
 export default function BilleteraPage() {
     const { user } = useUser();
     const firestore = useFirestore();
-    const businessDocRef = useMemoFirebase(() => user ? doc(firestore, 'businesses', user.uid) : null, [firestore, user]);
-    const { data: businessData } = useDoc(businessDocRef);
-
     const { toast } = useToast();
-    const [services, setServices] = useState<any[]>([]);
-    const [isLoading, setIsLoading] = useState(true);
-    const [isEditing, setIsEditing] = useState(false);
-    const [isSaving, setIsSaving] = useState(false);
-    const [statsVisible, setStatsVisible] = useState(false);
-    const [paymentDetailsVisible, setPaymentDetailsVisible] = useState(false);
-    
-    const [formData, setFormData] = useState({
-        bankAccount: '',
-        bankName: '',
-        accountHolder: '',
-        accountType: '',
-    });
 
+    // Business data
+    const businessDocRef = useMemoFirebase(() => user ? doc(firestore, 'businesses', user.uid) : null, [firestore, user]);
+    const { data: businessData, isLoading: isLoadingBusiness } = useDoc(businessDocRef);
+
+    // Balance calculation data
+    const [currentBalance, setCurrentBalance] = useState(0);
+    const [isLoadingBalance, setIsLoadingBalance] = useState(true);
+
+    // Payout requests data
+    const payoutRequestsQuery = useMemoFirebase(() => 
+        user ? query(collection(firestore, 'payout_requests'), where('businessId', '==', user.uid), orderBy('requestTimestamp', 'desc')) : null
+    , [firestore, user]);
+    const { data: payoutRequests, isLoading: isLoadingPayouts } = useCollection(payoutRequestsQuery);
+
+    const [isRequestingPayout, setIsRequestingPayout] = useState(false);
+    const [showConfirmDialog, setShowConfirmDialog] = useState(false);
+
+    // Memoize pending and paid requests
+    const pendingPayout = useMemo(() => payoutRequests?.find(p => p.status === 'pending'), [payoutRequests]);
+    const paidPayouts = useMemo(() => payoutRequests?.filter(p => p.status === 'paid'), [payoutRequests]);
+
+    // Effect to calculate current balance
     useEffect(() => {
-        if (businessData) {
-          setFormData({
-            bankAccount: businessData.bankAccount || '',
-            bankName: businessData.bankName || '',
-            accountHolder: businessData.accountHolder || '',
-            accountType: businessData.accountType || '',
-          });
-        }
-      }, [businessData]);
-
-    useEffect(() => {
-        if (!user || !firestore) return;
-
-        setIsLoading(true);
-        const q = query(collection(firestore, 'taxi_requests'), where('businessId', '==', user.uid));
-        
-        const unsubscribeServices = onSnapshot(q, (querySnapshot) => {
-            const servicesData = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            setServices(servicesData);
-            setIsLoading(false);
-        }, (error) => {
-            console.error("Error fetching wallet data:", error);
-            toast({
-                variant: "destructive",
-                title: "Error al cargar la billetera",
-                description: "No se pudieron cargar los datos. Por favor, revisa los permisos de la base de datos.",
-            });
-            setIsLoading(false);
-        });
-
-        // Cleanup subscription on unmount
-        return () => {
-            unsubscribeServices();
-        }
-    }, [user, firestore, toast]);
-
-    const stats = useMemo(() => {
-        if (!services) {
-            return {
-                completed: 0,
-                cancelled: 0,
-                inProgress: 0,
-                totalBalance: 0,
-            };
-        }
-    
-        const unpaidCompletedServices = services.filter(s => s.status === 'completed');
-    
-        const cancelled = services.filter(s => s.status === 'cancelled').length;
-        const inProgress = services.filter(s => ['accepted', 'arrived', 'started'].includes(s.status)).length;
-        
-        const totalBalance = unpaidCompletedServices.reduce((acc, service) => {
-            const fee = service.gateFee ?? (businessData?.gateFee ?? SERVICE_COMMISSION);
-            return acc + fee;
-        }, 0);
-    
-        return {
-            completed: unpaidCompletedServices.length,
-            cancelled,
-            inProgress,
-            totalBalance,
+        if (!user || !firestore || isLoadingBusiness) {
+            setIsLoadingBalance(false);
+            return;
         };
-    }, [services, businessData]);
 
-    const formattedBalance = new Intl.NumberFormat('es-CO', { 
-        style: 'currency', 
-        currency: 'COP', 
-        minimumFractionDigits: 0 
-    }).format(stats.totalBalance);
+        setIsLoadingBalance(true);
 
-    const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const { name, value } = e.target;
-        setFormData(prev => ({ ...prev, [name]: value }));
-    };
+        const queryConstraints = [
+            where('businessId', '==', user.uid),
+            where('status', '==', 'completed')
+        ];
+        if (businessData?.lastPayoutRequestTimestamp) {
+            queryConstraints.push(where('requestTime', '>', businessData.lastPayoutRequestTimestamp));
+        }
 
-    const handleSelectChange = (name: string, value: string) => {
-        setFormData(prev => ({ ...prev, [name]: value }));
-    };
-
-    const handleSave = () => {
-        if (!user || !firestore) return;
-        setIsSaving(true);
+        const q = query(collection(firestore, 'taxi_requests'), ...queryConstraints);
         
-        const businessDocRef = doc(firestore, 'businesses', user.uid);
-        updateDocumentNonBlocking(businessDocRef, formData);
-        
-        toast({
-          title: 'Datos bancarios actualizados',
-          description: 'Tu información de pago ha sido guardada.',
-        });
-        
-        setIsSaving(false);
-        setIsEditing(false);
-      };
-      
-      const handleCancel = () => {
-          if (businessData) {
-            setFormData({
-                bankAccount: businessData.bankAccount || '',
-                bankName: businessData.bankName || '',
-                accountHolder: businessData.accountHolder || '',
-                accountType: businessData.accountType || '',
+        const unsubscribe = onSnapshot(q, (querySnapshot) => {
+            let balance = 0;
+            const fee = businessData?.gateFee ?? 900;
+            querySnapshot.forEach(doc => {
+                const serviceFee = doc.data().gateFee !== undefined ? doc.data().gateFee : fee;
+                balance += serviceFee;
             });
-          }
-          setIsEditing(false);
-      };
+            setCurrentBalance(balance);
+            setIsLoadingBalance(false);
+        }, (error) => {
+            console.error("Error fetching services for balance:", error);
+            toast({ variant: "destructive", title: "Error al calcular saldo" });
+            setIsLoadingBalance(false);
+        });
+
+        return () => unsubscribe();
+    }, [user, firestore, toast, businessData, isLoadingBusiness]);
+
+    const handlePayoutRequest = () => {
+        if (currentBalance <= 0) {
+            toast({
+                variant: 'destructive',
+                title: 'No hay saldo para solicitar',
+                description: 'Debes tener un saldo mayor a $0 para solicitar un pago.',
+            });
+            return;
+        }
+        setShowConfirmDialog(true);
+    };
+
+    const confirmPayoutRequest = async () => {
+        if (!user || !firestore || !businessData) return;
+        
+        setIsRequestingPayout(true);
+        setShowConfirmDialog(false);
+
+        const periodStartTime = businessData.lastPayoutRequestTimestamp || null;
+        const periodEndTime = new Date();
+
+        const newPayoutRequest = {
+            businessId: user.uid,
+            businessName: businessData.name,
+            amount: currentBalance,
+            status: 'pending',
+            requestTimestamp: serverTimestamp(),
+            periodStart: periodStartTime,
+            periodEnd: periodEndTime,
+        };
+        
+        try {
+            const payoutCollectionRef = collection(firestore, 'payout_requests');
+            await addDoc(payoutCollectionRef, newPayoutRequest);
+
+            const businessDocRef = doc(firestore, 'businesses', user.uid);
+            await updateDoc(businessDocRef, {
+                lastPayoutRequestTimestamp: periodEndTime 
+            });
+
+            toast({
+                title: 'Solicitud Enviada',
+                description: 'Tu solicitud de pago ha sido enviada al administrador.',
+            });
+
+        } catch (e: any) {
+            console.error("Payout request error: ", e);
+            toast({
+                variant: 'destructive',
+                title: 'Error al solicitar pago',
+                description: e.message || 'Ocurrió un problema. Inténtalo de nuevo.',
+            });
+        } finally {
+            setIsRequestingPayout(false);
+        }
+    };
+
+    const isLoading = isLoadingBusiness || isLoadingBalance || isLoadingPayouts;
 
     return (
         <div className="p-4 h-full flex flex-col space-y-6">
-            <Card className="shadow-lg text-center">
+            <Card className="shadow-lg">
               <CardHeader>
-                <CardDescription>Saldo Acumulado</CardDescription>
+                <CardDescription className="flex items-center justify-between">
+                    <span>Saldo Actual (para cobrar)</span>
+                     {isLoading && <Loader2 className="h-4 w-4 animate-spin" />}
+                </CardDescription>
                 <CardTitle className="text-4xl font-bold font-headline tracking-tighter">
-                  {isLoading ? <Loader2 className="h-8 w-8 animate-spin mx-auto" /> : formattedBalance}
+                  {formatCurrency(currentBalance)}
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-xs text-muted-foreground">Acumulas ${businessData?.gateFee ?? SERVICE_COMMISSION} por cada servicio finalizado.</p>
+                 <Button className="w-full" onClick={handlePayoutRequest} disabled={currentBalance <= 0 || !!pendingPayout || isRequestingPayout}>
+                    {isRequestingPayout ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
+                    Solicitar Pago de Saldo
+                </Button>
+                {!!pendingPayout && <p className="text-xs text-muted-foreground text-center mt-2">Ya tienes una solicitud de pago pendiente.</p>}
               </CardContent>
             </Card>
 
-            <Card>
-                <CardHeader className="flex flex-row items-start justify-between">
-                    <div>
-                        <CardTitle>Resumen de Servicios</CardTitle>
-                        <CardDescription>Estadísticas de tus solicitudes.</CardDescription>
-                    </div>
-                    <Button variant="ghost" size="icon" onClick={() => setStatsVisible(!statsVisible)} className="h-8 w-8 flex-shrink-0">
-                        {statsVisible ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
-                        <span className="sr-only">{statsVisible ? 'Ocultar' : 'Mostrar'} estadísticas</span>
-                    </Button>
-                </CardHeader>
-                {statsVisible && (
-                    <CardContent className="space-y-4 animate-in fade-in duration-300">
-                        <div className="flex flex-row gap-4">
-                            <StatCard 
-                                title="Finalizados" 
-                                value={stats.completed} 
-                                icon={CheckCircle2}
-                                isLoading={isLoading} 
-                            />
-                            <StatCard 
-                                title="Cancelados" 
-                                value={stats.cancelled} 
-                                icon={XCircle}
-                                isLoading={isLoading}
-                            />
-                        </div>
-                        <StatCard 
-                            title="En Curso" 
-                            value={stats.inProgress} 
-                            icon={Clock}
-                            isLoading={isLoading}
-                        />
-                    </CardContent>
-                )}
-            </Card>
-             <Card className="shadow-sm relative">
-                <CardHeader className="flex flex-row items-start justify-between">
-                    <div>
-                        <CardTitle className="flex items-center gap-2">
-                            <Banknote className="h-5 w-5" />
-                            Mis Datos de Pago
-                        </CardTitle>
-                        <CardDescription>Información para recibir tus pagos.</CardDescription>
-                    </div>
-                    <div className="flex items-center gap-1">
-                        {paymentDetailsVisible && !isEditing && (
-                            <Button variant="ghost" size="icon" className="h-8 w-8 flex-shrink-0" onClick={() => setIsEditing(true)}>
-                                <Edit className="h-4 w-4" />
-                                <span className="sr-only">Editar Datos</span>
-                            </Button>
-                        )}
-                        <Button variant="ghost" size="icon" onClick={() => setPaymentDetailsVisible(!paymentDetailsVisible)} className="h-8 w-8 flex-shrink-0">
-                            {paymentDetailsVisible ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
-                            <span className="sr-only">{paymentDetailsVisible ? 'Ocultar' : 'Mostrar'} datos de pago</span>
-                        </Button>
-                    </div>
-                </CardHeader>
-                
-                {paymentDetailsVisible && (
-                    <CardContent className="animate-in fade-in duration-300">
-                        {isEditing ? (
-                            <form className="space-y-4">
-                                <div className="space-y-1">
-                                    <Label htmlFor="accountHolder">Nombre del Titular</Label>
-                                    <Input id="accountHolder" name="accountHolder" value={formData.accountHolder} onChange={handleInputChange} />
+            <Tabs defaultValue="pending" className="flex-1">
+                <TabsList className="grid w-full grid-cols-2">
+                    <TabsTrigger value="pending">Solicitud Pendiente</TabsTrigger>
+                    <TabsTrigger value="history">Historial de Pagos</TabsTrigger>
+                </TabsList>
+                <TabsContent value="pending" className="mt-4">
+                     <Card>
+                        <CardHeader>
+                            <CardTitle className="flex items-center gap-2">
+                                <Wallet className="h-5 w-5" />
+                                Pago Pendiente
+                            </CardTitle>
+                            <CardDescription>
+                                Esta es tu solicitud de pago actual que está esperando aprobación del administrador.
+                            </CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                            {isLoadingPayouts ? <Loader2 className="h-5 w-5 animate-spin" /> : pendingPayout ? (
+                                <div className="space-y-3">
+                                    <div className="flex justify-between items-center">
+                                        <span className="text-muted-foreground">Monto</span>
+                                        <span className="font-bold text-lg">{formatCurrency(pendingPayout.amount)}</span>
+                                    </div>
+                                    <div className="flex justify-between items-center">
+                                        <span className="text-muted-foreground">Fecha de Solicitud</span>
+                                        <span className="text-sm">{pendingPayout.requestTimestamp ? format(pendingPayout.requestTimestamp.toDate(), 'dd MMM, yyyy') : '...'}</span>
+                                    </div>
+                                     <div className="flex justify-between items-center">
+                                        <span className="text-muted-foreground">Estado</span>
+                                        <Badge variant="default">Pendiente</Badge>
+                                    </div>
                                 </div>
-                                <div className="space-y-1">
-                                    <Label htmlFor="bankName">Entidad Bancaria</Label>
-                                    <Input id="bankName" name="bankName" value={formData.bankName} onChange={handleInputChange} />
-                                </div>
-                                <div className="space-y-1">
-                                    <Label htmlFor="bankAccount">Número de Cuenta</Label>
-                                    <Input id="bankAccount" name="bankAccount" value={formData.bankAccount} onChange={handleInputChange} />
-                                </div>
-                                <div className="space-y-1">
-                                    <Label htmlFor="accountType">Tipo de Cuenta</Label>
-                                    <Select name="accountType" value={formData.accountType} onValueChange={(value) => handleSelectChange('accountType', value)}>
-                                        <SelectTrigger>
-                                            <SelectValue placeholder="Selecciona un tipo" />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="Ahorros">Ahorros</SelectItem>
-                                            <SelectItem value="Corriente">Corriente</SelectItem>
-                                        </SelectContent>
-                                    </Select>
-                                </div>
-                                <div className="flex gap-2 pt-4">
-                                    <Button type="button" variant="outline" className="w-full" onClick={handleCancel} disabled={isSaving}>
-                                        <XIcon className="mr-2 h-4 w-4" />
-                                        Cancelar
-                                    </Button>
-                                    <Button type="button" className="w-full" onClick={handleSave} disabled={isSaving}>
-                                        {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-                                        Guardar
-                                    </Button>
-                                </div>
-                            </form>
-                        ) : (
-                            <>
-                            <Separator className="my-4"/>
-                            <div className="divide-y">
-                                <InfoItem label="Nombre del Titular" value={businessData?.accountHolder} />
-                                <InfoItem label="Entidad Bancaria" value={businessData?.bankName} />
-                                <InfoItem label="Número de Cuenta" value={businessData?.bankAccount} />
-                                <InfoItem label="Tipo de Cuenta" value={businessData?.accountType} />
-                            </div>
-                            </>
-                        )}
-                    </CardContent>
-                )}
-            </Card>
+                            ) : (
+                                <p className="text-center text-sm text-muted-foreground py-4">No tienes solicitudes de pago pendientes.</p>
+                            )}
+                        </CardContent>
+                    </Card>
+                </TabsContent>
+                 <TabsContent value="history" className="mt-4">
+                     <Card>
+                        <CardHeader>
+                             <CardTitle className="flex items-center gap-2">
+                                <History className="h-5 w-5" />
+                                Historial
+                            </CardTitle>
+                            <CardDescription>
+                                Aquí puedes ver un registro de todos los pagos que te hemos realizado.
+                            </CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                            {isLoadingPayouts ? <Loader2 className="h-5 w-5 animate-spin" /> : (
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead>Fecha Pago</TableHead>
+                                            <TableHead className="text-right">Monto</TableHead>
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {paidPayouts && paidPayouts.length > 0 ? paidPayouts.map(payout => (
+                                            <TableRow key={payout.id}>
+                                                <TableCell>{payout.paymentTimestamp ? format(payout.paymentTimestamp.toDate(), 'dd MMM, yyyy') : 'N/A'}</TableCell>
+                                                <TableCell className="text-right font-medium">{formatCurrency(payout.amount)}</TableCell>
+                                            </TableRow>
+                                        )) : (
+                                            <TableRow>
+                                                <TableCell colSpan={2} className="text-center h-24">No tienes pagos anteriores.</TableCell>
+                                            </TableRow>
+                                        )}
+                                    </TableBody>
+                                </Table>
+                            )}
+                        </CardContent>
+                    </Card>
+                </TabsContent>
+            </Tabs>
+             <AlertDialog open={showConfirmDialog} onOpenChange={setShowConfirmDialog}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>¿Confirmar solicitud de pago?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            Se enviará una solicitud por un total de <span className="font-bold">{formatCurrency(currentBalance)}</span>. Una vez enviada, tu saldo actual se reiniciará a $0.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                        <AlertDialogAction onClick={confirmPayoutRequest}>Sí, solicitar pago</AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </div>
     );
+}
+    
