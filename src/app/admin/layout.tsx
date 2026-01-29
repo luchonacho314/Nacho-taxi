@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname, redirect } from 'next/navigation';
 import { useEffect, useState, useCallback, useMemo } from 'react';
-import { Building, Car, CreditCard, Home, MessageSquare, Menu, Sun, Moon, LogOut, Settings, Send, Loader2, History } from 'lucide-react';
+import { Building, Car, CreditCard, Home, MessageSquare, Menu, Sun, Moon, LogOut, Settings, Send, Loader2, History, Users } from 'lucide-react';
 import { MobileFrame } from '@/components/ui/mobile-frame';
 import { cn } from '@/lib/utils';
 import {
@@ -22,6 +22,7 @@ const menuItems = [
   { href: '/admin/dashboard', label: 'Panel', icon: Home },
   { href: '/admin/porterias', label: 'Porterías', icon: Building },
   { href: '/admin/conductores', label: 'Conductores', icon: Car },
+  { href: '/admin/admins', label: 'Admins', icon: Users },
   { href: '/admin/billetera', label: 'Billetera', icon: CreditCard },
   { href: '/admin/nuevo-servicio', label: 'Nuevo Servicio', icon: Send },
   { href: '/admin/historial', label: 'Historial', icon: History },
