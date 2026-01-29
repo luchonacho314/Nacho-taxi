@@ -24,8 +24,8 @@ service cloud.firestore {
       allow read: if isAuth();
       // Admins can update any admin profile, users can update their own.
       allow update: if isAuth() && (request.auth.uid == userId || isAdmin());
-      // Only existing admins can create new admin accounts.
-      allow create: if isAuth() && isAdmin();
+      // A user can create their own admin profile.
+      allow create: if isAuth() && request.auth.uid == userId;
       // Only admins can delete other admin accounts.
       allow delete: if isAdmin();
     }

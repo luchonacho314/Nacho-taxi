@@ -1,4 +1,3 @@
-
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -37,7 +36,7 @@ import { Separator } from "@/components/ui/separator";
 const formSchema = z.object({
   email: z.string().email({ message: "Por favor, introduce un correo electrónico válido." }),
   password: z.string().min(6, { message: "La contraseña debe tener al menos 6 caracteres." }),
-  role: z.enum(["conductor", "negocio"], {
+  role: z.enum(["conductor", "negocio", "admin"], {
     required_error: "Debes seleccionar un tipo de cuenta.",
   }),
   fullName: z.string().optional(),
@@ -81,6 +80,11 @@ const formSchema = z.object({
             ctx.addIssue({ code: z.ZodIssueCode.custom, message: "El número de contacto es obligatorio.", path: ['contactNumber'] });
         }
     }
+    if (data.role === 'admin') {
+      if (!data.fullName) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message: "El nombre completo es obligatorio.", path: ['fullName'] });
+      }
+  }
 });
 
 
@@ -153,6 +157,16 @@ export function RegisterForm() {
             createdAt: serverTimestamp(),
         };
         setDocumentNonBlocking(businessDocRef, businessData, {});
+      } else if (values.role === 'admin') {
+        const adminDocRef = doc(firestore, `admins/${user.uid}`);
+        const adminData = {
+          id: user.uid,
+          email: email,
+          name: values.fullName,
+          role: 'admin',
+          createdAt: serverTimestamp(),
+        };
+        setDocumentNonBlocking(adminDocRef, adminData, {});
       }
       
       toast({
@@ -233,6 +247,7 @@ export function RegisterForm() {
                     <SelectContent>
                       <SelectItem value="conductor">Conductor</SelectItem>
                       <SelectItem value="negocio">Portería o Negocio</SelectItem>
+                      <SelectItem value="admin">Administrador</SelectItem>
                     </SelectContent>
                   </Select>
                   <FormMessage />
@@ -240,7 +255,8 @@ export function RegisterForm() {
               )}
             />
 
-            <div className={cn("space-y-4", role !== 'conductor' && 'hidden')}>
+            {(role === 'conductor' || role === 'admin') && (
+              <>
                 <Separator className="my-4" />
                 <FormField
                   control={form.control}
@@ -253,6 +269,11 @@ export function RegisterForm() {
                     </FormItem>
                   )}
                 />
+              </>
+            )}
+
+            {role === 'conductor' && (
+              <div className="space-y-4">
                 <FormField
                   control={form.control}
                   name="nationalId"
@@ -308,66 +329,69 @@ export function RegisterForm() {
                     </FormItem>
                   )}
                 />
-            </div>
+              </div>
+            )}
 
-            <div className={cn("space-y-4", role !== 'negocio' && 'hidden')}>
-                <Separator className="my-4" />
-                <FormField
-                  control={form.control}
-                  name="businessName"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Nombre del Negocio</FormLabel>
-                      <FormControl><Input placeholder="Mi Negocio" {...field} value={field.value ?? ''} /></FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="address"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Dirección</FormLabel>
-                      <FormControl><Input placeholder="Calle 123 # 45-67" {...field} value={field.value ?? ''} /></FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                 <FormField
-                  control={form.control}
-                  name="zone"
-                  render={({ field }) => (
-                    <FormItem>
-                        <FormLabel>Zona</FormLabel>
-                        <Select onValueChange={field.onChange} value={field.value} disabled={isLoadingZones}>
-                            <FormControl>
-                                <SelectTrigger>
-                                    <SelectValue placeholder="Selecciona una zona" />
-                                </SelectTrigger>
-                            </FormControl>
-                            <SelectContent>
-                                {zones?.map(zone => (
-                                    <SelectItem key={zone.id} value={zone.name}>{zone.name}</SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
+            {role === 'negocio' && (
+              <div className="space-y-4">
+                  <Separator className="my-4" />
+                  <FormField
+                    control={form.control}
+                    name="businessName"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Nombre del Negocio</FormLabel>
+                        <FormControl><Input placeholder="Mi Negocio" {...field} value={field.value ?? ''} /></FormControl>
                         <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="contactNumber"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Número de contacto</FormLabel>
-                      <FormControl><Input placeholder="3001234567" {...field} value={field.value ?? ''} /></FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-            </div>
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="address"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Dirección</FormLabel>
+                        <FormControl><Input placeholder="Calle 123 # 45-67" {...field} value={field.value ?? ''} /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="zone"
+                    render={({ field }) => (
+                      <FormItem>
+                          <FormLabel>Zona</FormLabel>
+                          <Select onValueChange={field.onChange} value={field.value} disabled={isLoadingZones}>
+                              <FormControl>
+                                  <SelectTrigger>
+                                      <SelectValue placeholder="Selecciona una zona" />
+                                  </SelectTrigger>
+                              </FormControl>
+                              <SelectContent>
+                                  {zones?.map(zone => (
+                                      <SelectItem key={zone.id} value={zone.name}>{zone.name}</SelectItem>
+                                  ))}
+                              </SelectContent>
+                          </Select>
+                          <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="contactNumber"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Número de contacto</FormLabel>
+                        <FormControl><Input placeholder="3001234567" {...field} value={field.value ?? ''} /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+              </div>
+            )}
             
             <Button type="submit" className="w-full !mt-6 text-lg font-semibold py-6" disabled={isSubmitting}>
               {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : 'Crear Cuenta'}
