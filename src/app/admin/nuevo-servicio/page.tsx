@@ -335,6 +335,7 @@ export default function NuevoServicioPage() {
             driverVehiclePlate: null,
             platformCommission: settings.platformCommission,
             gateFee: selectedBusiness.gateFee ?? settings.gateFee,
+            corporatePaidOut: false,
         };
 
         const taxiRequestsCollectionRef = collection(firestore, 'taxi_requests');
@@ -486,4 +487,5 @@ export default function NuevoServicioPage() {
     );
 }
 
+    
     

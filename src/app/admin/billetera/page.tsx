@@ -3,7 +3,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { useFirestore, addDocumentNonBlocking, updateDocumentNonBlocking, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, getDocs, query, where, serverTimestamp, doc, orderBy, limit, writeBatch, collectionGroup } from 'firebase/firestore';
+import { collection, getDocs, query, where, serverTimestamp, doc, orderBy, writeBatch, collectionGroup } from 'firebase/firestore';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -13,7 +13,7 @@ import { es } from 'date-fns/locale';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Loader2, PlusCircle, BellRing, Check, Banknote } from 'lucide-react';
+import { Loader2, PlusCircle, BellRing, Check, Banknote, Landmark, User, Calendar } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
@@ -31,6 +31,7 @@ import {
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { DataTablePagination } from '@/components/ui/data-table-pagination';
+import { Separator } from '@/components/ui/separator';
 
 
 // Helper to format currency
@@ -453,6 +454,281 @@ function BusinessesWallet() {
     );
 }
 
+// Component for Business Payment Requests
+function PaymentRequests() {
+    const firestore = useFirestore();
+    const { toast } = useToast();
+    const [isClient, setIsClient] = useState(false);
+
+    const pendingQuery = useMemoFirebase(() => 
+        firestore ? query(collection(firestore, 'payment_requests'), where('status', '==', 'pending'), orderBy('requestedAt', 'asc')) : null
+    , [firestore]);
+    const { data: pendingRequests, isLoading: isLoadingPending } = useCollection(pendingQuery);
+
+    const completedQuery = useMemoFirebase(() => 
+        firestore ? query(collection(firestore, 'payment_requests'), where('status', '==', 'completed'), orderBy('completedAt', 'desc')) : null
+    , [firestore]);
+    const { data: completedRequests, isLoading: isLoadingCompleted } = useCollection(completedQuery);
+
+    useEffect(() => { setIsClient(true) }, []);
+
+    const handleMarkAsPaid = (request: any) => {
+        if (!firestore) return;
+        const requestDocRef = doc(firestore, 'payment_requests', request.id);
+        updateDocumentNonBlocking(requestDocRef, {
+            status: 'completed',
+            completedAt: serverTimestamp(),
+        });
+        toast({
+            title: "Pago Completado",
+            description: `Se ha marcado como pagado el retiro de ${request.businessName}.`
+        })
+    }
+
+    return (
+        <Tabs defaultValue="pendientes" className="w-full">
+            <TabsList className="grid w-full grid-cols-2">
+                <TabsTrigger value="pendientes">Pendientes</TabsTrigger>
+                <TabsTrigger value="completadas">Completadas</TabsTrigger>
+            </TabsList>
+            <TabsContent value="pendientes">
+                <ScrollArea className="h-96 mt-4">
+                    <div className="space-y-4 pr-4">
+                        {isLoadingPending && <div className="text-center p-8"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></div>}
+                        {!isLoadingPending && pendingRequests?.length === 0 && <p className="text-center text-muted-foreground p-8">No hay solicitudes pendientes.</p>}
+                        {pendingRequests?.map(req => (
+                            <Card key={req.id}>
+                                <CardHeader className="flex flex-row justify-between items-start pb-2">
+                                    <div>
+                                        <CardTitle className="text-base">{req.businessName}</CardTitle>
+                                        <CardDescription>{isClient && req.requestedAt ? format(req.requestedAt.toDate(), "dd/MM/yyyy") : '...'}</CardDescription>
+                                    </div>
+                                    <p className="font-bold text-lg">{formatCurrency(req.amount)}</p>
+                                </CardHeader>
+                                <CardContent>
+                                    <div className="text-xs text-muted-foreground space-y-1 border rounded-md p-2 bg-muted/50">
+                                        <p className="flex items-center gap-2"><Landmark className="h-3 w-3" />{req.bankName} - {req.accountType}</p>
+                                        <p className="flex items-center gap-2"><User className="h-3 w-3" />{req.accountHolder}</p>
+                                        <p className="flex items-center gap-2"><Banknote className="h-3 w-3" />{req.bankAccount}</p>
+                                    </div>
+                                    <Button className="w-full mt-4" onClick={() => handleMarkAsPaid(req)}>
+                                        <Check className="mr-2 h-4 w-4" /> Marcar como Pagado
+                                    </Button>
+                                </CardContent>
+                            </Card>
+                        ))}
+                    </div>
+                </ScrollArea>
+            </TabsContent>
+            <TabsContent value="completadas">
+                 <ScrollArea className="h-96 mt-4">
+                    <div className="space-y-4 pr-4">
+                        {isLoadingCompleted && <div className="text-center p-8"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></div>}
+                        {!isLoadingCompleted && completedRequests?.length === 0 && <p className="text-center text-muted-foreground p-8">No hay solicitudes completadas.</p>}
+                        {completedRequests?.map(req => (
+                            <Card key={req.id} className="bg-muted/30">
+                                <CardHeader className="flex flex-row justify-between items-center p-4">
+                                     <div>
+                                        <p className="font-semibold">{req.businessName}</p>
+                                        <p className="text-xs text-muted-foreground">{isClient && req.completedAt ? format(req.completedAt.toDate(), "dd/MM/yyyy") : '...'}</p>
+                                    </div>
+                                    <p className="font-mono">{formatCurrency(req.amount)}</p>
+                                </CardHeader>
+                            </Card>
+                        ))}
+                    </div>
+                </ScrollArea>
+            </TabsContent>
+        </Tabs>
+    )
+}
+
+const payDriverSchema = z.object({
+  amount: z.coerce.number().positive("El monto debe ser positivo."),
+  description: z.string().min(3, "La descripción es obligatoria.").max(50, "Máximo 50 caracteres."),
+});
+
+
+// Component for Corporate Service Payments
+function CorporatePayments() {
+    const firestore = useFirestore();
+    const { toast } = useToast();
+    const [payingDriver, setPayingDriver] = useState<any | null>(null);
+    const [isSubmitting, setIsSubmitting] = useState(false);
+
+    const corporateServicesQuery = useMemoFirebase(() =>
+        firestore ? query(
+            collection(firestore, 'taxi_requests'), 
+            where('paymentMethod', '==', 'Corporativo'),
+            where('status', '==', 'completed'),
+            ) : null
+    , [firestore]);
+    const { data: corporateServices, isLoading } = useCollection(corporateServicesQuery);
+    
+    const unpaidServices = useMemo(() => corporateServices?.filter(s => !s.corporatePaidOut) || [], [corporateServices]);
+
+    const servicesByDriver = useMemo(() => {
+        return unpaidServices.reduce((acc, service) => {
+            if (!service.driverId) return acc;
+            if (!acc[service.driverId]) {
+                acc[service.driverId] = {
+                    driverId: service.driverId,
+                    driverName: service.driverName,
+                    licensePlate: service.driverVehiclePlate,
+                    services: [],
+                };
+            }
+            acc[service.driverId].services.push(service);
+            return acc;
+        }, {} as Record<string, { driverId: string, driverName: string, licensePlate: string, services: any[] }>);
+    }, [unpaidServices]);
+
+    const driversWithUnpaidServices = useMemo(() => Object.values(servicesByDriver), [servicesByDriver]);
+
+    const form = useForm<z.infer<typeof payDriverSchema>>({
+        resolver: zodResolver(payDriverSchema),
+    });
+
+    useEffect(() => {
+        if(payingDriver) {
+            form.reset({
+                amount: undefined,
+                description: `Pago ${payingDriver.services.length} servicios corporativos`
+            });
+        }
+    }, [payingDriver, form]);
+
+
+    const handlePayDriver = async (values: z.infer<typeof payDriverSchema>) => {
+        if (!firestore || !payingDriver) return;
+        setIsSubmitting(true);
+
+        try {
+            const batch = writeBatch(firestore);
+
+            const transactionRef = doc(collection(firestore, `taxi_drivers/${payingDriver.driverId}/transactions`));
+            batch.set(transactionRef, {
+                amount: values.amount,
+                description: values.description,
+                date: serverTimestamp(),
+            });
+
+            payingDriver.services.forEach((service: any) => {
+                const serviceRef = doc(firestore, 'taxi_requests', service.id);
+                batch.update(serviceRef, { corporatePaidOut: true });
+            });
+
+            await batch.commit();
+
+            toast({
+                title: "Pago Registrado",
+                description: `Se ha registrado el pago a ${payingDriver.driverName} por ${formatCurrency(values.amount)}.`
+            });
+            setPayingDriver(null);
+        } catch (error: any) {
+            console.error("Error paying driver:", error);
+            toast({
+                variant: 'destructive',
+                title: 'Error al Pagar',
+                description: error.message || 'No se pudo completar la operación.'
+            });
+        } finally {
+            setIsSubmitting(false);
+        }
+    }
+
+    return (
+         <div className="h-full flex flex-col">
+            <ScrollArea className="h-96">
+                <div className="space-y-2 pr-2">
+                    {isLoading && <div className="text-center p-8"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></div>}
+                    {!isLoading && driversWithUnpaidServices.length === 0 && <p className="text-center text-muted-foreground p-8">No hay servicios corporativos pendientes de pago.</p>}
+                    {driversWithUnpaidServices.map(driver => (
+                        <Card key={driver.driverId}>
+                            <CardContent className="p-3 flex justify-between items-center">
+                                <div>
+                                    <p className="font-semibold">{driver.driverName}</p>
+                                    <p className="text-sm text-muted-foreground">{driver.licensePlate}</p>
+                                </div>
+                                <div className="text-right">
+                                    <p className="font-bold">{driver.services.length} servicio(s)</p>
+                                    <Button variant="link" className="p-0 h-auto" onClick={() => setPayingDriver(driver)}>Pagar</Button>
+                                </div>
+                            </CardContent>
+                        </Card>
+                    ))}
+                </div>
+            </ScrollArea>
+             <Dialog open={!!payingDriver} onOpenChange={(open) => !open && setPayingDriver(null)}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Pagar a {payingDriver?.driverName}</DialogTitle>
+                        <DialogDescription>
+                           Registra el pago de los {payingDriver?.services.length} servicios corporativos. Esto agregará un crédito a su billetera.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <ScrollArea className="max-h-48 border rounded-md my-4">
+                        <Table>
+                            <TableHeader><TableRow><TableHead>Origen</TableHead><TableHead>Fecha</TableHead></TableRow></TableHeader>
+                            <TableBody>
+                                {payingDriver?.services.map((s:any) => (
+                                    <TableRow key={s.id}>
+                                        <TableCell>{s.pickupLocation}</TableCell>
+                                        <TableCell>{format(s.requestTime.toDate(), "dd/MM/yy")}</TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
+                    </ScrollArea>
+                     <Form {...form}>
+                        <form onSubmit={form.handleSubmit(handlePayDriver)} className="space-y-4 pt-4">
+                            <FormField
+                                control={form.control}
+                                name="amount"
+                                render={({ field }) => (
+                                    <FormItem>
+                                        <FormLabel>Monto a Pagar (COP)</FormLabel>
+                                        <FormControl>
+                                             <Input
+                                                type="number"
+                                                placeholder="Ej: 80000"
+                                                {...field}
+                                                onChange={e => field.onChange(e.target.value === '' ? undefined : +e.target.value)}
+                                                value={field.value ?? ''}
+                                            />
+                                        </FormControl>
+                                        <FormMessage />
+                                    </FormItem>
+                                )}
+                            />
+                            <FormField
+                                control={form.control}
+                                name="description"
+                                render={({ field }) => (
+                                    <FormItem>
+                                        <FormLabel>Descripción</FormLabel>
+                                        <FormControl>
+                                            <Input {...field} />
+                                        </FormControl>
+                                        <FormMessage />
+                                    </FormItem>
+                                )}
+                            />
+                            <DialogFooter className="!mt-6">
+                                <Button type="button" variant="outline" onClick={() => setPayingDriver(null)} disabled={isSubmitting}>Cancelar</Button>
+                                <Button type="submit" disabled={isSubmitting}>
+                                    {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                    Registrar Pago
+                                </Button>
+                            </DialogFooter>
+                        </form>
+                    </Form>
+                </DialogContent>
+            </Dialog>
+         </div>
+    );
+}
+
 export default function BilleteraPage() {
 
     return (
@@ -462,9 +738,10 @@ export default function BilleteraPage() {
                 <p className="text-muted-foreground">Gestión de saldos y transacciones de la plataforma.</p>
             </div>
             <Tabs defaultValue="conductores" className="flex-1 flex flex-col">
-                <TabsList className="grid w-full grid-cols-2">
-                    <TabsTrigger value="conductores">Conductores</TabsTrigger>
-                    <TabsTrigger value="porterias">Porterías</TabsTrigger>
+                <TabsList className="grid w-full grid-cols-3">
+                    <TabsTrigger value="conductores">Billetera Conductores</TabsTrigger>
+                    <TabsTrigger value="porterias">Billetera Porterías</TabsTrigger>
+                    <TabsTrigger value="pagos">Gestión de Pagos</TabsTrigger>
                 </TabsList>
                 <TabsContent value="conductores" className="flex-1 mt-4 overflow-hidden">
                     <Card className="h-full flex flex-col">
@@ -486,7 +763,31 @@ export default function BilleteraPage() {
                         </CardContent>
                     </Card>
                 </TabsContent>
+                 <TabsContent value="pagos" className="flex-1 mt-4 overflow-hidden">
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 h-full">
+                        <Card className="h-full flex flex-col">
+                            <CardHeader>
+                                <CardTitle>Pagos a Porterías</CardTitle>
+                                <CardDescription>Gestiona las solicitudes de pago de las porterías.</CardDescription>
+                            </CardHeader>
+                            <CardContent className="flex-1 flex flex-col overflow-hidden">
+                                <PaymentRequests />
+                            </CardContent>
+                        </Card>
+                         <Card className="h-full flex flex-col">
+                            <CardHeader>
+                                <CardTitle>Pagos a Conductores (Corporativo)</CardTitle>
+                                <CardDescription>Liquida los servicios corporativos a los conductores.</CardDescription>
+                            </CardHeader>
+                            <CardContent className="flex-1 flex flex-col overflow-hidden">
+                                <CorporatePayments />
+                            </CardContent>
+                        </Card>
+                    </div>
+                </TabsContent>
             </Tabs>
         </div>
     );
 }
+
+    
