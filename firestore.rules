@@ -20,8 +20,8 @@ service cloud.firestore {
 
     // --- Profile/Role Collection Rules ---
     match /admins/{userId} {
-      // Admins can read any admin profile, users can read their own.
-      allow read: if isAuth() && (request.auth.uid == userId || isAdmin());
+      // Any authenticated user can read role documents. This is crucial for the helper functions (isAdmin, etc.) to work reliably.
+      allow read: if isAuth();
       // Admins can update any admin profile, users can update their own.
       allow update: if isAuth() && (request.auth.uid == userId || isAdmin());
       // Only existing admins can create new admin accounts.
@@ -30,8 +30,8 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
     match /businesses/{userId} {
-      // Admins can read any business profile, users can read their own.
-      allow read: if isAuth() && (request.auth.uid == userId || isAdmin());
+      // Any authenticated user can read role documents.
+      allow read: if isAuth();
       // Admins can update any business profile, users can update their own.
       allow update: if isAuth() && (request.auth.uid == userId || isAdmin());
       // Any authenticated user can create a business profile (during signup).
@@ -48,8 +48,8 @@ service cloud.firestore {
     }
 
     match /taxi_drivers/{userId} {
-      // Admins can read any driver profile, users can read their own.
-      allow read: if isAuth() && (request.auth.uid == userId || isAdmin());
+      // Any authenticated user can read role documents.
+      allow read: if isAuth();
       // Admins can update any driver profile, users can update their own.
       allow update: if isAuth() && (request.auth.uid == userId || isAdmin());
       // Any authenticated user can create a driver profile (during signup).
