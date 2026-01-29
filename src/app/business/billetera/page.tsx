@@ -2,14 +2,13 @@
 
 import { useState, useMemo, useEffect } from 'react';
 import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, where, orderBy } from 'firebase/firestore';
+import { collection, query, where } from 'firebase/firestore';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { Loader2, Wallet } from 'lucide-react';
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { DataTablePagination } from '@/components/ui/data-table-pagination';
 
@@ -22,17 +21,16 @@ const formatCurrency = (value: number) => {
     }).format(value);
 };
 
-
 export default function BilleteraPage() {
     const { user } = useUser();
     const firestore = useFirestore();
     
+    // Simplified query without orderBy
     const servicesQuery = useMemoFirebase(() =>
         user ? query(
             collection(firestore, 'taxi_requests'),
             where('businessId', '==', user.uid),
-            where('status', '==', 'completed'),
-            orderBy('requestTime', 'desc')
+            where('status', '==', 'completed')
         ) : null,
         [user, firestore]
     );
@@ -46,25 +44,35 @@ export default function BilleteraPage() {
         setIsClient(true);
     }, []);
     
+    // Sort data on the client side
+    const sortedServices = useMemo(() => {
+        if (!completedServices) return [];
+        return [...completedServices].sort((a, b) => {
+            const timeA = a.requestTime?.toDate()?.getTime() || 0;
+            const timeB = b.requestTime?.toDate()?.getTime() || 0;
+            return timeB - timeA; // Descending order
+        });
+    }, [completedServices]);
+
     const balance = useMemo(() => {
         if (!completedServices) return 0;
-        return completedServices.reduce((acc, service) => acc + (service.gateFee || 0), 0);
+        // Use completedServices directly for calculation, sorting is just for display
+        return completedServices.reduce((acc, service) => acc + (service.gateFee || 900), 0); // Assuming 900 default if not present
     }, [completedServices]);
 
     const paginatedServices = useMemo(() => {
-        if (!completedServices) return [];
-        if (pageSize === -1) return completedServices;
+        if (pageSize === -1) return sortedServices;
         const start = pageIndex * pageSize;
         const end = start + pageSize;
-        return completedServices.slice(start, end);
-    }, [completedServices, pageIndex, pageSize]);
+        return sortedServices.slice(start, end);
+    }, [sortedServices, pageIndex, pageSize]);
 
     const pageCount = useMemo(() => {
-        if (!completedServices) return 0;
+        if (!sortedServices) return 0;
         if (pageSize === -1) return 1;
-        if (completedServices.length === 0) return 0;
-        return Math.ceil(completedServices.length / pageSize);
-    }, [completedServices, pageSize]);
+        if (sortedServices.length === 0) return 0;
+        return Math.ceil(sortedServices.length / pageSize);
+    }, [sortedServices, pageSize]);
 
     const canPreviousPage = pageIndex > 0;
     const canNextPage = pageIndex < pageCount - 1;
@@ -136,7 +144,7 @@ export default function BilleteraPage() {
                                             {isClient && req.requestTime ? format(req.requestTime.toDate(), 'dd/MM/yy hh:mm a', { locale: es }) : '...'}
                                         </TableCell>
                                         <TableCell className="text-right font-mono">
-                                            {formatCurrency(req.gateFee || 0)}
+                                            {formatCurrency(req.gateFee || 900)}
                                         </TableCell>
                                     </TableRow>
                                 )) : !isLoading && (
@@ -159,7 +167,7 @@ export default function BilleteraPage() {
                         nextPage={nextPage}
                         canPreviousPage={canPreviousPage}
                         canNextPage={canNextPage}
-                        totalRows={completedServices?.length || 0}
+                        totalRows={sortedServices?.length || 0}
                     />
                 </CardContent>
             </Card>
