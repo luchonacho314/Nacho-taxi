@@ -29,15 +29,25 @@ service cloud.firestore {
       // Only admins can delete other admin accounts.
       allow delete: if isAdmin();
     }
-    match /businesses/{userId} {
+    match /businesses/{businessId} {
       // Any authenticated user can read role documents.
       allow read: if isAuth();
       // Admins can update any business profile, users can update their own.
-      allow update: if isAuth() && (request.auth.uid == userId || isAdmin());
+      allow update: if isAuth() && (request.auth.uid == businessId || isAdmin());
       // Any authenticated user can create their own business profile (during signup).
-      allow create: if isAuth() && request.auth.uid == userId;
+      allow create: if isAuth() && request.auth.uid == businessId;
       // Only admins can delete business accounts.
       allow delete: if isAdmin();
+      
+      // --- Subcollection for Payment Requests ---
+      match /payment_requests/{paymentRequestId} {
+        // Business user can create their own requests
+        allow create: if request.auth.uid == businessId;
+        // An admin can read any request. A business can only read their own requests.
+        allow read: if request.auth.uid == businessId || isAdmin();
+        // Only an administrator can update a payment request (e.g., to mark it as completed).
+        allow update: if isAdmin();
+      }
     }
     match /taxi_drivers/{userId} {
       // Any authenticated user can read role documents.
@@ -92,19 +102,6 @@ service cloud.firestore {
        );
     }
     
-    // --- Payment Requests ---
-    match /payment_requests/{paymentRequestId} {
-      // CREATE: A business can create a payment request for themselves.
-      allow create: if isBusiness() && request.resource.data.businessId == request.auth.uid;
-      
-      // UPDATE: Only an administrator can update a payment request (e.g., to mark it as completed).
-      allow update: if isAdmin();
-      
-      // READ: An admin can read any request. A business can only read their own requests.
-      // For list operations, this means a business's query MUST include a `where('businessId', '==', auth.uid)` clause.
-      allow read: if isAdmin() || (isBusiness() && resource.data.businessId == request.auth.uid);
-    }
-
     // --- Admin-Mananged & Public Data ---
     match /zones/{zoneId} {
       allow read: if isAuth();

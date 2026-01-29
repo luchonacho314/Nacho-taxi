@@ -73,7 +73,7 @@ function DriversWallet() {
         defaultValues: {
             type: 'credit',
             amount: undefined,
-            description: "",
+            description: "Ajuste manual",
         },
     });
 
@@ -461,20 +461,31 @@ function PaymentRequests() {
     const [isClient, setIsClient] = useState(false);
 
     const pendingQuery = useMemoFirebase(() => 
-        firestore ? query(collection(firestore, 'payment_requests'), where('status', '==', 'pending'), orderBy('requestedAt', 'asc')) : null
+        firestore ? query(collectionGroup(firestore, 'payment_requests'), where('status', '==', 'pending')) : null
     , [firestore]);
     const { data: pendingRequests, isLoading: isLoadingPending } = useCollection(pendingQuery);
 
     const completedQuery = useMemoFirebase(() => 
-        firestore ? query(collection(firestore, 'payment_requests'), where('status', '==', 'completed'), orderBy('completedAt', 'desc')) : null
+        firestore ? query(collectionGroup(firestore, 'payment_requests'), where('status', '==', 'completed')) : null
     , [firestore]);
     const { data: completedRequests, isLoading: isLoadingCompleted } = useCollection(completedQuery);
+    
+    const sortedPendingRequests = useMemo(() => {
+        if (!pendingRequests) return [];
+        return [...pendingRequests].sort((a, b) => (a.requestedAt?.toDate()?.getTime() || 0) - (b.requestedAt?.toDate()?.getTime() || 0));
+    }, [pendingRequests]);
+
+    const sortedCompletedRequests = useMemo(() => {
+        if (!completedRequests) return [];
+        return [...completedRequests].sort((a, b) => (b.completedAt?.toDate()?.getTime() || 0) - (a.completedAt?.toDate()?.getTime() || 0));
+    }, [completedRequests]);
+
 
     useEffect(() => { setIsClient(true) }, []);
 
     const handleMarkAsPaid = (request: any) => {
         if (!firestore) return;
-        const requestDocRef = doc(firestore, 'payment_requests', request.id);
+        const requestDocRef = doc(firestore, 'businesses', request.businessId, 'payment_requests', request.id);
         updateDocumentNonBlocking(requestDocRef, {
             status: 'completed',
             completedAt: serverTimestamp(),
@@ -495,8 +506,8 @@ function PaymentRequests() {
                 <ScrollArea className="h-96 mt-4">
                     <div className="space-y-4 pr-4">
                         {isLoadingPending && <div className="text-center p-8"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></div>}
-                        {!isLoadingPending && pendingRequests?.length === 0 && <p className="text-center text-muted-foreground p-8">No hay solicitudes pendientes.</p>}
-                        {pendingRequests?.map(req => (
+                        {!isLoadingPending && sortedPendingRequests?.length === 0 && <p className="text-center text-muted-foreground p-8">No hay solicitudes pendientes.</p>}
+                        {sortedPendingRequests?.map(req => (
                             <Card key={req.id}>
                                 <CardHeader className="flex flex-row justify-between items-start pb-2">
                                     <div>
@@ -524,8 +535,8 @@ function PaymentRequests() {
                  <ScrollArea className="h-96 mt-4">
                     <div className="space-y-4 pr-4">
                         {isLoadingCompleted && <div className="text-center p-8"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></div>}
-                        {!isLoadingCompleted && completedRequests?.length === 0 && <p className="text-center text-muted-foreground p-8">No hay solicitudes completadas.</p>}
-                        {completedRequests?.map(req => (
+                        {!isLoadingCompleted && sortedCompletedRequests?.length === 0 && <p className="text-center text-muted-foreground p-8">No hay solicitudes completadas.</p>}
+                        {sortedCompletedRequests?.map(req => (
                             <Card key={req.id} className="bg-muted/30">
                                 <CardHeader className="flex flex-row justify-between items-center p-4">
                                      <div>
@@ -789,5 +800,3 @@ export default function BilleteraPage() {
         </div>
     );
 }
-
-    

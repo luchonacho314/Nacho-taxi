@@ -57,8 +57,7 @@ export default function BilleteraPage() {
     // Fetch pending payment requests to disable button if one exists
     const pendingRequestsQuery = useMemoFirebase(() =>
         user ? query(
-            collection(firestore, 'payment_requests'),
-            where('businessId', '==', user.uid),
+            collection(firestore, 'businesses', user.uid, 'payment_requests'),
             where('status', '==', 'pending')
         ) : null,
         [user, firestore]
@@ -135,7 +134,7 @@ export default function BilleteraPage() {
             accountType: businessData.accountType || 'N/A',
         };
 
-        const paymentRequestsColRef = collection(firestore, 'payment_requests');
+        const paymentRequestsColRef = collection(firestore, 'businesses', user.uid, 'payment_requests');
         addDocumentNonBlocking(paymentRequestsColRef, paymentRequest)
             .then(() => {
                 toast({

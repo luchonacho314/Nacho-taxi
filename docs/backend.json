@@ -207,6 +207,14 @@
         }
       },
       {
+        "path": "/businesses/{businessId}/payment_requests/{paymentRequestId}",
+        "definition": {
+          "entityName": "PaymentRequest",
+          "schema": { "$ref": "#/backend/entities/PaymentRequest" },
+          "description": "Stores payment requests from businesses as a subcollection."
+        }
+      },
+      {
         "path": "/taxi_drivers/{taxiDriverId}",
         "definition": {
           "entityName": "TaxiDriver",
@@ -269,18 +277,8 @@
           "schema": { "$ref": "#/backend/entities/PlatformSettings" },
           "description": "Stores global platform settings. Should only contain one document (e.g., with id 'main')."
         }
-      },
-      {
-        "path": "/payment_requests/{paymentRequestId}",
-        "definition": {
-            "entityName": "PaymentRequest",
-            "schema": { "$ref": "#/backend/entities/PaymentRequest" },
-            "description": "Stores payment requests from businesses."
-        }
       }
     ],
     "reasoning": "The Firestore structure has been flattened to support efficient, real-time querying. A single root-level `/taxi_requests` collection is used for drivers to query available jobs across all businesses. Admins are stored in a root-level `/admins` collection to easily verify administrative privileges. Driver-specific and business-specific data are stored in their respective root-level collections, keyed by user ID for secure access. A new `/notifications` collection is added for admins to broadcast messages. A `/zones` collection is added for admins to manage operational zones. A `/platform_settings` collection is added for admins to manage global settings like commissions."
   }
 }
-
-    
