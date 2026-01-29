@@ -20,12 +20,12 @@ service cloud.firestore {
 
     // --- Profile/Role Collection Rules ---
     match /admins/{userId} {
-      // Any authenticated user can read role documents. This is crucial for the helper functions (isAdmin, etc.) to work reliably.
+      // Any authenticated user can read role documents to allow role checks.
       allow read: if isAuth();
+      // ONLY Admins can create new admins.
+      allow create: if isAdmin();
       // Admins can update any admin profile, users can update their own.
       allow update: if isAuth() && (request.auth.uid == userId || isAdmin());
-      // A user can create their own admin profile.
-      allow create: if isAuth() && request.auth.uid == userId;
       // Only admins can delete other admin accounts.
       allow delete: if isAdmin();
     }
@@ -34,33 +34,32 @@ service cloud.firestore {
       allow read: if isAuth();
       // Admins can update any business profile, users can update their own.
       allow update: if isAuth() && (request.auth.uid == userId || isAdmin());
-      // Any authenticated user can create a business profile (during signup).
-      allow create: if isAuth();
+      // Any authenticated user can create their own business profile (during signup).
+      allow create: if isAuth() && request.auth.uid == userId;
       // Only admins can delete business accounts.
       allow delete: if isAdmin();
     }
-    
-    match /businesses/{businessId}/payout_requests/{payoutRequestId} {
-        // Business can create and read their own requests. Admins can read any request.
-        allow read: if (isBusiness() && request.auth.uid == businessId) || isAdmin();
-        // Business can create their own requests.
-        allow create: if isBusiness() && request.auth.uid == businessId;
-        // Admin can update a request to mark as paid.
-        allow update: if isAdmin();
-    }
-
     match /taxi_drivers/{userId} {
       // Any authenticated user can read role documents.
       allow read: if isAuth();
       // Admins can update any driver profile, users can update their own.
       allow update: if isAuth() && (request.auth.uid == userId || isAdmin());
-      // Any authenticated user can create a driver profile (during signup).
-      allow create: if isAuth();
+      // Any authenticated user can create their own driver profile (during signup).
+      allow create: if isAuth() && request.auth.uid == userId;
       // Only admins can delete driver accounts.
       allow delete: if isAdmin();
     }
     
-    // Driver subcollections
+    // --- Subcollections ---
+    match /businesses/{businessId}/payout_requests/{payoutRequestId} {
+        // Business can create and read their own requests.
+        allow create: if isBusiness() && request.auth.uid == businessId;
+        // Admins can read any request via collection group queries.
+        // A business can read its own requests directly.
+        allow read: if isAdmin() || (isBusiness() && request.auth.uid == businessId);
+        // Admin can update a request to mark as paid.
+        allow update: if isAdmin();
+    }
     match /taxi_drivers/{userId}/transactions/{transactionId} {
        // A driver can only read their own transactions. Admins can read any.
        allow read: if (isAuth() && request.auth.uid == userId) || isAdmin();
@@ -77,7 +76,6 @@ service cloud.firestore {
     // --- Taxi Requests ---
     match /taxi_requests/{requestId} {
       allow create: if isBusiness() || isAdmin();
-      
       allow update: if isAuth() && (
         (isBusiness() && resource.data.businessId == request.auth.uid) ||
         (isDriver() && (
@@ -86,10 +84,6 @@ service cloud.firestore {
         )) ||
         isAdmin()
       );
-
-      // Business users can read their own requests, regardless of status.
-      // Drivers can read any pending request, or any request assigned to them.
-      // Admins can read anything.
       allow read: if isAdmin() ||
                    (isBusiness() && request.auth.uid == resource.data.businessId) ||
                    (isDriver() && (request.auth.uid == resource.data.driverId || resource.data.status == 'pending'));
@@ -104,7 +98,7 @@ service cloud.firestore {
        );
     }
     
-    // --- Publicly Readable Data ---
+    // --- Admin-Mananged & Public Data ---
     match /zones/{zoneId} {
       allow read: if isAuth();
       allow write: if isAdmin();
@@ -117,11 +111,12 @@ service cloud.firestore {
       allow read: if isAuth();
       allow write: if isAdmin();
     }
-
-    // --- Wildcard Fallback for any other top-level collection ---
-    // This is a safety net. It's better to have explicit rules.
-    match /{collection}/{docId} {
-      allow read, write: if isAdmin();
+    
+    // --- Collection Group Query Rules ---
+    // This rule is needed to allow admins to query the 'payout_requests' collection group
+    // from the admin panel.
+    match /{path=**}/payout_requests/{payoutRequestId} {
+      allow read, update: if isAdmin();
     }
   }
 }

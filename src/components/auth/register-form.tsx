@@ -36,7 +36,7 @@ import { Separator } from "@/components/ui/separator";
 const formSchema = z.object({
   email: z.string().email({ message: "Por favor, introduce un correo electrónico válido." }),
   password: z.string().min(6, { message: "La contraseña debe tener al menos 6 caracteres." }),
-  role: z.enum(["conductor", "negocio", "admin"], {
+  role: z.enum(["conductor", "negocio"], {
     required_error: "Debes seleccionar un tipo de cuenta.",
   }),
   fullName: z.string().optional(),
@@ -80,11 +80,6 @@ const formSchema = z.object({
             ctx.addIssue({ code: z.ZodIssueCode.custom, message: "El número de contacto es obligatorio.", path: ['contactNumber'] });
         }
     }
-    if (data.role === 'admin') {
-      if (!data.fullName) {
-          ctx.addIssue({ code: z.ZodIssueCode.custom, message: "El nombre completo es obligatorio.", path: ['fullName'] });
-      }
-  }
 });
 
 
@@ -157,16 +152,6 @@ export function RegisterForm() {
             createdAt: serverTimestamp(),
         };
         setDocumentNonBlocking(businessDocRef, businessData, {});
-      } else if (values.role === 'admin') {
-        const adminDocRef = doc(firestore, `admins/${user.uid}`);
-        const adminData = {
-          id: user.uid,
-          email: email,
-          name: values.fullName,
-          role: 'admin',
-          createdAt: serverTimestamp(),
-        };
-        setDocumentNonBlocking(adminDocRef, adminData, {});
       }
       
       toast({
@@ -247,7 +232,6 @@ export function RegisterForm() {
                     <SelectContent>
                       <SelectItem value="conductor">Conductor</SelectItem>
                       <SelectItem value="negocio">Portería o Negocio</SelectItem>
-                      <SelectItem value="admin">Administrador</SelectItem>
                     </SelectContent>
                   </Select>
                   <FormMessage />
@@ -255,7 +239,7 @@ export function RegisterForm() {
               )}
             />
 
-            {(role === 'conductor' || role === 'admin') && (
+            {role === 'conductor' && (
               <>
                 <Separator className="my-4" />
                 <FormField
