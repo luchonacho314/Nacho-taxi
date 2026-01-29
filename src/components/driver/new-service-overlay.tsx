@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect, useRef, useMemo } from 'react';
@@ -141,49 +142,15 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
 
   if (!service) return null;
 
-  const isPending = service.status === 'pending';
+  // This component no longer handles 'pending' state, it is handled by AvailableServices.
+  // We only render for active services.
   const isActive = ['accepted', 'arrived', 'started'].includes(service.status);
+
+  if (!isActive) return null;
 
   return (
     <div className="fixed inset-0 z-[100] bg-black/80 flex items-center justify-center p-4 animate-in fade-in duration-300">
-      <audio ref={audioRef} src="https://cdn.pixabay.com/download/audio/2022/02/22/audio_2d7957434a.mp3" loop preload="auto" />
       
-      {isPending && (
-        <Card className="w-full max-w-sm shadow-2xl border-4 border-primary relative overflow-hidden">
-            <div 
-                className="absolute top-0 left-0 h-2 bg-primary transition-all duration-100" 
-                style={{ width: `${progress}%` }}
-            />
-            <CardHeader className="text-center pt-8">
-                <MapPin className="h-10 w-10 mx-auto text-primary" />
-                <CardTitle className="text-2xl font-bold font-headline">{service.businessName}</CardTitle>
-                <CardDescription className="text-lg">{service.pickupLocation}</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-                <div className="flex justify-around items-center text-center">
-                     <div>
-                        <p className="text-sm text-muted-foreground">Paga con</p>
-                        <p className="font-bold text-lg uppercase text-primary">{service.paymentMethod}</p>
-                     </div>
-                     <div>
-                        <p className="text-sm text-muted-foreground">Solicitado</p>
-                        <p className="font-bold text-lg">{service.requestTime ? formatDistanceToNow(service.requestTime.toDate(), { locale: es, addSuffix: false }) : 'Ahora'}</p>
-                     </div>
-                </div>
-              
-                <div className="flex gap-4 pt-4">
-                    <Button variant="destructive" size="lg" className="flex-1" onClick={() => onReject(service.id)}>
-                        <X className="h-6 w-6" />
-                    </Button>
-                    <Button size="lg" className="flex-1" onClick={() => onAccept(service)}>
-                        <Zap className="h-6 w-6" />
-                    </Button>
-                </div>
-            </CardContent>
-        </Card>
-      )}
-
-      {isActive && (
         <Card className="w-full max-w-sm shadow-2xl border-4 border-primary">
             <CardHeader>
                 <CardTitle className="text-primary">Servicio en Curso</CardTitle>
@@ -262,7 +229,6 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
                 )}
             </CardContent>
         </Card>
-      )}
 
     </div>
   );

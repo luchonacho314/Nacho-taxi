@@ -19,8 +19,7 @@ import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, A
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from '@/lib/utils';
 import { NewServiceOverlay } from '@/components/driver/new-service-overlay';
-import { formatDistanceToNow } from 'date-fns';
-import { es } from 'date-fns/locale';
+import { AvailableServices } from '@/components/driver/available-services';
 
 
 export default function DashboardPage() {
@@ -49,13 +48,6 @@ export default function DashboardPage() {
     const [activeService, setActiveService] = useState<any | null>(null);
     const [availableServices, setAvailableServices] = useState<any[]>([]);
     const [isLoadingServices, setIsLoadingServices] = useState(true);
-    const [rejectedServiceIds, setRejectedServiceIds] = useState<string[]>([]);
-
-    // Logic to determine what to show in the overlay
-    const serviceToDisplay = useMemo(() => {
-        if (activeService) return activeService;
-        return availableServices.find(s => !rejectedServiceIds.includes(s.id));
-    }, [activeService, availableServices, rejectedServiceIds]);
     
     // Effect to set initial state from driverData
     useEffect(() => {
@@ -83,6 +75,7 @@ export default function DashboardPage() {
             if (!snapshot.empty) {
                 const service = { id: snapshot.docs[0].id, ...snapshot.docs[0].data() };
                 setActiveService(service);
+                 setAvailableServices([]); // Clear available services when one becomes active
             } else {
                 setActiveService(null);
             }
@@ -117,8 +110,6 @@ export default function DashboardPage() {
         const unsubscribe = onSnapshot(q, (snapshot) => {
             const servicesInZone = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
             setAvailableServices(servicesInZone);
-            // Every time new services are fetched, reset the rejected list
-            setRejectedServiceIds([]); 
             setIsLoadingServices(false);
         }, (error) => {
             console.error("Error listening to available services: ", error);
@@ -273,35 +264,10 @@ export default function DashboardPage() {
         }
     };
     
-    // Handlers for Overlay
-    const handleAcceptService = (service: any) => {
-      if (!user || !firestore || !driverData) {
-          toast({ variant: 'destructive', title: 'Error', description: 'No se pudo aceptar el servicio. Falta información del conductor.' });
-          return;
-      }
-
-      const requestDocRef = doc(firestore, 'taxi_requests', service.id);
-      updateDocumentNonBlocking(requestDocRef, {
-          status: 'accepted',
-          driverId: user.uid,
-          driverName: driverData.name,
-          driverVehiclePlate: driverData.licensePlate
-      });
-      
-      toast({
-          title: '¡Servicio Aceptado!',
-          description: `Dirígete a ${service.pickupLocation}.`,
-      });
-    };
-
-    const handleRejectService = (serviceId: string) => {
-      setRejectedServiceIds(prev => [...prev, serviceId]);
-    };
-
     const updateStatus = (serviceId: string, status: 'arrived' | 'started' | 'completed' | 'cancelled') => {
         if (!firestore || !user) return;
         
-        const service = serviceToDisplay; 
+        const service = activeService; 
         if (!service) return;
 
         const requestDocRef = doc(firestore, 'taxi_requests', serviceId);
@@ -452,19 +418,13 @@ export default function DashboardPage() {
                         </CardContent>
                     </Card>
                     
-                    {isTurnoActive && !serviceToDisplay && (
-                         <div className="space-y-4 pt-6 border-t">
-                            <h3 className="font-semibold text-lg px-1">Esperando Servicios...</h3>
-                             <Card className="bg-transparent border-dashed">
-                                <CardContent className="p-6 text-center">
-                                    {isLoadingServices ? (
-                                        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground mx-auto" />
-                                    ) : (
-                                        <p className="text-muted-foreground">No hay servicios disponibles en tu zona en este momento.</p>
-                                    )}
-                                </CardContent>
-                            </Card>
-                         </div>
+                   {/* Show available services list if turno is active and no service is currently active */}
+                    {isTurnoActive && !activeService && (
+                        <AvailableServices 
+                            services={availableServices}
+                            isLoading={isLoadingServices}
+                            driverData={driverData}
+                        />
                     )}
 
                     {!isTurnoActive && (
@@ -473,13 +433,13 @@ export default function DashboardPage() {
                 </main>
 
 
-                {/* --- OVERLAY LOGIC --- */}
-                {serviceToDisplay && (
+                {/* OVERLAY for ACTIVE service */}
+                {activeService && (
                   <NewServiceOverlay
-                    service={serviceToDisplay}
+                    service={activeService}
                     driverData={driverData}
-                    onAccept={handleAcceptService}
-                    onReject={handleRejectService}
+                    onAccept={() => {}} // Not used for active services
+                    onReject={() => {}} // Not used for active services
                     onUpdateStatus={updateStatus}
                   />
                 )}
