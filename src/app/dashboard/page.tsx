@@ -3,19 +3,16 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Link from 'next/link';
-import { MapPin, LogOut, Moon, Sun, Menu, User, Wallet, History, MessageSquare, Loader2 } from 'lucide-react';
+import { MapPin, Loader2 } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 import { useUser, useFirestore, useDoc, useMemoFirebase, updateDocumentNonBlocking, useCollection, addDocumentNonBlocking } from '@/firebase';
 import { doc, collection, query, where, getDocs, onSnapshot, serverTimestamp, limit } from 'firebase/firestore';
-import { redirect } from 'next/navigation';
 import { getMessaging, getToken } from 'firebase/messaging';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
-import { MobileFrame } from '@/components/ui/mobile-frame';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/components/ui/alert-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from '@/lib/utils';
@@ -23,7 +20,7 @@ import { NewServiceOverlay } from '@/components/driver/new-service-overlay';
 
 
 export default function DashboardPage() {
-    const { user, isUserLoading } = useUser();
+    const { user } = useUser();
     const firestore = useFirestore();
     const { toast } = useToast();
 
@@ -36,7 +33,6 @@ export default function DashboardPage() {
     const { data: zones, isLoading: isLoadingZones } = useCollection(zonesQuery);
 
 
-    const [isDarkMode, setIsDarkMode] = useState(false);
     const [isTurnoActive, setIsTurnoActive] = useState(false);
     const [selectedZone, setSelectedZone] = useState<string | undefined>(undefined);
     const [queuePosition, setQueuePosition] = useState(0);
@@ -194,29 +190,6 @@ export default function DashboardPage() {
         setPendingService(nextService || null);
     }, [allPendingServicesInZone, rejectedServiceIds]);
 
-
-    const toggleDarkMode = useCallback(() => {
-      setIsDarkMode(prev => {
-          const newIsDark = !prev;
-          if (newIsDark) {
-              document.documentElement.classList.add('dark');
-              localStorage.setItem('darkMode', 'true');
-          } else {
-              document.documentElement.classList.remove('dark');
-              localStorage.setItem('darkMode', 'false');
-          }
-          return newIsDark;
-      });
-    }, []);
-
-    useEffect(() => {
-      const isDark = localStorage.getItem('darkMode') === 'true';
-      if (isDark) {
-        document.documentElement.classList.add('dark');
-      }
-      setIsDarkMode(isDark);
-    }, []);
-    
     useEffect(() => {
         if (!isTurnoActive || !selectedZone || !firestore || !user) {
             setQueuePosition(0);
@@ -419,173 +392,144 @@ export default function DashboardPage() {
         }
     };
 
-    if (isUserLoading || isLoadingDriver) {
+    if (isLoadingDriver) {
         return (
-             <div className="flex min-h-screen w-full items-center justify-center bg-zinc-100 dark:bg-zinc-950 p-4">
+             <div className="flex h-full items-center justify-center">
                 <Loader2 className="h-8 w-8 animate-spin" />
             </div>
         )
     }
-
-    if (!user) {
-        redirect('/login');
-    }
   
     return (
-        <div className="flex min-h-screen w-full items-center justify-center bg-zinc-100 dark:bg-zinc-950 p-4">
-        <MobileFrame>
-                <div className="relative flex h-full w-full flex-col">
-                <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between border-b bg-card px-4">
-                    <div>
+        <div className="relative h-full">
+            <div className="p-4 md:p-6 space-y-6">
+                <div className="flex justify-between items-center">
                     <div className="inline-block rounded-full border-2 border-double border-foreground px-3 py-1">
                         <h1 className="text-lg font-semibold font-headline leading-none">{driverData?.licensePlate || '...'}</h1>
                     </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                         <Button
-                            variant={isTurnoActive ? "ghost" : "outline"}
-                            size="sm"
-                            onClick={() => handleTurnoChange(!isTurnoActive)}
-                            className={cn(
-                                "font-semibold",
-                                isTurnoActive && "text-primary hover:text-primary hover:bg-primary/10"
-                            )}
-                        >
-                            {isTurnoActive ? 'EN LÍNEA' : 'INACTIVO'}
-                        </Button>
-                        <DropdownMenu>
-                            <DropdownMenuTrigger asChild><Button variant="ghost" size="icon"><Menu className="h-5 w-5" /><span className="sr-only">Abrir menú</span></Button></DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                            <DropdownMenuLabel>Mi Cuenta</DropdownMenuLabel>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem asChild><Link href="/dashboard/profile"><User className="mr-2 h-4 w-4" /><span>Perfil</span></Link></DropdownMenuItem>
-                            <DropdownMenuItem asChild><Link href="/dashboard/wallet"><Wallet className="mr-2 h-4 w-4" /><span>Billetera</span></Link></DropdownMenuItem>
-                            <DropdownMenuItem asChild><Link href="/dashboard/history"><History className="mr-2 h-4 w-4" /><span>Historial</span></Link></DropdownMenuItem>
-                            <DropdownMenuItem asChild><Link href="/dashboard/messages"><MessageSquare className="mr-2 h-4 w-4" /><span>Mensajes</span></Link></DropdownMenuItem>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem onClick={toggleDarkMode}>{isDarkMode ? <Sun className="mr-2 h-4 w-4" /> : <Moon className="mr-2 h-4 w-4" />}<span>{isDarkMode ? 'Modo Claro' : 'Modo Oscuro'}</span></DropdownMenuItem>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem asChild><Link href="/login"><LogOut className="mr-2 h-4 w-4" /><span>Cerrar Sesión</span></Link></DropdownMenuItem>
-                            </DropdownMenuContent>
-                        </DropdownMenu>
-                    </div>
-                </header>
+                    <Button
+                        variant={isTurnoActive ? "ghost" : "outline"}
+                        size="sm"
+                        onClick={() => handleTurnoChange(!isTurnoActive)}
+                        className={cn(
+                            "font-semibold",
+                            isTurnoActive && "text-primary hover:text-primary hover:bg-primary/10"
+                        )}
+                    >
+                        {isTurnoActive ? 'EN LÍNEA' : 'INACTIVO'}
+                    </Button>
+                </div>
 
-                <main className="flex-1 overflow-y-auto p-4 space-y-6">
-                    {cancelledByUserService && (
-                        <Card className="bg-destructive/10 border-destructive shadow-sm flex flex-col">
-                            <CardContent className="flex-grow flex flex-col items-center justify-center space-y-2 p-4 text-center">
-                                <p className="text-lg font-semibold text-destructive">Cancelado por Usuario</p>
-                            </CardContent>
-                        </Card>
-                    )}
-                    <Card className="w-full border-none shadow-none p-0">
-                        <CardHeader className="px-0">
-                            <CardTitle className="text-xl font-headline">Control de Turno</CardTitle>
-                        </CardHeader>
-                        <CardContent className="grid gap-6 px-0">
-                            <div className="flex items-center justify-between rounded-lg border-4 border-primary p-4">
-                                <div className="flex items-center space-x-3">
-                                    <span className="relative flex h-3 w-3">
-                                    {isTurnoActive && <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>}
-                                    <span className={`relative inline-flex rounded-full h-3 w-3 ${isTurnoActive ? 'bg-primary' : 'bg-muted-foreground'}`}></span>
-                                    </span>
-                                    {isTurnoActive ? (
-                                        <div>
-                                            <p className="text-xs text-muted-foreground">ZONA ACTUAL</p>
-                                            <p className="text-lg font-bold">{selectedZone}</p>
-                                        </div>
-                                    ) : (
-                                    <p className="font-medium">Fuera de línea</p>
-                                    )}
-                                </div>
-                                {isTurnoActive && queuePosition > 0 && (
-                                     <div className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-foreground bg-primary text-primary-foreground">
-                                        <p className="text-2xl font-bold">{queuePosition}</p>
-                                    </div>
-                                )}
-                            </div>
-                            
-                            <Separator />
-                            
-                            <div className="grid gap-2">
-                            <Label htmlFor="zone-select" className="flex items-center gap-2 text-base"><MapPin className="text-muted-foreground" /><span>Zona de Trabajo</span></Label>
-                            <Select
-                                value={selectedZone}
-                                onValueChange={handleZoneChange}
-                                disabled={isLoadingZones}
-                            >
-                                <SelectTrigger id="zone-select" className="border-primary border-2">
-                                    <SelectValue placeholder="Selecciona una zona..." />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {isLoadingZones && <SelectItem value="loading" disabled>Cargando zonas...</SelectItem>}
-                                    {zones?.map((zone: any) => (
-                                        <SelectItem key={zone.id} value={zone.name}>
-                                            {zone.name}
-                                        </SelectItem>
-                                    ))}
-                                    {!isLoadingZones && zones?.length === 0 && (
-                                        <div className="p-2 text-center text-sm text-muted-foreground">
-                                            No hay zonas creadas.
-                                        </div>
-                                    )}
-                                </SelectContent>
-                            </Select>
-                            </div>
+                {cancelledByUserService && (
+                    <Card className="bg-destructive/10 border-destructive shadow-sm flex flex-col">
+                        <CardContent className="flex-grow flex flex-col items-center justify-center space-y-2 p-4 text-center">
+                            <p className="text-lg font-semibold text-destructive">Cancelado por Usuario</p>
                         </CardContent>
                     </Card>
-                    
-                    {isTurnoActive && !activeService && !pendingService && !isLoadingServices && (
-                        <Card className="bg-transparent border-dashed mt-6">
-                            <CardContent className="p-6 text-center">
-                                <p className="text-muted-foreground">Esperando nuevos servicios en tu zona...</p>
-                            </CardContent>
-                        </Card>
-                    )}
-
-                    {!isTurnoActive && (
-                         <p className="text-sm text-center text-muted-foreground py-8">Activa tu turno para ver servicios disponibles.</p>
-                    )}
-                </main>
-
-                {(activeService || pendingService) && (
-                  <NewServiceOverlay
-                    service={activeService || pendingService}
-                    driverData={driverData}
-                    onAccept={handleAcceptService}
-                    onReject={handleRejectService}
-                    onUpdateStatus={updateStatus}
-                  />
+                )}
+                <Card className="w-full">
+                    <CardHeader>
+                        <CardTitle className="text-xl font-headline">Control de Turno</CardTitle>
+                    </CardHeader>
+                    <CardContent className="grid gap-6">
+                        <div className="flex items-center justify-between rounded-lg border-4 border-primary p-4">
+                            <div className="flex items-center space-x-3">
+                                <span className="relative flex h-3 w-3">
+                                {isTurnoActive && <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>}
+                                <span className={`relative inline-flex rounded-full h-3 w-3 ${isTurnoActive ? 'bg-primary' : 'bg-muted-foreground'}`}></span>
+                                </span>
+                                {isTurnoActive ? (
+                                    <div>
+                                        <p className="text-xs text-muted-foreground">ZONA ACTUAL</p>
+                                        <p className="text-lg font-bold">{selectedZone}</p>
+                                    </div>
+                                ) : (
+                                <p className="font-medium">Fuera de línea</p>
+                                )}
+                            </div>
+                            {isTurnoActive && queuePosition > 0 && (
+                                 <div className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-foreground bg-primary text-primary-foreground">
+                                    <p className="text-2xl font-bold">{queuePosition}</p>
+                                </div>
+                            )}
+                        </div>
+                        
+                        <Separator />
+                        
+                        <div className="grid gap-2">
+                        <Label htmlFor="zone-select" className="flex items-center gap-2 text-base"><MapPin className="text-muted-foreground" /><span>Zona de Trabajo</span></Label>
+                        <Select
+                            value={selectedZone}
+                            onValueChange={handleZoneChange}
+                            disabled={isLoadingZones}
+                        >
+                            <SelectTrigger id="zone-select" className="border-primary border-2">
+                                <SelectValue placeholder="Selecciona una zona..." />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {isLoadingZones && <SelectItem value="loading" disabled>Cargando zonas...</SelectItem>}
+                                {zones?.map((zone: any) => (
+                                    <SelectItem key={zone.id} value={zone.name}>
+                                        {zone.name}
+                                    </SelectItem>
+                                ))}
+                                {!isLoadingZones && zones?.length === 0 && (
+                                    <div className="p-2 text-center text-sm text-muted-foreground">
+                                        No hay zonas creadas.
+                                    </div>
+                                )}
+                            </SelectContent>
+                        </Select>
+                        </div>
+                    </CardContent>
+                </Card>
+                
+                {isTurnoActive && !activeService && !pendingService && !isLoadingServices && (
+                    <Card className="bg-transparent border-dashed mt-6">
+                        <CardContent className="p-6 text-center">
+                            <p className="text-muted-foreground">Esperando nuevos servicios en tu zona...</p>
+                        </CardContent>
+                    </Card>
                 )}
 
-                <div className="absolute inset-0 z-50 pointer-events-none">
-                    <AlertDialog open={showInsufficientBalanceDialog} onOpenChange={setShowInsufficientBalanceDialog}>
-                        <AlertDialogContent className="pointer-events-auto">
-                            <AlertDialogHeader><AlertDialogTitle>Saldo Insuficiente</AlertDialogTitle><AlertDialogDescription>Debes recargar para poder recibir servicios.</AlertDialogDescription></AlertDialogHeader>
-                            <AlertDialogFooter>
-                                <AlertDialogCancel asChild><Button variant="outline">Cerrar</Button></AlertDialogCancel>
-                                <Button asChild><Link href="/dashboard/wallet">Ir a Billetera</Link></Button>
-                            </AlertDialogFooter>
-                        </AlertDialogContent>
-                    </AlertDialog>
-                    <AlertDialog open={showExpiredDocumentDialog} onOpenChange={setShowExpiredDocumentDialog}>
-                        <AlertDialogContent className="pointer-events-auto">
-                            <AlertDialogHeader>
-                                <AlertDialogTitle>Documento Vencido</AlertDialogTitle>
-                                <AlertDialogDescription>
-                                    Un documento ha vencido. Tu cuenta ha sido puesta inactiva. No podrás recibir servicios hasta que actualices tus documentos.
-                                </AlertDialogDescription>
-                            </AlertDialogHeader>
-                            <AlertDialogFooter>
-                                <AlertDialogCancel asChild><Button variant="outline">Cerrar</Button></AlertDialogCancel>
-                                <Button asChild><Link href="/dashboard/profile">Actualizar Perfil</Link></Button>
-                            </AlertDialogFooter>
-                        </AlertDialogContent>
-                    </AlertDialog>
-                </div>
-                </div>
-        </MobileFrame>
+                {!isTurnoActive && (
+                     <p className="text-sm text-center text-muted-foreground py-8">Activa tu turno para ver servicios disponibles.</p>
+                )}
+            </div>
+
+            {(activeService || pendingService) && (
+              <NewServiceOverlay
+                service={activeService || pendingService}
+                driverData={driverData}
+                onAccept={handleAcceptService}
+                onReject={handleRejectService}
+                onUpdateStatus={updateStatus}
+              />
+            )}
+
+            <AlertDialog open={showInsufficientBalanceDialog} onOpenChange={setShowInsufficientBalanceDialog}>
+                <AlertDialogContent>
+                    <AlertDialogHeader><AlertDialogTitle>Saldo Insuficiente</AlertDialogTitle><AlertDialogDescription>Debes recargar para poder recibir servicios.</AlertDialogDescription></AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel asChild><Button variant="outline">Cerrar</Button></AlertDialogCancel>
+                        <Button asChild><Link href="/dashboard/wallet">Ir a Billetera</Link></Button>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+            <AlertDialog open={showExpiredDocumentDialog} onOpenChange={setShowExpiredDocumentDialog}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Documento Vencido</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            Un documento ha vencido. Tu cuenta ha sido puesta inactiva. No podrás recibir servicios hasta que actualices tus documentos.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel asChild><Button variant="outline">Cerrar</Button></AlertDialogCancel>
+                        <Button asChild><Link href="/dashboard/profile">Actualizar Perfil</Link></Button>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </div>
     );
 }
@@ -595,4 +539,5 @@ export default function DashboardPage() {
     
 
     
+
 
