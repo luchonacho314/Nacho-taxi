@@ -73,6 +73,16 @@ service cloud.firestore {
        );
     }
     
+    // --- Payout Requests ---
+    match /payout_requests/{payoutId} {
+      // Businesses can create their own payout requests
+      allow create: if isBusiness() && request.resource.data.businessId == request.auth.uid;
+      // Businesses can read their own payout requests, Admins can read all
+      allow read: if isAdmin() || (isBusiness() && resource.data.businessId == request.auth.uid);
+      // Only Admins can update (to mark as paid)
+      allow update: if isAdmin();
+    }
+    
     // --- Publicly Readable Data ---
     match /zones/{zoneId} {
       allow read: if isAuth();

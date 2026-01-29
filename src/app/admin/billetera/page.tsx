@@ -8,11 +8,12 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { format } from 'date-fns';
+import { es } from 'date-fns/locale';
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Loader2, PlusCircle, BellRing, Check } from 'lucide-react';
+import { Loader2, PlusCircle, BellRing, Check, Banknote } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
@@ -452,6 +453,98 @@ function BusinessesWallet() {
     );
 }
 
+function PayoutRequests() {
+    const firestore = useFirestore();
+    const { toast } = useToast();
+    const payoutRequestsQuery = useMemoFirebase(() => 
+        firestore ? query(collection(firestore, 'payout_requests'), orderBy('requestDate', 'desc')) : null
+    , [firestore]);
+    
+    const { data: requests, isLoading } = useCollection(payoutRequestsQuery);
+    const [isUpdating, setIsUpdating] = useState<string | null>(null);
+
+    const handleMarkAsPaid = (requestId: string) => {
+        if (!firestore) return;
+        setIsUpdating(requestId);
+        const requestDocRef = doc(firestore, 'payout_requests', requestId);
+        updateDocumentNonBlocking(requestDocRef, {
+            status: 'paid',
+            paymentDate: serverTimestamp()
+        });
+        toast({ title: 'Pago Actualizado', description: 'La solicitud ha sido marcada como pagada.' });
+        // Optimistic update will be handled by the real-time listener
+        setIsUpdating(null);
+    }
+    
+    const getStatusVariant = (status: string) => {
+        switch (status) {
+            case 'paid': return 'success';
+            case 'pending': return 'default';
+            default: return 'outline';
+        }
+    }
+
+    if (isLoading) {
+        return <div className="flex justify-center items-center p-8 h-64"><Loader2 className="h-6 w-6 animate-spin" /></div>;
+    }
+
+    return (
+         <div className="h-full flex flex-col">
+            <ScrollArea className="flex-1">
+                <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead>Portería</TableHead>
+                            <TableHead>Monto</TableHead>
+                            <TableHead>Fecha Solicitud</TableHead>
+                            <TableHead>Estado</TableHead>
+                            <TableHead className="text-right">Acción</TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {requests && requests.map(req => (
+                            <TableRow key={req.id}>
+                                <TableCell className="font-medium">{req.businessName}</TableCell>
+                                <TableCell>{formatCurrency(req.amount)}</TableCell>
+                                <TableCell>{req.requestDate ? format(req.requestDate.toDate(), "dd/MM/yyyy") : '...'}</TableCell>
+                                <TableCell>
+                                    <Badge variant={getStatusVariant(req.status)}>
+                                        {req.status === 'pending' ? 'Pendiente' : 'Pagado'}
+                                    </Badge>
+                                </TableCell>
+                                <TableCell className="text-right">
+                                    {req.status === 'pending' && (
+                                        <Button 
+                                            size="sm" 
+                                            onClick={() => handleMarkAsPaid(req.id)}
+                                            disabled={isUpdating === req.id}
+                                        >
+                                            {isUpdating === req.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+                                            <span className="ml-2 hidden sm:inline">Marcar como Pagado</span>
+                                        </Button>
+                                    )}
+                                     {req.status === 'paid' && req.paymentDate &&(
+                                         <span className="text-xs text-muted-foreground">
+                                             {format(req.paymentDate.toDate(), "dd/MM/yyyy")}
+                                         </span>
+                                    )}
+                                </TableCell>
+                            </TableRow>
+                        ))}
+                         {!requests || requests.length === 0 && (
+                             <TableRow>
+                                <TableCell colSpan={5} className="h-24 text-center">
+                                    No hay solicitudes de pago.
+                                </TableCell>
+                            </TableRow>
+                        )}
+                    </TableBody>
+                </Table>
+            </ScrollArea>
+        </div>
+    );
+}
+
 export default function BilleteraPage() {
 
     return (
@@ -461,9 +554,10 @@ export default function BilleteraPage() {
                 <p className="text-muted-foreground">Gestión de saldos y transacciones de la plataforma.</p>
             </div>
             <Tabs defaultValue="conductores" className="flex-1 flex flex-col">
-                <TabsList className="grid w-full grid-cols-2">
+                <TabsList className="grid w-full grid-cols-3">
                     <TabsTrigger value="conductores">Conductores</TabsTrigger>
                     <TabsTrigger value="porterias">Porterías</TabsTrigger>
+                    <TabsTrigger value="solicitudes">Solicitudes de Pago</TabsTrigger>
                 </TabsList>
                 <TabsContent value="conductores" className="flex-1 mt-4 overflow-hidden">
                     <Card className="h-full flex flex-col">
@@ -482,6 +576,17 @@ export default function BilleteraPage() {
                         </CardHeader>
                         <CardContent className="flex-1 flex flex-col overflow-hidden">
                             <BusinessesWallet />
+                        </CardContent>
+                    </Card>
+                </TabsContent>
+                 <TabsContent value="solicitudes" className="flex-1 mt-4 overflow-hidden">
+                    <Card className="h-full flex flex-col">
+                        <CardHeader>
+                            <CardTitle>Solicitudes de Pago de Porterías</CardTitle>
+                            <CardDescription>Gestiona las solicitudes de pago de las porterías.</CardDescription>
+                        </CardHeader>
+                        <CardContent className="flex-1 flex flex-col overflow-hidden">
+                            <PayoutRequests />
                         </CardContent>
                     </Card>
                 </TabsContent>
