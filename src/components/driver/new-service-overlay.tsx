@@ -6,12 +6,6 @@ import { Button } from '@/components/ui/button';
 import { MessageSquare, CheckCircle, Navigation, XCircle, Zap, X, MapPin } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import Link from 'next/link';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import { formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
 
@@ -132,7 +126,6 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
 
   const isPending = service.status === 'pending';
   const isActive = ['accepted', 'arrived', 'started'].includes(service.status);
-  const canCancelAfterWait = service.status === 'arrived' && waitTime === 0;
 
   return (
     <div className="fixed inset-0 z-[100] bg-black/80 flex items-center justify-center p-4 animate-in fade-in duration-300">
@@ -202,17 +195,19 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
                         </p>
                     </div>
                 )}
-
-                <div className="grid grid-cols-2 gap-2 pt-2">
-                    <Button variant="outline" onClick={() => openNavigation('waze')}>
-                        <Navigation className="mr-2 h-4 w-4" />
-                        Waze
-                    </Button>
-                     <Button variant="outline" onClick={() => openNavigation('google')}>
-                        <Navigation className="mr-2 h-4 w-4" />
-                        Google Maps
-                    </Button>
-                </div>
+                
+                {service.status === 'accepted' && (
+                  <div className="grid grid-cols-2 gap-2 pt-2">
+                      <Button variant="outline" onClick={() => openNavigation('waze')}>
+                          <Navigation className="mr-2 h-4 w-4" />
+                          Waze
+                      </Button>
+                      <Button variant="outline" onClick={() => openNavigation('google')}>
+                          <Navigation className="mr-2 h-4 w-4" />
+                          Google Maps
+                      </Button>
+                  </div>
+                )}
                 
                 <div className="flex gap-2 justify-center pt-2">
                     {service.status === 'accepted' && (
@@ -221,7 +216,7 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
                             He Llegado
                         </Button>
                     )}
-                    {service.status === 'arrived' && (
+                    {service.status === 'arrived' && waitTime > 0 && (
                         <Button className="flex-1" onClick={() => onUpdateStatus(service.id, 'started')}>
                             <Navigation className="mr-2 h-4 w-4" />
                             Iniciar Viaje
@@ -244,7 +239,7 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
                     </Button>
                 </div>
                 
-                {canCancelAfterWait && (
+                {service.status === 'arrived' && waitTime === 0 && (
                     <Button variant="destructive" className="w-full" onClick={() => onUpdateStatus(service.id, 'cancelled')}>
                         <XCircle className="mr-2 h-4 w-4" />
                         Cancelar Servicio
