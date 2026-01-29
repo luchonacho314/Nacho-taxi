@@ -24,11 +24,13 @@ interface ServiceOverlayProps {
 }
 
 const SERVICE_TIMEOUT = 30000; // 30 seconds
+const WAIT_TIME = 300; // 5 minutes in seconds
 
 export function NewServiceOverlay({ service, driverData, onAccept, onReject, onUpdateStatus }: ServiceOverlayProps) {
   const { toast } = useToast();
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [progress, setProgress] = useState(100);
+  const [waitTime, setWaitTime] = useState(WAIT_TIME);
 
   // Effect for 'pending' state (ringtone, vibration, timeout)
   useEffect(() => {
@@ -82,6 +84,33 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
       }
     };
   }, [service, onReject]);
+  
+  // Effect for 'arrived' state (wait timer)
+  useEffect(() => {
+    if (service.status !== 'arrived') {
+      setWaitTime(WAIT_TIME); // Reset timer
+      return;
+    }
+
+    const waitTimerInterval = setInterval(() => {
+      setWaitTime(prevTime => {
+        if (prevTime <= 1) {
+          clearInterval(waitTimerInterval);
+          // Auto-cancel if time runs out
+          onUpdateStatus(service.id, 'cancelled');
+          toast({
+            variant: 'destructive',
+            title: 'Servicio cancelado',
+            description: 'El tiempo de espera de 5 minutos ha finalizado.',
+          });
+          return 0;
+        }
+        return prevTime - 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(waitTimerInterval);
+  }, [service.status, service.id, onUpdateStatus, toast]);
 
   const openNavigation = (map: 'google' | 'waze') => {
     if (!service.pickupLocation) {
@@ -166,7 +195,17 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
                     <p className="uppercase font-bold text-primary">{service.paymentMethod}</p>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 pt-4">
+                {service.status === 'arrived' && (
+                    <div className="text-center py-2 bg-muted rounded-md">
+                        <p className="text-sm text-muted-foreground">Tiempo de espera restante</p>
+                        <p className="text-2xl font-bold font-mono text-primary">
+                            {Math.floor(waitTime / 60).toString().padStart(2, '0')}:
+                            {(waitTime % 60).toString().padStart(2, '0')}
+                        </p>
+                    </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-2 pt-2">
                     <Button variant="outline" onClick={() => openNavigation('waze')}>
                         <Navigation className="mr-2 h-4 w-4" />
                         Waze
