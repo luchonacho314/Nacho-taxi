@@ -3,7 +3,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { useFirestore, addDocumentNonBlocking, updateDocumentNonBlocking, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, getDocs, query, where, serverTimestamp, doc, orderBy, writeBatch, collectionGroup } from 'firebase/firestore';
+import { collection, getDocs, query, where, serverTimestamp, doc, orderBy, writeBatch } from 'firebase/firestore';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -461,12 +461,12 @@ function PaymentRequests() {
     const [isClient, setIsClient] = useState(false);
 
     const pendingQuery = useMemoFirebase(() => 
-        firestore ? query(collectionGroup(firestore, 'payment_requests'), where('status', '==', 'pending')) : null
+        firestore ? query(collection(firestore, 'payment_requests'), where('status', '==', 'pending')) : null
     , [firestore]);
     const { data: pendingRequests, isLoading: isLoadingPending } = useCollection(pendingQuery);
 
     const completedQuery = useMemoFirebase(() => 
-        firestore ? query(collectionGroup(firestore, 'payment_requests'), where('status', '==', 'completed')) : null
+        firestore ? query(collection(firestore, 'payment_requests'), where('status', '==', 'completed')) : null
     , [firestore]);
     const { data: completedRequests, isLoading: isLoadingCompleted } = useCollection(completedQuery);
     
@@ -485,7 +485,7 @@ function PaymentRequests() {
 
     const handleMarkAsPaid = (request: any) => {
         if (!firestore) return;
-        const requestDocRef = doc(firestore, 'businesses', request.businessId, 'payment_requests', request.id);
+        const requestDocRef = doc(firestore, 'payment_requests', request.id);
         updateDocumentNonBlocking(requestDocRef, {
             status: 'completed',
             completedAt: serverTimestamp(),

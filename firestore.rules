@@ -38,16 +38,6 @@ service cloud.firestore {
       allow create: if isAuth() && request.auth.uid == businessId;
       // Only admins can delete business accounts.
       allow delete: if isAdmin();
-      
-      // --- Subcollection for Payment Requests ---
-      match /payment_requests/{paymentRequestId} {
-        // Business user can create their own requests
-        allow create: if request.auth.uid == businessId;
-        // An admin can read any request. A business can only read their own requests.
-        allow read: if request.auth.uid == businessId || isAdmin();
-        // Only an administrator can update a payment request (e.g., to mark it as completed).
-        allow update: if isAdmin();
-      }
     }
     match /taxi_drivers/{userId} {
       // Any authenticated user can read role documents.
@@ -100,6 +90,15 @@ service cloud.firestore {
          get(/databases/$(database)/documents/taxi_requests/$(requestId)).data.driverId == request.auth.uid ||
          isAdmin()
        );
+    }
+    
+     // --- Payment Requests ---
+    match /payment_requests/{paymentRequestId} {
+      // Businesses can create their own requests and read them.
+      allow create: if isBusiness() && request.resource.data.businessId == request.auth.uid;
+      // Admins can read/update all requests.
+      allow read: if isAdmin() || (isBusiness() && resource.data.businessId == request.auth.uid);
+      allow update: if isAdmin();
     }
     
     // --- Admin-Mananged & Public Data ---
