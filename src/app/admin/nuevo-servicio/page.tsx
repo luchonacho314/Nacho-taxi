@@ -55,13 +55,15 @@ const formSchema = z.object({
 const getStatusVariant = (status: string) => {
   switch (status) {
     case 'completed':
-      return 'secondary';
+      return 'success';
     case 'pending':
       return 'default';
     case 'accepted':
+      return 'info';
     case 'arrived':
+      return 'outline';
     case 'started':
-      return 'default';
+      return 'secondary';
     case 'cancelled':
       return 'destructive';
     default:
