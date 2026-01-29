@@ -3,7 +3,7 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Link from 'next/link';
-import { MapPin, LogOut, Moon, Sun, Menu, User, Wallet, History, MessageSquare, Loader2, Zap } from 'lucide-react';
+import { MapPin, LogOut, Moon, Sun, Menu, User, Wallet, History, MessageSquare, Loader2 } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 import { useUser, useFirestore, useDoc, useMemoFirebase, updateDocumentNonBlocking, useCollection, addDocumentNonBlocking } from '@/firebase';
 import { doc, collection, query, where, getDocs, onSnapshot, serverTimestamp, limit, orderBy } from 'firebase/firestore';
@@ -45,6 +45,7 @@ export default function DashboardPage() {
     const [showExpiredDocumentDialog, setShowExpiredDocumentDialog] = useState(false);
 
     const [activeService, setActiveService] = useState<any | null>(null);
+    const [allPendingServicesInZone, setAllPendingServicesInZone] = useState<any[]>([]);
     const [pendingService, setPendingService] = useState<any | null>(null);
     const [rejectedServiceIds, setRejectedServiceIds] = useState<string[]>([]);
     const [isLoadingServices, setIsLoadingServices] = useState(true);
@@ -75,11 +76,9 @@ export default function DashboardPage() {
             if (!snapshot.empty) {
                 const service = { id: snapshot.docs[0].id, ...snapshot.docs[0].data() };
                 setActiveService(service);
-                 setPendingService(null); // Clear pending service when one becomes active
             } else {
                 setActiveService(null);
             }
-             setIsLoadingServices(false);
         }, (error) => {
             console.error("Error listening to active service: ", error);
             toast({
@@ -87,16 +86,16 @@ export default function DashboardPage() {
                 title: "Error al cargar servicio",
                 description: "No se pudo verificar si tienes un servicio activo."
             });
-            setIsLoadingServices(false);
         });
 
         return () => unsubscribe();
     }, [firestore, user, toast]);
 
-    // Effect to listen for AVAILABLE services
+    // EFFECT 1: Fetch all pending services in the selected zone and store them
     useEffect(() => {
         if (!isTurnoActive || !!activeService || !selectedZone || !firestore) {
-            setPendingService(null);
+            setAllPendingServicesInZone([]);
+            setIsLoadingServices(false);
             return;
         }
         
@@ -105,16 +104,12 @@ export default function DashboardPage() {
             collection(firestore, 'taxi_requests'),
             where('status', '==', 'pending'),
             where('zone', '==', selectedZone),
-            orderBy('requestTime', 'asc') // Get oldest first
+            orderBy('requestTime', 'asc')
         );
 
         const unsubscribe = onSnapshot(q, (snapshot) => {
-            const servicesInZone = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            
-            // Find the first service that has not been rejected
-            const nextService = servicesInZone.find(service => !rejectedServiceIds.includes(service.id));
-
-            setPendingService(nextService || null);
+            const services = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            setAllPendingServicesInZone(services);
             setIsLoadingServices(false);
         }, (error) => {
             console.error("Error listening to available services: ", error);
@@ -127,7 +122,13 @@ export default function DashboardPage() {
         });
 
         return () => unsubscribe();
-    }, [firestore, isTurnoActive, selectedZone, activeService, rejectedServiceIds, toast]);
+    }, [firestore, isTurnoActive, selectedZone, activeService, toast]);
+
+    // EFFECT 2: From the list of all services, determine which one to show to the driver
+    useEffect(() => {
+        const nextService = allPendingServicesInZone.find(service => !rejectedServiceIds.includes(service.id));
+        setPendingService(nextService || null);
+    }, [allPendingServicesInZone, rejectedServiceIds]);
 
 
     const toggleDarkMode = useCallback(() => {
@@ -281,7 +282,6 @@ export default function DashboardPage() {
           driverName: driverData.name,
           driverVehiclePlate: driverData.licensePlate
         });
-        setPendingService(null);
         toast({
           title: '¡Servicio Aceptado!',
           description: `Dirígete a ${service.pickupLocation}.`,
@@ -290,7 +290,6 @@ export default function DashboardPage() {
     
     const handleRejectService = (serviceId: string) => {
         setRejectedServiceIds(prev => [...prev, serviceId]);
-        setPendingService(null);
         toast({
             title: 'Servicio Rechazado',
         });
@@ -503,3 +502,5 @@ export default function DashboardPage() {
         </div>
     );
 }
+
+    
