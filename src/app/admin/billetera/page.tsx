@@ -3,7 +3,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { useFirestore, addDocumentNonBlocking, updateDocumentNonBlocking, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, getDocs, query, where, serverTimestamp, doc, orderBy, writeBatch } from 'firebase/firestore';
+import { collection, getDocs, query, where, serverTimestamp, doc, orderBy, writeBatch, updateDoc } from 'firebase/firestore';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -463,41 +463,74 @@ function PaymentRequests() {
     const firestore = useFirestore();
     const { toast } = useToast();
     const [isClient, setIsClient] = useState(false);
+    const [pendingRequests, setPendingRequests] = useState<any[]>([]);
+    const [completedRequests, setCompletedRequests] = useState<any[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
+    const [isUpdating, setIsUpdating] = useState<string | null>(null);
 
-    const pendingQuery = useMemoFirebase(() => 
-        firestore ? query(collection(firestore, 'payment_requests'), where('status', '==', 'pending')) : null
-    , [firestore]);
-    const { data: pendingRequests, isLoading: isLoadingPending } = useCollection(pendingQuery);
-
-    const completedQuery = useMemoFirebase(() => 
-        firestore ? query(collection(firestore, 'payment_requests'), where('status', '==', 'completed')) : null
-    , [firestore]);
-    const { data: completedRequests, isLoading: isLoadingCompleted } = useCollection(completedQuery);
-    
-    const sortedPendingRequests = useMemo(() => {
-        if (!pendingRequests) return [];
-        return [...pendingRequests].sort((a, b) => (a.requestedAt?.toDate()?.getTime() || 0) - (b.requestedAt?.toDate()?.getTime() || 0));
-    }, [pendingRequests]);
-
-    const sortedCompletedRequests = useMemo(() => {
-        if (!completedRequests) return [];
-        return [...completedRequests].sort((a, b) => (b.completedAt?.toDate()?.getTime() || 0) - (a.completedAt?.toDate()?.getTime() || 0));
-    }, [completedRequests]);
-
-
-    useEffect(() => { setIsClient(true) }, []);
-
-    const handleMarkAsPaid = (request: any) => {
+    const fetchRequests = async () => {
         if (!firestore) return;
+        setIsLoading(true);
+        try {
+            const pendingQuery = query(collection(firestore, 'payment_requests'), where('status', '==', 'pending'), orderBy('requestedAt', 'asc'));
+            const completedQuery = query(collection(firestore, 'payment_requests'), where('status', '==', 'completed'), orderBy('completedAt', 'desc'));
+
+            const [pendingSnapshot, completedSnapshot] = await Promise.all([
+                getDocs(pendingQuery),
+                getDocs(completedQuery)
+            ]);
+
+            const pendingData = pendingSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            const completedData = completedSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+
+            setPendingRequests(pendingData);
+            setCompletedRequests(completedData);
+        } catch (error: any) {
+            console.error("Error fetching payment requests:", error);
+            toast({
+                variant: 'destructive',
+                title: 'Error al Cargar Solicitudes',
+                description: error.message,
+            });
+        } finally {
+            setIsLoading(false);
+        }
+    };
+    
+    useEffect(() => {
+        setIsClient(true);
+        fetchRequests();
+    }, [firestore]);
+
+    const handleMarkAsPaid = async (request: any) => {
+        if (!firestore) return;
+        setIsUpdating(request.id);
+        
         const requestDocRef = doc(firestore, 'payment_requests', request.id);
-        updateDocumentNonBlocking(requestDocRef, {
-            status: 'completed',
-            completedAt: serverTimestamp(),
-        });
-        toast({
-            title: "Pago Completado",
-            description: `Se ha marcado como pagado el retiro de ${request.businessName}.`
-        })
+        
+        try {
+            await updateDoc(requestDocRef, {
+                status: 'completed',
+                completedAt: serverTimestamp(),
+            });
+
+            toast({
+                title: "Pago Completado",
+                description: `Se ha marcado como pagado el retiro de ${request.businessName}.`
+            });
+
+            // Refetch data to update lists
+            fetchRequests();
+        } catch (error: any) {
+             console.error("Error marking as paid:", error);
+             toast({
+                variant: 'destructive',
+                title: 'Error al Actualizar',
+                description: error.message,
+            });
+        } finally {
+            setIsUpdating(null);
+        }
     }
 
     return (
@@ -509,9 +542,9 @@ function PaymentRequests() {
             <TabsContent value="pendientes">
                 <ScrollArea className="h-96 mt-4">
                     <div className="space-y-4 pr-4">
-                        {isLoadingPending && <div className="text-center p-8"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></div>}
-                        {!isLoadingPending && sortedPendingRequests?.length === 0 && <p className="text-center text-muted-foreground p-8">No hay solicitudes pendientes.</p>}
-                        {sortedPendingRequests?.map(req => (
+                        {isLoading && <div className="text-center p-8"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></div>}
+                        {!isLoading && pendingRequests.length === 0 && <p className="text-center text-muted-foreground p-8">No hay solicitudes pendientes.</p>}
+                        {pendingRequests.map(req => (
                             <Card key={req.id}>
                                 <CardHeader className="flex flex-row justify-between items-start pb-2">
                                     <div>
@@ -526,8 +559,9 @@ function PaymentRequests() {
                                         <p className="flex items-center gap-2"><User className="h-3 w-3" />{req.accountHolder}</p>
                                         <p className="flex items-center gap-2"><Banknote className="h-3 w-3" />{req.bankAccount}</p>
                                     </div>
-                                    <Button className="w-full mt-4" onClick={() => handleMarkAsPaid(req)}>
-                                        <Check className="mr-2 h-4 w-4" /> Marcar como Pagado
+                                    <Button className="w-full mt-4" onClick={() => handleMarkAsPaid(req)} disabled={isUpdating === req.id}>
+                                        {isUpdating === req.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Check className="mr-2 h-4 w-4" />}
+                                        Marcar como Pagado
                                     </Button>
                                 </CardContent>
                             </Card>
@@ -538,9 +572,9 @@ function PaymentRequests() {
             <TabsContent value="completadas">
                  <ScrollArea className="h-96 mt-4">
                     <div className="space-y-4 pr-4">
-                        {isLoadingCompleted && <div className="text-center p-8"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></div>}
-                        {!isLoadingCompleted && sortedCompletedRequests?.length === 0 && <p className="text-center text-muted-foreground p-8">No hay solicitudes completadas.</p>}
-                        {sortedCompletedRequests?.map(req => (
+                        {isLoading && <div className="text-center p-8"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></div>}
+                        {!isLoading && completedRequests.length === 0 && <p className="text-center text-muted-foreground p-8">No hay solicitudes completadas.</p>}
+                        {completedRequests.map(req => (
                             <Card key={req.id} className="bg-muted/30">
                                 <CardHeader className="flex flex-row justify-between items-center p-4">
                                      <div>
