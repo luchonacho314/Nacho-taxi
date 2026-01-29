@@ -69,54 +69,55 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
 
   // Effect for 'pending' state (ringtone, vibration, timeout)
   useEffect(() => {
-    if (!service || service.status !== 'pending') {
-        const audio = audioRef.current;
-        if (audio) {
-            audio.pause();
-            audio.currentTime = 0;
-        }
-        if ('vibrate' in navigator) {
-            navigator.vibrate(0);
-        }
-        return;
-    }
-
     const audio = audioRef.current;
-    if (audio) {
-        const playPromise = audio.play();
-        if (playPromise !== undefined) {
-            playPromise.catch(error => {
-                if (error.name !== 'NotSupportedError') {
-                  console.error("Ringtone play failed:", error);
-                }
-            });
-        }
+    if (!audio) {
+      return;
     }
-    
-    if ('vibrate' in navigator) {
+
+    let interval: NodeJS.Timeout;
+    let timer: NodeJS.Timeout;
+
+    if (service?.status === 'pending') {
+      // Play sound if not already playing. This prevents the AbortError.
+      if (audio.paused) {
+        audio.currentTime = 0;
+        audio.play().catch(error => {
+          if (error.name !== 'NotSupportedError') {
+            console.error("Ringtone play failed:", error);
+          }
+        });
+      }
+
+      // Vibrate
+      if ('vibrate' in navigator) {
         navigator.vibrate([1000, 500, 1000, 500, 1000, 500, 1000, 500, 1000, 500, 1000, 500]);
-    }
+      }
 
-    const timer = setTimeout(() => {
-      onReject(service.id);
-    }, SERVICE_TIMEOUT);
-
-    const interval = setInterval(() => {
+      // Timers for progress and auto-reject
+      interval = setInterval(() => {
         setProgress(prev => Math.max(0, prev - (100 / (SERVICE_TIMEOUT / 100))));
-    }, 100);
+      }, 100);
+      timer = setTimeout(() => {
+        onReject(service.id);
+      }, SERVICE_TIMEOUT);
 
-    // Cleanup
-    return () => {
-      clearTimeout(timer);
-      clearInterval(interval);
-      if (audio) {
+    } else {
+      // If service is not pending, stop everything.
+      if (!audio.paused) {
         audio.pause();
         audio.currentTime = 0;
       }
       if ('vibrate' in navigator) {
         navigator.vibrate(0);
       }
-    };
+      setProgress(100);
+    }
+    
+    // Cleanup for timers
+    return () => {
+      if (interval) clearInterval(interval);
+      if (timer) clearTimeout(timer);
+    }
   }, [service, onReject]);
   
 
