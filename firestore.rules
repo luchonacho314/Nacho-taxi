@@ -20,14 +20,24 @@ service cloud.firestore {
 
     // --- Profile/Role Collection Rules ---
     match /admins/{userId} {
-      allow read: if isAuth();
-      allow write: if isAuth() && (request.auth.uid == userId || isAdmin());
+      // Admins can read any admin profile, users can read their own.
+      allow read: if isAuth() && (request.auth.uid == userId || isAdmin());
+      // Admins can update any admin profile, users can update their own.
+      allow update: if isAuth() && (request.auth.uid == userId || isAdmin());
+      // Only existing admins can create new admin accounts.
       allow create: if isAuth() && isAdmin();
+      // Only admins can delete other admin accounts.
+      allow delete: if isAdmin();
     }
     match /businesses/{userId} {
-      allow read: if isAuth();
-      allow write: if isAuth() && (request.auth.uid == userId || isAdmin());
+      // Admins can read any business profile, users can read their own.
+      allow read: if isAuth() && (request.auth.uid == userId || isAdmin());
+      // Admins can update any business profile, users can update their own.
+      allow update: if isAuth() && (request.auth.uid == userId || isAdmin());
+      // Any authenticated user can create a business profile (during signup).
       allow create: if isAuth();
+      // Only admins can delete business accounts.
+      allow delete: if isAdmin();
     }
     
     match /businesses/{businessId}/payout_requests/{payoutRequestId} {
@@ -38,16 +48,23 @@ service cloud.firestore {
     }
 
     match /taxi_drivers/{userId} {
-      allow read: if isAuth();
-      allow write: if isAuth() && (request.auth.uid == userId || isAdmin());
+      // Admins can read any driver profile, users can read their own.
+      allow read: if isAuth() && (request.auth.uid == userId || isAdmin());
+      // Admins can update any driver profile, users can update their own.
+      allow update: if isAuth() && (request.auth.uid == userId || isAdmin());
+      // Any authenticated user can create a driver profile (during signup).
       allow create: if isAuth();
+      // Only admins can delete driver accounts.
+      allow delete: if isAdmin();
     }
     
     // Driver subcollections
     match /taxi_drivers/{userId}/transactions/{transactionId} {
+       // A driver can only manage their own transactions. Admins have wildcard access.
        allow read, write: if isAuth() && request.auth.uid == userId;
     }
     match /taxi_drivers/{userId}/service_history/{historyId} {
+       // A driver can only manage their own service history. Admins have wildcard access.
        allow read, write: if isAuth() && request.auth.uid == userId;
     }
 
@@ -91,11 +108,9 @@ service cloud.firestore {
 
     // --- Admin-only & Wildcard Fallback ---
     // The most generic rule is last. If a user is an admin, they get full access
-    // to all other collections not specified above.
+    // to all other collections not specified above (like 'notifications').
     match /{document=**} {
       allow read, write: if isAuth() && isAdmin();
     }
   }
 }
-
-    
