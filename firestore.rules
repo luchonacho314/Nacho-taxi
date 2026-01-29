@@ -41,9 +41,11 @@ service cloud.firestore {
     }
     
     match /businesses/{businessId}/payout_requests/{payoutRequestId} {
-        // Business can create and read their own requests
-        allow read, create: if isBusiness() && request.auth.uid == businessId;
-        // Admin can update a request to mark as paid
+        // Business can create and read their own requests. Admins can read any request.
+        allow read: if (isBusiness() && request.auth.uid == businessId) || isAdmin();
+        // Business can create their own requests.
+        allow create: if isBusiness() && request.auth.uid == businessId;
+        // Admin can update a request to mark as paid.
         allow update: if isAdmin();
     }
 
@@ -60,12 +62,16 @@ service cloud.firestore {
     
     // Driver subcollections
     match /taxi_drivers/{userId}/transactions/{transactionId} {
-       // A driver can only manage their own transactions. Admins have wildcard access.
-       allow read, write: if isAuth() && request.auth.uid == userId;
+       // A driver can only read their own transactions. Admins can read any.
+       allow read: if (isAuth() && request.auth.uid == userId) || isAdmin();
+       // Only drivers can create their own history (implicitly through app logic)
+       allow write: if isAuth() && request.auth.uid == userId;
     }
     match /taxi_drivers/{userId}/service_history/{historyId} {
-       // A driver can only manage their own service history. Admins have wildcard access.
-       allow read, write: if isAuth() && request.auth.uid == userId;
+       // A driver can only read their own service history. Admins can read any.
+       allow read: if (isAuth() && request.auth.uid == userId) || isAdmin();
+        // Only drivers can create their own history (implicitly through app logic)
+       allow write: if isAuth() && request.auth.uid == userId;
     }
 
     // --- Taxi Requests ---
@@ -101,16 +107,21 @@ service cloud.firestore {
     // --- Publicly Readable Data ---
     match /zones/{zoneId} {
       allow read: if isAuth();
+      allow write: if isAdmin();
     }
     match /platform_settings/{settingsId} {
       allow read: if isAuth();
+      allow write: if isAdmin();
+    }
+     match /notifications/{notificationId} {
+      allow read: if isAuth();
+      allow write: if isAdmin();
     }
 
-    // --- Admin-only & Wildcard Fallback ---
-    // The most generic rule is last. If a user is an admin, they get full access
-    // to all other collections not specified above (like 'notifications').
-    match /{document=**} {
-      allow read, write: if isAuth() && isAdmin();
+    // --- Wildcard Fallback for any other top-level collection ---
+    // This is a safety net. It's better to have explicit rules.
+    match /{collection}/{docId} {
+      allow read, write: if isAdmin();
     }
   }
 }
