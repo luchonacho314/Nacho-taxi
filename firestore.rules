@@ -96,10 +96,12 @@ service cloud.firestore {
     match /payment_requests/{requestId} {
       // Business can create their own requests.
       allow create: if isBusiness() && request.resource.data.businessId == request.auth.uid;
-      // Admin can read all, Business can read their own.
-      allow read: if isAdmin() || (isBusiness() && resource.data.businessId == request.auth.uid);
       // Only Admin can update (e.g., mark as 'completed').
       allow update: if isAdmin();
+      // Admin can read everything.
+      allow read: if isAdmin();
+      // Business can read their own requests (for get and constrained list).
+      allow read: if isBusiness() && resource.data.businessId == request.auth.uid;
     }
 
     // --- Admin-Mananged & Public Data ---
@@ -117,5 +119,3 @@ service cloud.firestore {
     }
   }
 }
-
-    
