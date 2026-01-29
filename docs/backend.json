@@ -40,7 +40,8 @@
         "driverVehiclePlate": { "type": "string", "description": "Denormalized license plate of the assigned taxi driver." },
         "zone": { "type": "string", "description": "The zone of the pickup location." },
         "platformCommission": { "type": "number", "description": "The commission earned by the platform for this service." },
-        "gateFee": { "type": "number", "description": "The fee paid to the business/gate for arranging the service." }
+        "gateFee": { "type": "number", "description": "The fee paid to the business/gate for arranging the service." },
+        "arrivedAt": { "type": "string", "format": "date-time", "description": "Timestamp of when the driver arrived at the pickup location." }
       },
       "required": ["id", "businessId", "requestTime", "pickupLocation", "status", "zone", "businessName", "paymentMethod"]
     },

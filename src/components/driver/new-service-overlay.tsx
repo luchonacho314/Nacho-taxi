@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { MessageSquare, CheckCircle, Navigation, XCircle, Zap, X, MapPin } from 'lucide-react';
@@ -24,7 +24,41 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
   const { toast } = useToast();
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [progress, setProgress] = useState(100);
-  const [waitTime, setWaitTime] = useState(WAIT_TIME);
+  const [now, setNow] = useState(new Date());
+  const hasShownToastRef = useRef(false);
+
+  // Timer to update 'now' state every second for the wait timer
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const remainingWaitSeconds = useMemo(() => {
+    if (service.status !== 'arrived' || !service.arrivedAt) {
+      return null;
+    }
+    // Firestore Timestamps are automatically converted to Date objects by the SDK when using onSnapshot
+    const arrivedTime = service.arrivedAt.toDate();
+    const fiveMinutesAfterArrival = new Date(arrivedTime.getTime() + WAIT_TIME * 1000);
+    const remaining = Math.floor((fiveMinutesAfterArrival.getTime() - now.getTime()) / 1000);
+    return Math.max(0, remaining);
+  }, [service, now]);
+  
+  // Effect to show toast when wait timer ends
+  useEffect(() => {
+    if (remainingWaitSeconds === 0 && service.status === 'arrived' && !hasShownToastRef.current) {
+      toast({
+        title: 'Tiempo de espera finalizado',
+        description: 'Ahora puedes cancelar el servicio si el pasajero no aparece.',
+      });
+      hasShownToastRef.current = true;
+    }
+    // Reset toast flag if service changes or is no longer in 'arrived' state
+    if (service.status !== 'arrived') {
+      hasShownToastRef.current = false;
+    }
+  }, [remainingWaitSeconds, service.status, toast]);
+
 
   // Effect for 'pending' state (ringtone, vibration, timeout)
   useEffect(() => {
@@ -79,29 +113,6 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
     };
   }, [service, onReject]);
   
-  // Effect for 'arrived' state (wait timer)
-  useEffect(() => {
-    if (service.status !== 'arrived') {
-      setWaitTime(WAIT_TIME); // Reset timer
-      return;
-    }
-
-    const waitTimerInterval = setInterval(() => {
-      setWaitTime(prevTime => {
-        if (prevTime <= 1) {
-          clearInterval(waitTimerInterval);
-          toast({
-            title: 'Tiempo de espera finalizado',
-            description: 'Ahora puedes cancelar el servicio si el pasajero no aparece.',
-          });
-          return 0;
-        }
-        return prevTime - 1;
-      });
-    }, 1000);
-
-    return () => clearInterval(waitTimerInterval);
-  }, [service.status, service.id, toast]);
 
   const openNavigation = (map: 'google' | 'waze') => {
     if (!service.pickupLocation) {
@@ -186,12 +197,12 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
                     <p className="uppercase font-bold text-primary">{service.paymentMethod}</p>
                 </div>
 
-                {service.status === 'arrived' && waitTime > 0 && (
+                {service.status === 'arrived' && remainingWaitSeconds !== null && remainingWaitSeconds > 0 && (
                     <div className="text-center py-2 bg-muted rounded-md">
                         <p className="text-sm text-muted-foreground">Tiempo de espera restante</p>
                         <p className="text-2xl font-bold font-mono text-primary">
-                            {Math.floor(waitTime / 60).toString().padStart(2, '0')}:
-                            {(waitTime % 60).toString().padStart(2, '0')}
+                            {Math.floor(remainingWaitSeconds / 60).toString().padStart(2, '0')}:
+                            {(remainingWaitSeconds % 60).toString().padStart(2, '0')}
                         </p>
                     </div>
                 )}
@@ -216,7 +227,7 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
                             He Llegado
                         </Button>
                     )}
-                    {service.status === 'arrived' && waitTime > 0 && (
+                    {service.status === 'arrived' && (
                         <Button className="flex-1" onClick={() => onUpdateStatus(service.id, 'started')}>
                             <Navigation className="mr-2 h-4 w-4" />
                             Iniciar Viaje
@@ -239,7 +250,7 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
                     </Button>
                 </div>
                 
-                {service.status === 'arrived' && waitTime === 0 && (
+                {service.status === 'arrived' && remainingWaitSeconds === 0 && (
                     <Button variant="destructive" className="w-full" onClick={() => onUpdateStatus(service.id, 'cancelled')}>
                         <XCircle className="mr-2 h-4 w-4" />
                         Cancelar Servicio

@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -304,8 +305,13 @@ export default function DashboardPage() {
         if (!service) return;
 
         const requestDocRef = doc(firestore, 'taxi_requests', serviceId);
+        
+        const dataToUpdate: any = { status };
+        if (status === 'arrived') {
+            dataToUpdate.arrivedAt = serverTimestamp();
+        }
 
-        updateDocumentNonBlocking(requestDocRef, { status });
+        updateDocumentNonBlocking(requestDocRef, dataToUpdate);
 
         let toastMessage = '';
         switch(status) {
