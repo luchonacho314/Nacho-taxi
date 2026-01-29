@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Link from 'next/link';
-import { MapPin, LogOut, Moon, Sun, Menu, User, Wallet, History, MessageSquare, Loader2 } from 'lucide-react';
+import { MapPin, LogOut, Moon, Sun, Menu, User, Wallet, History, MessageSquare, Loader2, Zap } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 import { useUser, useFirestore, useDoc, useMemoFirebase, updateDocumentNonBlocking, useCollection } from '@/firebase';
 import { doc, collection, query, where, getDocs, onSnapshot, serverTimestamp, limit, orderBy } from 'firebase/firestore';
@@ -12,14 +12,15 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
-import { Switch } from '@/components/ui/switch';
 import { MobileFrame } from '@/components/ui/mobile-frame';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/components/ui/alert-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ActiveService } from '@/components/driver/active-service';
-import { AvailableServices } from '@/components/driver/available-services';
 import { cn } from '@/lib/utils';
+import { NewServiceOverlay } from '@/components/driver/new-service-overlay';
+import { formatDistanceToNow } from 'date-fns';
+import { es } from 'date-fns/locale';
 
 
 export default function DashboardPage() {
@@ -48,51 +49,12 @@ export default function DashboardPage() {
     const [activeService, setActiveService] = useState<any | null>(null);
     const [availableServices, setAvailableServices] = useState<any[]>([]);
     const [isLoadingServices, setIsLoadingServices] = useState(true);
-    const audioRef = useRef<HTMLAudioElement | null>(null);
+    const [rejectedServiceIds, setRejectedServiceIds] = useState<string[]>([]); // New state for rejected/missed services
 
-    // Effect to handle ringtone for new services
-    useEffect(() => {
-        const audio = audioRef.current;
-        // Ensure the audio element is available before trying to use it.
-        if (!audio) {
-            return;
-        }
-        
-        const shouldPlay = isTurnoActive && availableServices.length > 0 && !activeService;
-
-        if (shouldPlay) {
-            const playPromise = audio.play();
-            if (playPromise !== undefined) {
-                playPromise.catch(error => {
-                    // Autoplay was prevented.
-                    // The NotSupportedError is when the source is invalid.
-                    if (error.name === 'NotSupportedError') {
-                        console.error("Ringtone play failed: The audio source is invalid or not supported.", error);
-                    } else {
-                        // This is common in browsers and requires user interaction.
-                        console.error("Ringtone play failed: Browser may be blocking autoplay.", error);
-                    }
-                });
-            }
-        } else {
-            audio.pause();
-            // Reset audio to the beginning only if it has been played.
-            if (audio.currentTime > 0) {
-              audio.currentTime = 0;
-            }
-        }
-
-        // Cleanup function to stop the sound when the component unmounts.
-        return () => {
-            if (audio) {
-                audio.pause();
-                if (audio.currentTime > 0) {
-                   audio.currentTime = 0;
-                }
-            }
-        };
-    }, [isTurnoActive, availableServices, activeService]); // Reruns when these states change.
-
+    // Service to show in the overlay
+    const serviceToShow = useMemo(() => {
+      return availableServices.find(s => !rejectedServiceIds.includes(s.id));
+    }, [availableServices, rejectedServiceIds]);
 
     // Effect to set initial state from driverData
     useEffect(() => {
@@ -154,6 +116,8 @@ export default function DashboardPage() {
         const unsubscribe = onSnapshot(q, (snapshot) => {
             const servicesInZone = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
             setAvailableServices(servicesInZone);
+            // Every time new services are fetched, reset the rejected list
+            setRejectedServiceIds([]); 
             setIsLoadingServices(false);
         }, (error) => {
             console.error("Error listening to available services: ", error);
@@ -308,6 +272,31 @@ export default function DashboardPage() {
         }
     };
     
+    // Handlers for Overlay
+    const handleAcceptService = (service: any) => {
+      if (!user || !firestore || !driverData) {
+          toast({ variant: 'destructive', title: 'Error', description: 'No se pudo aceptar el servicio. Falta información del conductor.' });
+          return;
+      }
+
+      const requestDocRef = doc(firestore, 'taxi_requests', service.id);
+      updateDocumentNonBlocking(requestDocRef, {
+          status: 'accepted',
+          driverId: user.uid,
+          driverName: driverData.name,
+          driverVehiclePlate: driverData.licensePlate
+      });
+      
+      toast({
+          title: '¡Servicio Aceptado!',
+          description: `Dirígete a ${service.pickupLocation}.`,
+      });
+    };
+
+    const handleRejectService = (serviceId: string) => {
+      setRejectedServiceIds(prev => [...prev, serviceId]);
+    };
+
     if (isUserLoading || isLoadingDriver) {
         return (
              <div className="flex min-h-screen w-full items-center justify-center bg-zinc-100 dark:bg-zinc-950 p-4">
@@ -331,7 +320,7 @@ export default function DashboardPage() {
                     </div>
                     </div>
                     <div className="flex items-center gap-2">
-                        <Button
+                         <Button
                             variant={isTurnoActive ? "ghost" : "outline"}
                             size="sm"
                             onClick={() => handleTurnoChange(!isTurnoActive)}
@@ -425,15 +414,28 @@ export default function DashboardPage() {
                     ) : activeService ? (
                         <ActiveService service={activeService} />
                     ) : isTurnoActive && driverData && driverData.active ? (
-                        <AvailableServices 
-                            services={availableServices} 
-                            isLoading={isLoadingServices} 
-                            driverData={driverData}
-                         />
+                         <div className="space-y-4 pt-6 border-t">
+                            <h3 className="font-semibold text-lg px-1">Esperando Servicios...</h3>
+                             <Card className="bg-transparent border-dashed">
+                                <CardContent className="p-6 text-center">
+                                    <p className="text-muted-foreground">No hay servicios disponibles en tu zona en este momento.</p>
+                                </CardContent>
+                            </Card>
+                         </div>
                     ) : (
                          <p className="text-sm text-center text-muted-foreground py-8">Activa tu turno para ver servicios disponibles.</p>
                     )}
                 </main>
+
+                {/* --- OVERLAY LOGIC --- */}
+                {serviceToShow && !activeService && (
+                  <NewServiceOverlay
+                    service={serviceToShow}
+                    driverData={driverData}
+                    onAccept={handleAcceptService}
+                    onReject={handleRejectService}
+                  />
+                )}
 
                 <div className="absolute inset-0 z-50 pointer-events-none">
                     <AlertDialog open={showInsufficientBalanceDialog} onOpenChange={setShowInsufficientBalanceDialog}>
@@ -460,7 +462,6 @@ export default function DashboardPage() {
                         </AlertDialogContent>
                     </AlertDialog>
                 </div>
-                <audio ref={audioRef} src="https://cdn.pixabay.com/download/audio/2022/02/22/audio_2d7957434a.mp3" loop preload="auto" />
                 </div>
         </MobileFrame>
         </div>
