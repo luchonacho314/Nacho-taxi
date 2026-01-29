@@ -96,6 +96,21 @@
       },
       "required": ["taxiRequestId", "status", "completionTime", "pickupLocation"]
     },
+    "EarningItem": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "EarningItem",
+      "type": "object",
+      "description": "Represents a single earning event for a business from a completed service.",
+      "properties": {
+        "taxiRequestId": { "type": "string" },
+        "completionTime": { "type": "string", "format": "date-time" },
+        "driverName": { "type": "string" },
+        "driverVehiclePlate": { "type": "string" },
+        "gateFee": { "type": "number" },
+        "paidOut": { "type": "boolean", "description": "Indicates if this earning has been included in a payment request." }
+      },
+      "required": ["taxiRequestId", "completionTime", "gateFee", "paidOut", "driverName"]
+    },
     "ChatMessage": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "title": "ChatMessage",
@@ -205,6 +220,14 @@
           "entityName": "Business",
           "schema": { "$ref": "#/backend/entities/Business" },
           "description": "Stores business (porteria) profiles. `businessId` is the Firebase Authentication UID."
+        }
+      },
+      {
+        "path": "/businesses/{businessId}/earnings_history/{earningId}",
+        "definition": {
+          "entityName": "EarningItem",
+          "schema": { "$ref": "#/backend/entities/EarningItem" },
+          "description": "Stores the earnings history for a business from completed services."
         }
       },
       {

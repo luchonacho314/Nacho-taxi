@@ -324,7 +324,7 @@ export default function DashboardPage() {
     };
 
     const updateStatus = (serviceId: string, status: 'arrived' | 'started' | 'completed' | 'cancelled') => {
-        if (!firestore || !user) return;
+        if (!firestore || !user || !driverData) return;
         
         const service = activeService; 
         if (!service) return;
@@ -359,13 +359,26 @@ export default function DashboardPage() {
                 pickupLocation: service.pickupLocation,
             });
 
-            if (status === 'completed' && service.platformCommission > 0) {
-                const transactionColRef = collection(firestore, 'taxi_drivers', user.uid, 'transactions');
-                addDocumentNonBlocking(transactionColRef, {
-                    date: serverTimestamp(),
-                    description: `Comisión servicio #${serviceId.slice(0, 5)}`,
-                    amount: -service.platformCommission, // a debit
-                });
+            if (status === 'completed') {
+                if (service.platformCommission > 0) {
+                    const transactionColRef = collection(firestore, 'taxi_drivers', user.uid, 'transactions');
+                    addDocumentNonBlocking(transactionColRef, {
+                        date: serverTimestamp(),
+                        description: `Comisión servicio #${serviceId.slice(0, 5)}`,
+                        amount: -service.platformCommission, // a debit
+                    });
+                }
+                if (service.businessId) {
+                    const earningHistoryColRef = collection(firestore, 'businesses', service.businessId, 'earnings_history');
+                    addDocumentNonBlocking(earningHistoryColRef, {
+                        taxiRequestId: serviceId,
+                        completionTime: serverTimestamp(),
+                        driverName: driverData.name,
+                        driverVehiclePlate: driverData.licensePlate,
+                        gateFee: service.gateFee || 900,
+                        paidOut: false,
+                    });
+                }
             }
         }
     };

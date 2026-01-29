@@ -43,29 +43,25 @@ export default function BilleteraPage() {
     , [user, firestore]);
     const { data: businessData, isLoading: isLoadingBusiness } = useDoc(businessDocRef);
 
-    // Query for services that contribute to the current balance (unpaid)
-    const unpaidServicesQuery = useMemoFirebase(() =>
+    // Query for earnings that contribute to the current balance (unpaid)
+    const unpaidEarningsQuery = useMemoFirebase(() =>
         user ? query(
-            collection(firestore, 'taxi_requests'),
-            where('businessId', '==', user.uid),
-            where('status', '==', 'completed'),
-            where('gateFeePaidOut', '==', false)
+            collection(firestore, 'businesses', user.uid, 'earnings_history'),
+            where('paidOut', '==', false)
         ) : null,
         [user, firestore]
     );
-    const { data: unpaidServices, isLoading: isLoadingServices } = useCollection(unpaidServicesQuery);
+    const { data: unpaidEarnings, isLoading: isLoadingEarnings } = useCollection(unpaidEarningsQuery);
     
-    // Query for the full history of completed services
-    const historyServicesQuery = useMemoFirebase(() =>
+    // Query for the full history of all earnings
+    const historyEarningsQuery = useMemoFirebase(() =>
         user ? query(
-            collection(firestore, 'taxi_requests'),
-            where('businessId', '==', user.uid),
-            where('status', '==', 'completed'),
-            orderBy('requestTime', 'desc')
+            collection(firestore, 'businesses', user.uid, 'earnings_history'),
+            orderBy('completionTime', 'desc')
         ) : null,
         [user, firestore]
     );
-    const { data: historyServices, isLoading: isLoadingHistory } = useCollection(historyServicesQuery);
+    const { data: historyEarnings, isLoading: isLoadingHistory } = useCollection(historyEarningsQuery);
 
 
     // Fetch pending payment requests to disable button if one exists
@@ -85,26 +81,26 @@ export default function BilleteraPage() {
     }, []);
 
     const totalEarnings = useMemo(() => {
-        return unpaidServices?.reduce((acc, service) => acc + (service.gateFee || 900), 0) || 0;
-    }, [unpaidServices]);
+        return unpaidEarnings?.reduce((acc, earning) => acc + (earning.gateFee || 0), 0) || 0;
+    }, [unpaidEarnings]);
     
-    // Pagination state for services history
+    // Pagination state for earnings history
     const [pageIndex, setPageIndex] = useState(0);
     const [pageSize, setPageSize] = useState(10);
     
-    const paginatedServices = useMemo(() => {
-        if (!historyServices) return [];
-        if (pageSize === -1) return historyServices;
+    const paginatedEarnings = useMemo(() => {
+        if (!historyEarnings) return [];
+        if (pageSize === -1) return historyEarnings;
         const start = pageIndex * pageSize;
         const end = start + pageSize;
-        return historyServices.slice(start, end);
-    }, [historyServices, pageIndex, pageSize]);
+        return historyEarnings.slice(start, end);
+    }, [historyEarnings, pageIndex, pageSize]);
 
     const pageCount = useMemo(() => {
-        if (!historyServices) return 0;
+        if (!historyEarnings) return 0;
         if (pageSize === -1) return 1;
-        return Math.ceil(historyServices.length / pageSize);
-    }, [historyServices, pageSize]);
+        return Math.ceil(historyEarnings.length / pageSize);
+    }, [historyEarnings, pageSize]);
 
     const canPreviousPage = pageIndex > 0;
     const canNextPage = pageIndex < pageCount - 1;
@@ -118,7 +114,7 @@ export default function BilleteraPage() {
     };
 
     const handleRequestPayment = async () => {
-        if (!firestore || !user || !businessData || totalEarnings <= 0 || !unpaidServices || unpaidServices.length === 0) {
+        if (!firestore || !user || !businessData || totalEarnings <= 0 || !unpaidEarnings || unpaidEarnings.length === 0) {
             toast({
                 variant: "destructive",
                 title: "Error",
@@ -148,10 +144,10 @@ export default function BilleteraPage() {
             };
             batch.set(paymentRequestRef, paymentRequestData);
 
-            // 2. Mark all unpaid services as paid out
-            unpaidServices.forEach(service => {
-                const serviceRef = doc(firestore, 'taxi_requests', service.id);
-                batch.update(serviceRef, { gateFeePaidOut: true });
+            // 2. Mark all unpaid earnings as paid out
+            unpaidEarnings.forEach(earning => {
+                const earningRef = doc(firestore, 'businesses', user.uid, 'earnings_history', earning.id);
+                batch.update(earningRef, { paidOut: true });
             });
 
             // 3. Commit the batch
@@ -175,7 +171,7 @@ export default function BilleteraPage() {
         }
     };
 
-    const isLoading = isLoadingServices || isLoadingBusiness || isLoadingPending || isLoadingHistory;
+    const isLoading = isLoadingEarnings || isLoadingBusiness || isLoadingPending || isLoadingHistory;
     const isPaymentInfoMissing = !businessData?.bankAccount || !businessData?.bankName || !businessData?.accountHolder || !businessData?.accountType;
 
     return (
@@ -190,7 +186,7 @@ export default function BilleteraPage() {
                   <CardHeader>
                     <CardDescription>Saldo Actual</CardDescription>
                     <CardTitle className="text-4xl font-bold font-headline tracking-tighter">
-                      {isLoadingServices ? <Loader2 className="h-8 w-8 mx-auto animate-spin" /> : formatCurrency(totalEarnings)}
+                      {isLoadingEarnings ? <Loader2 className="h-8 w-8 mx-auto animate-spin" /> : formatCurrency(totalEarnings)}
                     </CardTitle>
                   </CardHeader>
                   <CardContent>
@@ -253,17 +249,17 @@ export default function BilleteraPage() {
                                                     </TableCell>
                                                 </TableRow>
                                             )}
-                                            {!isLoadingHistory && paginatedServices.length > 0 ? paginatedServices.map(service => (
-                                                <TableRow key={service.id}>
+                                            {!isLoadingHistory && paginatedEarnings.length > 0 ? paginatedEarnings.map(earning => (
+                                                <TableRow key={earning.id}>
                                                     <TableCell className="text-xs">
-                                                        {isClient && service.requestTime ? format(service.requestTime.toDate(), 'dd/MM/yy hh:mm a', { locale: es }) : '...'}
+                                                        {isClient && earning.completionTime ? format(earning.completionTime.toDate(), 'dd/MM/yy hh:mm a', { locale: es }) : '...'}
                                                     </TableCell>
                                                     <TableCell>
-                                                        <p className="font-medium">{service.driverName}</p>
-                                                        <p className="text-xs text-muted-foreground">{service.driverVehiclePlate}</p>
+                                                        <p className="font-medium">{earning.driverName}</p>
+                                                        <p className="text-xs text-muted-foreground">{earning.driverVehiclePlate}</p>
                                                     </TableCell>
                                                     <TableCell className="text-right font-mono font-semibold text-green-600">
-                                                        {formatCurrency(service.gateFee || 900)}
+                                                        {formatCurrency(earning.gateFee || 0)}
                                                     </TableCell>
                                                 </TableRow>
                                             )) : !isLoadingHistory && (
@@ -286,7 +282,7 @@ export default function BilleteraPage() {
                                     nextPage={nextPage}
                                     canPreviousPage={canPreviousPage}
                                     canNextPage={canNextPage}
-                                    totalRows={historyServices?.length || 0}
+                                    totalRows={historyEarnings?.length || 0}
                                 />
                             </div>
                         </AccordionContent>
