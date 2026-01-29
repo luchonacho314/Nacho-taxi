@@ -8,6 +8,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useUser, useFirestore, useDoc, useMemoFirebase, updateDocumentNonBlocking, useCollection, addDocumentNonBlocking } from '@/firebase';
 import { doc, collection, query, where, getDocs, onSnapshot, serverTimestamp, limit } from 'firebase/firestore';
 import { redirect } from 'next/navigation';
+import { getMessaging, getToken } from 'firebase/messaging';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -52,6 +53,41 @@ export default function DashboardPage() {
     
     const [cancelledByUserService, setCancelledByUserService] = useState<any | null>(null);
     const [hiddenCancelledServices, setHiddenCancelledServices] = useState<string[]>([]);
+
+    // Effect to set up push notifications
+    useEffect(() => {
+        if (typeof window !== 'undefined' && 'serviceWorker' in navigator && user && firestore && driverDocRef) {
+            const setupNotifications = async () => {
+                try {
+                    const registration = await navigator.serviceWorker.register('/firebase-messaging-sw.js');
+                    const messaging = getMessaging();
+                    const permission = await Notification.requestPermission();
+
+                    if (permission === 'granted') {
+                        const currentToken = await getToken(messaging, { serviceWorkerRegistration: registration });
+                        if (currentToken) {
+                            if (driverData?.fcmToken !== currentToken) {
+                                updateDocumentNonBlocking(driverDocRef, { fcmToken: currentToken });
+                            }
+                        } else {
+                            console.log('No registration token available. Request permission to generate one.');
+                        }
+                    } else {
+                        console.log('Unable to get permission to notify.');
+                    }
+                } catch (err) {
+                    console.error('An error occurred while retrieving token. ', err);
+                    toast({
+                        variant: "destructive",
+                        title: "Error de Notificaciones",
+                        description: "No se pudieron configurar las notificaciones push. " + (err as Error).message,
+                    });
+                }
+            };
+            
+            setupNotifications();
+        }
+    }, [user, firestore, driverDocRef, driverData, toast]);
 
     // Effect to set initial state from driverData
     useEffect(() => {
@@ -559,3 +595,4 @@ export default function DashboardPage() {
     
 
     
+
