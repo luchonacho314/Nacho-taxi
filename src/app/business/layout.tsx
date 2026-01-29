@@ -61,8 +61,10 @@ export default function BusinessLayout({
      <div className="flex min-h-screen w-full flex-col bg-muted/40">
         <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between border-b bg-background px-4 sm:px-6">
             <div className="flex items-center gap-3">
-              <Building className="h-6 w-6 text-primary" />
-              <h1 className="truncate text-lg font-semibold font-headline">Portería</h1>
+                <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-foreground bg-muted">
+                    <span className="font-logo text-[10px] font-bold leading-none text-center">Nacho<br/>taxi</span>
+                </div>
+                <h1 className="text-lg font-semibold font-headline">PORTERÍA</h1>
             </div>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
