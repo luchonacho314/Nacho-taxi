@@ -492,8 +492,10 @@ function PaymentRequests() {
             toast({
                 variant: 'destructive',
                 title: 'Error al Cargar Solicitudes',
-                description: error.message,
+                description: "La consulta requiere un índice de Firestore. Revise la consola para crearlo.",
             });
+            setPendingRequests([]);
+            setCompletedRequests([]);
         } finally {
             setIsLoading(false);
         }
@@ -607,14 +609,39 @@ function CorporatePayments() {
     const [payingDriver, setPayingDriver] = useState<any | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
 
-    const corporateServicesQuery = useMemoFirebase(() =>
-        firestore ? query(
-            collection(firestore, 'taxi_requests'), 
-            where('paymentMethod', '==', 'Corporativo'),
-            where('status', '==', 'completed'),
-            ) : null
-    , [firestore]);
-    const { data: corporateServices, isLoading } = useCollection(corporateServicesQuery);
+    const [corporateServices, setCorporateServices] = useState<any[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
+
+    useEffect(() => {
+        if (!firestore) return;
+
+        const fetchCorporateServices = async () => {
+            setIsLoading(true);
+            try {
+                const q = query(
+                    collection(firestore, 'taxi_requests'), 
+                    where('paymentMethod', '==', 'Corporativo'),
+                    where('status', '==', 'completed')
+                );
+                const snapshot = await getDocs(q);
+                const services = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+                setCorporateServices(services);
+            } catch (error: any) {
+                console.error("Error fetching corporate services:", error);
+                toast({
+                    variant: "destructive",
+                    title: "Error al cargar servicios corporativos",
+                    description: "La consulta requiere un índice de Firestore. Revise la consola para crearlo.",
+                });
+                setCorporateServices([]); // Fallback seguro
+            } finally {
+                setIsLoading(false);
+            }
+        };
+        
+        fetchCorporateServices();
+
+    }, [firestore, toast]);
     
     const unpaidServices = useMemo(() => corporateServices?.filter(s => !s.corporatePaidOut) || [], [corporateServices]);
 
@@ -676,6 +703,9 @@ function CorporatePayments() {
                 description: `Se ha registrado el pago a ${payingDriver.driverName} por ${formatCurrency(values.amount)}.`
             });
             setPayingDriver(null);
+            // Manually refilter the list after payment
+            setCorporateServices(prev => prev.filter(service => !payingDriver.services.some((s:any) => s.id === service.id)));
+
         } catch (error: any) {
             console.error("Error paying driver:", error);
             toast({
