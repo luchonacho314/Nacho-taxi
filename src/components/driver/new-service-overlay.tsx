@@ -148,27 +148,9 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
 
       {isActive && (
         <Card className="w-full max-w-sm shadow-2xl border-4 border-primary">
-            <CardHeader className="flex flex-row items-center justify-between">
-                <div>
-                    <CardTitle className="text-primary">Servicio en Curso</CardTitle>
-                    <CardDescription>Tienes un servicio activo.</CardDescription>
-                </div>
-                <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon">
-                            <Navigation className="h-5 w-5" />
-                            <span className="sr-only">Navegar</span>
-                        </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                        <DropdownMenuItem onSelect={() => openNavigation('google')}>
-                            Google Maps
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onSelect={() => openNavigation('waze')}>
-                            Waze
-                        </DropdownMenuItem>
-                    </DropdownMenuContent>
-                </DropdownMenu>
+            <CardHeader>
+                <CardTitle className="text-primary">Servicio en Curso</CardTitle>
+                <CardDescription>Tienes un servicio activo.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
                 <div>
@@ -184,7 +166,18 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
                     <p className="uppercase font-bold text-primary">{service.paymentMethod}</p>
                 </div>
 
-                <div className="flex gap-2 justify-center pt-4">
+                <div className="grid grid-cols-2 gap-2 pt-4">
+                    <Button variant="outline" onClick={() => openNavigation('waze')}>
+                        <Navigation className="mr-2 h-4 w-4" />
+                        Waze
+                    </Button>
+                     <Button variant="outline" onClick={() => openNavigation('google')}>
+                        <Navigation className="mr-2 h-4 w-4" />
+                        Google Maps
+                    </Button>
+                </div>
+                
+                <div className="flex gap-2 justify-center pt-2">
                     {service.status === 'accepted' && (
                         <Button className="flex-1" onClick={() => onUpdateStatus(service.id, 'arrived')}>
                             <CheckCircle className="mr-2 h-4 w-4" />
