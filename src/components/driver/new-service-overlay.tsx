@@ -96,12 +96,9 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
       setWaitTime(prevTime => {
         if (prevTime <= 1) {
           clearInterval(waitTimerInterval);
-          // Auto-cancel if time runs out
-          onUpdateStatus(service.id, 'cancelled');
           toast({
-            variant: 'destructive',
-            title: 'Servicio cancelado',
-            description: 'El tiempo de espera de 5 minutos ha finalizado.',
+            title: 'Tiempo de espera finalizado',
+            description: 'Ahora puedes cancelar el servicio si el pasajero no aparece.',
           });
           return 0;
         }
@@ -110,7 +107,7 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
     }, 1000);
 
     return () => clearInterval(waitTimerInterval);
-  }, [service.status, service.id, onUpdateStatus, toast]);
+  }, [service.status, service.id, toast]);
 
   const openNavigation = (map: 'google' | 'waze') => {
     if (!service.pickupLocation) {
@@ -135,6 +132,7 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
 
   const isPending = service.status === 'pending';
   const isActive = ['accepted', 'arrived', 'started'].includes(service.status);
+  const canCancelAfterWait = service.status === 'arrived' && waitTime === 0;
 
   return (
     <div className="fixed inset-0 z-[100] bg-black/80 flex items-center justify-center p-4 animate-in fade-in duration-300">
@@ -245,10 +243,13 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
                         </Link>
                     </Button>
                 </div>
-                 <Button variant="destructive" className="w-full" onClick={() => onUpdateStatus(service.id, 'cancelled')}>
-                    <XCircle className="mr-2 h-4 w-4" />
-                    Cancelar
-                </Button>
+                
+                {canCancelAfterWait && (
+                    <Button variant="destructive" className="w-full" onClick={() => onUpdateStatus(service.id, 'cancelled')}>
+                        <XCircle className="mr-2 h-4 w-4" />
+                        Cancelar Servicio
+                    </Button>
+                )}
             </CardContent>
         </Card>
       )}
