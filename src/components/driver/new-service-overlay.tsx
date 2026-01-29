@@ -69,8 +69,7 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
 
   // Effect for 'pending' state (ringtone, vibration, timeout)
   useEffect(() => {
-    if (service.status !== 'pending') {
-        // Clean up if status changes away from pending
+    if (!service || service.status !== 'pending') {
         const audio = audioRef.current;
         if (audio) {
             audio.pause();
@@ -142,15 +141,55 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
 
   if (!service) return null;
 
-  // This component no longer handles 'pending' state, it is handled by AvailableServices.
-  // We only render for active services.
-  const isActive = ['accepted', 'arrived', 'started'].includes(service.status);
+  if (service.status === 'pending') {
+    return (
+        <div className="fixed inset-0 z-[100] bg-black/80 flex items-center justify-center p-4 animate-in fade-in duration-300">
+            <audio ref={audioRef} src="/ringtone.mp3" loop />
+            <Card className="w-full max-w-sm shadow-2xl border-4 border-primary">
+                <CardHeader className="text-center">
+                    <div className="w-24 h-24 mx-auto rounded-full bg-primary/10 flex items-center justify-center relative">
+                        <span className="absolute inset-0 m-auto inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-75"></span>
+                        <Zap className="h-12 w-12 text-primary" />
+                    </div>
+                    <CardTitle className="text-primary mt-4">Nuevo Servicio Disponible</CardTitle>
+                    <CardDescription>
+                        {service.requestTime ? formatDistanceToNow(service.requestTime.toDate(), { locale: es, addSuffix: true }) : '...'}
+                    </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                    <div>
+                        <p className="text-sm font-semibold">Origen:</p>
+                        <p>{service.pickupLocation}</p>
+                    </div>
+                    <div>
+                        <p className="text-sm font-semibold">Pago:</p>
+                        <p className="uppercase font-bold text-primary">{service.paymentMethod}</p>
+                    </div>
+                    <div className="pt-4 space-y-2">
+                        <Button size="lg" className="w-full" onClick={() => onAccept(service)}>
+                            Aceptar Servicio
+                        </Button>
+                        <Button size="lg" variant="destructive" className="w-full" onClick={() => onReject(service.id)}>
+                            Rechazar
+                        </Button>
+                    </div>
+                    <div className="relative h-2 w-full overflow-hidden rounded-full bg-secondary mt-4">
+                        <div
+                            className="h-full bg-primary transition-all duration-100 ease-linear"
+                            style={{ width: `${progress}%` }}
+                        />
+                    </div>
+                </CardContent>
+            </Card>
+        </div>
+    );
+  }
 
+  const isActive = ['accepted', 'arrived', 'started'].includes(service.status);
   if (!isActive) return null;
 
   return (
     <div className="fixed inset-0 z-[100] bg-black/80 flex items-center justify-center p-4 animate-in fade-in duration-300">
-      
         <Card className="w-full max-w-sm shadow-2xl border-4 border-primary">
             <CardHeader>
                 <CardTitle className="text-primary">Servicio en Curso</CardTitle>

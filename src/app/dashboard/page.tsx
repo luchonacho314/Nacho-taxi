@@ -19,7 +19,6 @@ import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, A
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from '@/lib/utils';
 import { NewServiceOverlay } from '@/components/driver/new-service-overlay';
-import { AvailableServices } from '@/components/driver/available-services';
 
 
 export default function DashboardPage() {
@@ -46,7 +45,8 @@ export default function DashboardPage() {
     const [showExpiredDocumentDialog, setShowExpiredDocumentDialog] = useState(false);
 
     const [activeService, setActiveService] = useState<any | null>(null);
-    const [availableServices, setAvailableServices] = useState<any[]>([]);
+    const [pendingService, setPendingService] = useState<any | null>(null);
+    const [rejectedServiceIds, setRejectedServiceIds] = useState<string[]>([]);
     const [isLoadingServices, setIsLoadingServices] = useState(true);
     
     // Effect to set initial state from driverData
@@ -75,7 +75,7 @@ export default function DashboardPage() {
             if (!snapshot.empty) {
                 const service = { id: snapshot.docs[0].id, ...snapshot.docs[0].data() };
                 setActiveService(service);
-                 setAvailableServices([]); // Clear available services when one becomes active
+                 setPendingService(null); // Clear pending service when one becomes active
             } else {
                 setActiveService(null);
             }
@@ -95,8 +95,8 @@ export default function DashboardPage() {
 
     // Effect to listen for AVAILABLE services
     useEffect(() => {
-        if (!isTurnoActive || !firestore || !!activeService) {
-            setAvailableServices([]);
+        if (!isTurnoActive || !!activeService || !selectedZone || !firestore) {
+            setPendingService(null);
             return;
         }
         
@@ -104,12 +104,17 @@ export default function DashboardPage() {
         const q = query(
             collection(firestore, 'taxi_requests'),
             where('status', '==', 'pending'),
-            where('zone', '==', selectedZone)
+            where('zone', '==', selectedZone),
+            orderBy('requestTime', 'asc') // Get oldest first
         );
 
         const unsubscribe = onSnapshot(q, (snapshot) => {
             const servicesInZone = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            setAvailableServices(servicesInZone);
+            
+            // Find the first service that has not been rejected
+            const nextService = servicesInZone.find(service => !rejectedServiceIds.includes(service.id));
+
+            setPendingService(nextService || null);
             setIsLoadingServices(false);
         }, (error) => {
             console.error("Error listening to available services: ", error);
@@ -122,7 +127,7 @@ export default function DashboardPage() {
         });
 
         return () => unsubscribe();
-    }, [firestore, isTurnoActive, selectedZone, activeService, toast]);
+    }, [firestore, isTurnoActive, selectedZone, activeService, rejectedServiceIds, toast]);
 
 
     const toggleDarkMode = useCallback(() => {
@@ -264,6 +269,33 @@ export default function DashboardPage() {
         }
     };
     
+    const handleAcceptService = (service: any) => {
+        if (!user || !firestore || !driverData) {
+          toast({ variant: 'destructive', title: 'Error', description: 'No se pudo aceptar el servicio. Falta información del conductor.' });
+          return;
+        }
+        const requestDocRef = doc(firestore, 'taxi_requests', service.id);
+        updateDocumentNonBlocking(requestDocRef, {
+          status: 'accepted',
+          driverId: user.uid,
+          driverName: driverData.name,
+          driverVehiclePlate: driverData.licensePlate
+        });
+        setPendingService(null);
+        toast({
+          title: '¡Servicio Aceptado!',
+          description: `Dirígete a ${service.pickupLocation}.`,
+        });
+    };
+    
+    const handleRejectService = (serviceId: string) => {
+        setRejectedServiceIds(prev => [...prev, serviceId]);
+        setPendingService(null);
+        toast({
+            title: 'Servicio Rechazado',
+        });
+    };
+
     const updateStatus = (serviceId: string, status: 'arrived' | 'started' | 'completed' | 'cancelled') => {
         if (!firestore || !user) return;
         
@@ -418,13 +450,12 @@ export default function DashboardPage() {
                         </CardContent>
                     </Card>
                     
-                   {/* Show available services list if turno is active and no service is currently active */}
-                    {isTurnoActive && !activeService && (
-                        <AvailableServices 
-                            services={availableServices}
-                            isLoading={isLoadingServices}
-                            driverData={driverData}
-                        />
+                    {isTurnoActive && !activeService && !pendingService && !isLoadingServices && (
+                        <Card className="bg-transparent border-dashed mt-6">
+                            <CardContent className="p-6 text-center">
+                                <p className="text-muted-foreground">Esperando nuevos servicios en tu zona...</p>
+                            </CardContent>
+                        </Card>
                     )}
 
                     {!isTurnoActive && (
@@ -432,14 +463,12 @@ export default function DashboardPage() {
                     )}
                 </main>
 
-
-                {/* OVERLAY for ACTIVE service */}
-                {activeService && (
+                {(activeService || pendingService) && (
                   <NewServiceOverlay
-                    service={activeService}
+                    service={activeService || pendingService}
                     driverData={driverData}
-                    onAccept={() => {}} // Not used for active services
-                    onReject={() => {}} // Not used for active services
+                    onAccept={handleAcceptService}
+                    onReject={handleRejectService}
                     onUpdateStatus={updateStatus}
                   />
                 )}
