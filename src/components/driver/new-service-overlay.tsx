@@ -33,6 +33,15 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
   const [progress, setProgress] = useState(100);
   const [now, setNow] = useState(new Date());
   const hasShownToastRef = useRef(false);
+  
+  // Initialize audioRef once on the client side.
+  // This ensures a single, persistent audio object.
+  useEffect(() => {
+    if (typeof window !== 'undefined' && !audioRef.current) {
+        audioRef.current = new Audio('/ringtone.mp3');
+        audioRef.current.loop = true;
+    }
+  }, []);
 
   // Timer to update 'now' state every second for the wait timer
   useEffect(() => {
@@ -70,20 +79,22 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
   // Effect for 'pending' state (ringtone, vibration, timeout)
   useEffect(() => {
     const audio = audioRef.current;
-    if (!audio) {
-      return;
-    }
+    if (!audio) return; // Wait for audio to be initialized
 
     let interval: NodeJS.Timeout;
     let timer: NodeJS.Timeout;
 
     if (service?.status === 'pending') {
-      // Play sound if not already playing. This prevents the AbortError.
+      // Play sound only if it's currently paused.
       if (audio.paused) {
         audio.currentTime = 0;
         audio.play().catch(error => {
-          if (error.name !== 'NotSupportedError') {
-            console.error("Ringtone play failed:", error);
+          if (error.name === 'NotAllowedError') {
+             // This is expected if the user hasn't interacted with the page yet.
+             console.warn("Audio playback was blocked by the browser. A user interaction is needed to enable sound.");
+          } else if (error.name !== 'AbortError' && error.name !== 'NotSupportedError') {
+             // Log other unexpected errors.
+             console.error("Ringtone play failed:", error);
           }
         });
       }
@@ -103,6 +114,7 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
 
     } else {
       // If service is not pending, stop everything.
+      // Pause sound only if it's currently playing.
       if (!audio.paused) {
         audio.pause();
         audio.currentTime = 0;
@@ -145,7 +157,6 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
   if (service.status === 'pending') {
     return (
         <div className="fixed inset-0 z-[100] bg-black/80 flex items-center justify-center p-4 animate-in fade-in duration-300">
-            <audio ref={audioRef} src="/ringtone.mp3" loop />
             <Card className="w-full max-w-sm shadow-2xl border-4 border-primary">
                 <CardHeader className="text-center">
                     <div className="w-24 h-24 mx-auto rounded-full bg-primary/10 flex items-center justify-center relative">
