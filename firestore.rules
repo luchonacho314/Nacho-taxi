@@ -93,21 +93,16 @@ service cloud.firestore {
     }
     
     // --- Payment Requests ---
-    match /payment_requests/{requestId} {
-      // CREATE: A business can create their own payment request.
+    match /payment_requests/{paymentRequestId} {
+      // CREATE: A business can create a payment request for themselves.
       allow create: if isBusiness() && request.resource.data.businessId == request.auth.uid;
       
       // UPDATE: Only an administrator can update a payment request (e.g., to mark it as completed).
       allow update: if isAdmin();
       
-      // READ (GET): An admin can get any request. A business can get their own request.
-      allow get: if isAdmin() || (isBusiness() && resource.data.businessId == request.auth.uid);
-      
-      // READ (LIST): An admin can list all requests. A business can ONLY list requests
-      // if their query filters by their own `businessId`. This is why there are two
-      // separate rules for `list` and they are not combined with an `||`.
-      allow list: if isAdmin();
-      allow list: if isBusiness() && resource.data.businessId == request.auth.uid;
+      // READ: An admin can read any request. A business can only read their own requests.
+      // For list operations, this means a business's query MUST include a `where('businessId', '==', auth.uid)` clause.
+      allow read: if isAdmin() || (isBusiness() && resource.data.businessId == request.auth.uid);
     }
 
     // --- Admin-Mananged & Public Data ---
