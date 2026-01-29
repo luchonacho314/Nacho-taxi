@@ -56,16 +56,12 @@ service cloud.firestore {
         isAdmin()
       );
 
-      // Any authenticated user can see pending services. 
-      // Businesses and assigned drivers can see their specific services.
-      // Admins can see everything.
-      // This simplified rule prevents query errors for drivers listing pending services.
-      allow read: if isAuth() && (
-        (resource.data.status == 'pending') ||
-        (request.auth.uid == resource.data.businessId) ||
-        (request.auth.uid == resource.data.driverId) ||
-        isAdmin()
-      );
+      // Business users can read their own requests, regardless of status.
+      // Drivers can read any pending request, or any request assigned to them.
+      // Admins can read anything.
+      allow read: if isAdmin() ||
+                   (isBusiness() && request.auth.uid == resource.data.businessId) ||
+                   (isDriver() && (request.auth.uid == resource.data.driverId || resource.data.status == 'pending'));
     }
     
     // --- Chat Messages for a request ---
