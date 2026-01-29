@@ -196,6 +196,21 @@
             "accountType": { "type": "string", "enum": ["Ahorros", "Corriente"], "description": "Type of bank account." }
         },
         "required": ["id", "businessId", "businessName", "amount", "status", "requestedAt", "bankAccount", "bankName", "accountHolder", "accountType"]
+    },
+    "PaymentNotification": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "PaymentNotification",
+        "type": "object",
+        "description": "Represents an informational notification of a payment made to a business.",
+        "properties": {
+            "id": { "type": "string", "description": "Unique identifier for the notification." },
+            "businessId": { "type": "string", "description": "The ID of the business that received the payment." },
+            "businessName": { "type": "string", "description": "Denormalized name of the business." },
+            "amount": { "type": "number", "description": "The amount of money paid." },
+            "paymentDate": { "type": "string", "format": "date", "description": "The date the payment was made." },
+            "sentAt": { "type": "string", "format": "date-time", "description": "Timestamp when the notification was sent." }
+        },
+        "required": ["id", "businessId", "businessName", "amount", "paymentDate", "sentAt"]
     }
   },
   "auth": {
@@ -236,6 +251,14 @@
           "entityName": "PaymentRequest",
           "schema": { "$ref": "#/backend/entities/PaymentRequest" },
           "description": "Stores all payment requests from all businesses. This centralized collection is for efficient querying by admins."
+        }
+      },
+       {
+        "path": "/payment_notifications/{notificationId}",
+        "definition": {
+          "entityName": "PaymentNotification",
+          "schema": { "$ref": "#/backend/entities/PaymentNotification" },
+          "description": "Stores informational payment notifications sent from admins to businesses."
         }
       },
       {

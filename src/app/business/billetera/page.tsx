@@ -6,7 +6,7 @@ import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc } from '@
 import { collection, query, where, orderBy, doc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { Loader2, Wallet, History, CheckCircle, Send } from 'lucide-react';
+import { Loader2, Wallet, History, CheckCircle, Send, BellRing } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 
@@ -27,6 +27,62 @@ const formatCurrency = (value: number) => {
         minimumFractionDigits: 0 
     }).format(value);
 };
+
+function PaymentNotifications() {
+    const { user } = useUser();
+    const firestore = useFirestore();
+
+    const notificationsQuery = useMemoFirebase(() => 
+        user ? query(
+            collection(firestore, 'payment_notifications'),
+            where('businessId', '==', user.uid),
+            orderBy('sentAt', 'desc')
+        ) : null
+    , [user, firestore]);
+    const { data: notifications, isLoading } = useCollection(notificationsQuery);
+
+    return (
+        <AccordionItem value="item-2">
+            <AccordionTrigger className="hover:no-underline p-0">
+                 <CardHeader className="flex-1 flex-row items-center p-4 md:p-6">
+                    <div className="text-left">
+                        <CardTitle className="flex items-center gap-2 text-base md:text-xl"><BellRing className="h-5 w-5" /> Notificaciones de Pago</CardTitle>
+                        <CardDescription className="pt-1">Pulsa para ver los pagos informados por el administrador.</CardDescription>
+                    </div>
+                </CardHeader>
+            </AccordionTrigger>
+            <AccordionContent>
+                <div className="flex-1 flex flex-col overflow-hidden px-4 pb-4 md:p-6 md:pt-0">
+                    <ScrollArea className="h-72">
+                        <div className="space-y-3">
+                        {isLoading && <div className="text-center p-4"><Loader2 className="h-6 w-6 animate-spin mx-auto text-muted-foreground" /></div>}
+                        {!isLoading && notifications && notifications.length > 0 ? (
+                            notifications.map(notif => (
+                                <Card key={notif.id} className="bg-muted/50">
+                                    <CardContent className="p-3">
+                                        <p className="font-semibold flex items-center gap-2">💰 Pago Realizado</p>
+                                        <div className="mt-2 text-sm space-y-1">
+                                            <p><span className="font-medium">Monto:</span> {formatCurrency(notif.amount)}</p>
+                                            <p><span className="font-medium">Fecha de pago:</span> {format(new Date(notif.paymentDate + 'T00:00:00'), 'dd/MM/yyyy', { locale: es })}</p>
+                                        </div>
+                                         <p className="text-xs text-muted-foreground text-right mt-2">
+                                            Recibido: {notif.sentAt ? format(notif.sentAt.toDate(), "dd/MM/yy HH:mm") : '...'}
+                                         </p>
+                                    </CardContent>
+                                </Card>
+                            ))
+                        ) : !isLoading && (
+                            <div className="text-center text-muted-foreground py-10">
+                                <p>No tienes notificaciones de pago.</p>
+                            </div>
+                        )}
+                        </div>
+                    </ScrollArea>
+                </div>
+            </AccordionContent>
+        </AccordionItem>
+    );
+}
 
 export default function BilleteraPage() {
     const { user } = useUser();
@@ -221,7 +277,7 @@ export default function BilleteraPage() {
 
             <Accordion type="single" collapsible className="w-full px-4 md:px-0">
                 <Card className="shadow-none md:shadow-sm border-none md:border">
-                    <AccordionItem value="item-1" className="border-b-0">
+                    <AccordionItem value="item-1">
                         <AccordionTrigger className="hover:no-underline p-0">
                              <CardHeader className="flex-1 flex-row items-center p-4 md:p-6">
                                 <div className="text-left">
@@ -287,6 +343,7 @@ export default function BilleteraPage() {
                             </div>
                         </AccordionContent>
                     </AccordionItem>
+                    <PaymentNotifications />
                 </Card>
             </Accordion>
 

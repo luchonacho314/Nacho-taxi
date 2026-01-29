@@ -107,14 +107,23 @@ service cloud.firestore {
     
     // --- Payment Requests ---
     match /payment_requests/{paymentRequestId} {
-      // A business can read its own requests, and an admin can read any.
-      allow read: if (isBusiness() && resource.data.businessId == request.auth.uid) || isAdmin();
-      // A business can create their own requests.
+      // A business can create and read its own requests.
       allow create: if isBusiness() && request.resource.data.businessId == request.auth.uid;
+      allow read: if (isBusiness() && resource.data.businessId == request.auth.uid) || isAdmin();
       // Admins can update requests (mark as complete).
       allow update: if isAdmin();
     }
     
+    // --- Payment Notifications (Informational) ---
+    match /payment_notifications/{notificationId} {
+      // Admins can create and read all notifications.
+      allow create, read: if isAdmin();
+      // Businesses can only read their own notifications.
+      allow read: if isBusiness() && resource.data.businessId == request.auth.uid;
+      // Notifications are immutable.
+      allow update, delete: if false;
+    }
+
     // --- Admin-Mananged & Public Data ---
     match /zones/{zoneId} {
       allow read: if isAuth();

@@ -32,6 +32,8 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { DataTablePagination } from '@/components/ui/data-table-pagination';
 import { Separator } from '@/components/ui/separator';
+import { DatePicker } from '@/components/ui/date-picker';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 
 // Helper to format currency
@@ -472,8 +474,8 @@ function PaymentRequests() {
         if (!firestore) return;
         setIsLoading(true);
         try {
-            const pendingQuery = query(collection(firestore, 'payment_requests'), where('status', '==', 'pending'));
-            const completedQuery = query(collection(firestore, 'payment_requests'), where('status', '==', 'completed'));
+            const pendingQuery = query(collection(firestore, 'payment_requests'), where('status', '==', 'pending'), orderBy('requestedAt', 'asc'));
+            const completedQuery = query(collection(firestore, 'payment_requests'), where('status', '==', 'completed'), orderBy('completedAt', 'desc'));
 
             const [pendingSnapshot, completedSnapshot] = await Promise.all([
                 getDocs(pendingQuery),
@@ -482,9 +484,6 @@ function PaymentRequests() {
 
             const pendingData = pendingSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
             const completedData = completedSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-
-            pendingData.sort((a, b) => (a.requestedAt?.toDate()?.getTime() || 0) - (b.requestedAt?.toDate()?.getTime() || 0));
-            completedData.sort((a, b) => (b.completedAt?.toDate()?.getTime() || 0) - (a.completedAt?.toDate()?.getTime() || 0));
 
             setPendingRequests(pendingData);
             setCompletedRequests(completedData);
@@ -781,6 +780,133 @@ function CorporatePayments() {
     );
 }
 
+const notifierSchema = z.object({
+  businessId: z.string({ required_error: "Debes seleccionar una portería." }),
+  amount: z.coerce.number().positive("El monto debe ser positivo."),
+  paymentDate: z.date({ required_error: "La fecha de pago es obligatoria." }),
+});
+
+function PaymentNotifier() {
+    const firestore = useFirestore();
+    const { toast } = useToast();
+    const [isSubmitting, setIsSubmitting] = useState(false);
+
+    const { data: businesses, isLoading: isLoadingBusinesses } = useCollection(useMemoFirebase(() => firestore ? collection(firestore, 'businesses') : null, [firestore]));
+
+    const form = useForm<z.infer<typeof notifierSchema>>({
+        resolver: zodResolver(notifierSchema),
+    });
+
+    const onSubmit = (values: z.infer<typeof notifierSchema>) => {
+        if (!firestore || !businesses) return;
+        setIsSubmitting(true);
+        
+        const selectedBusiness = businesses.find(b => b.id === values.businessId);
+        if (!selectedBusiness) {
+            toast({ variant: 'destructive', title: 'Error', description: 'Portería no encontrada.' });
+            setIsSubmitting(false);
+            return;
+        }
+
+        const notificationData = {
+            businessId: values.businessId,
+            businessName: selectedBusiness.name,
+            amount: values.amount,
+            paymentDate: values.paymentDate.toISOString().split('T')[0], // Store as YYYY-MM-DD
+            sentAt: serverTimestamp(),
+        };
+
+        addDocumentNonBlocking(collection(firestore, 'payment_notifications'), notificationData)
+            .then(() => {
+                toast({
+                    title: 'Notificación Enviada',
+                    description: `Se ha enviado la notificación de pago a ${selectedBusiness.name}.`
+                });
+                form.reset();
+            })
+            .catch((error: any) => {
+                toast({
+                    variant: 'destructive',
+                    title: 'Error al Enviar',
+                    description: error.message || 'No se pudo enviar la notificación.'
+                });
+            })
+            .finally(() => setIsSubmitting(false));
+    };
+
+    return (
+        <Card className="h-full flex flex-col">
+            <CardHeader>
+                <CardTitle>Enviar Notificación de Pago</CardTitle>
+                <CardDescription>Informa a una portería sobre un pago que has realizado.</CardDescription>
+            </CardHeader>
+            <CardContent>
+                <Form {...form}>
+                    <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+                        <FormField
+                            control={form.control}
+                            name="businessId"
+                            render={({ field }) => (
+                                <FormItem>
+                                    <FormLabel>Portería</FormLabel>
+                                    <Select onValueChange={field.onChange} value={field.value} disabled={isLoadingBusinesses}>
+                                        <FormControl>
+                                            <SelectTrigger>
+                                                <SelectValue placeholder={isLoadingBusinesses ? "Cargando..." : "Selecciona una portería"} />
+                                            </SelectTrigger>
+                                        </FormControl>
+                                        <SelectContent>
+                                            {businesses?.map(b => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}
+                                        </SelectContent>
+                                    </Select>
+                                    <FormMessage />
+                                </FormItem>
+                            )}
+                        />
+                        <FormField
+                            control={form.control}
+                            name="amount"
+                            render={({ field }) => (
+                                <FormItem>
+                                    <FormLabel>Monto Pagado (COP)</FormLabel>
+                                    <FormControl>
+                                        <Input
+                                            type="number"
+                                            placeholder="Ej: 150000"
+                                            {...field}
+                                            onChange={e => field.onChange(e.target.value === '' ? undefined : +e.target.value)}
+                                            value={field.value ?? ''}
+                                        />
+                                    </FormControl>
+                                    <FormMessage />
+                                </FormItem>
+                            )}
+                        />
+                        <FormField
+                            control={form.control}
+                            name="paymentDate"
+                            render={({ field }) => (
+                                <FormItem className="flex flex-col">
+                                    <FormLabel>Fecha del Pago</FormLabel>
+                                    <DatePicker
+                                        date={field.value}
+                                        setDate={field.onChange}
+                                    />
+                                    <FormMessage />
+                                </FormItem>
+                            )}
+                        />
+                        <Button type="submit" className="w-full" disabled={isSubmitting}>
+                            {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <BellRing className="mr-2 h-4 w-4" />}
+                            Enviar Notificación
+                        </Button>
+                    </form>
+                </Form>
+            </CardContent>
+        </Card>
+    );
+}
+
 export default function BilleteraPage() {
 
     return (
@@ -790,10 +916,11 @@ export default function BilleteraPage() {
                 <p className="text-muted-foreground">Gestión de saldos y transacciones de la plataforma.</p>
             </div>
             <Tabs defaultValue="conductores" className="flex-1 flex flex-col">
-                <TabsList className="grid w-full grid-cols-3">
+                <TabsList className="grid w-full grid-cols-4">
                     <TabsTrigger value="conductores">Billetera Conductores</TabsTrigger>
                     <TabsTrigger value="porterias">Billetera Porterías</TabsTrigger>
                     <TabsTrigger value="pagos">Gestión de Pagos</TabsTrigger>
+                    <TabsTrigger value="notificar">Notificar Pago</TabsTrigger>
                 </TabsList>
                 <TabsContent value="conductores" className="flex-1 mt-4 overflow-hidden">
                     <Card className="h-full flex flex-col">
@@ -836,6 +963,9 @@ export default function BilleteraPage() {
                             </CardContent>
                         </Card>
                     </div>
+                </TabsContent>
+                 <TabsContent value="notificar" className="flex-1 mt-4 overflow-hidden">
+                    <PaymentNotifier />
                 </TabsContent>
             </Tabs>
         </div>
