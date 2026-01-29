@@ -2,17 +2,21 @@
 "use client";
 
 import { useState, useMemo, useEffect } from 'react';
-import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, where, orderBy } from 'firebase/firestore';
+import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc, addDocumentNonBlocking } from '@/firebase';
+import { collection, query, where, orderBy, doc, serverTimestamp } from 'firebase/firestore';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { Loader2, Wallet, History, CheckCircle } from 'lucide-react';
+import { Loader2, Wallet, History, CheckCircle, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useToast } from '@/hooks/use-toast';
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { DataTablePagination } from '@/components/ui/data-table-pagination';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+
 
 // Helper to format currency
 const formatCurrency = (value: number) => {
@@ -26,7 +30,19 @@ const formatCurrency = (value: number) => {
 export default function BilleteraPage() {
     const { user } = useUser();
     const firestore = useFirestore();
+    const { toast } = useToast();
 
+    const [isClient, setIsClient] = useState(false);
+    const [showRequestDialog, setShowRequestDialog] = useState(false);
+    const [isRequestingPayment, setIsRequestingPayment] = useState(false);
+
+    // Fetch business profile data (needed for bank details)
+    const businessDocRef = useMemoFirebase(() => 
+        user ? doc(firestore, 'businesses', user.uid) : null
+    , [user, firestore]);
+    const { data: businessData, isLoading: isLoadingBusiness } = useDoc(businessDocRef);
+
+    // Fetch completed services to calculate earnings
     const servicesQuery = useMemoFirebase(() =>
         user ? query(
             collection(firestore, 'taxi_requests'),
@@ -37,7 +53,17 @@ export default function BilleteraPage() {
     );
     const { data: completedServices, isLoading: isLoadingServices } = useCollection(servicesQuery);
 
-    const [isClient, setIsClient] = useState(false);
+    // Fetch pending payment requests to disable button if one exists
+    const pendingRequestsQuery = useMemoFirebase(() =>
+        user ? query(
+            collection(firestore, 'payment_requests'),
+            where('businessId', '==', user.uid),
+            where('status', '==', 'pending')
+        ) : null,
+        [user, firestore]
+    );
+    const { data: pendingRequests, isLoading: isLoadingPending } = useCollection(pendingRequestsQuery);
+    const hasPendingRequest = useMemo(() => pendingRequests && pendingRequests.length > 0, [pendingRequests]);
 
     useEffect(() => {
         setIsClient(true);
@@ -49,7 +75,6 @@ export default function BilleteraPage() {
 
     const sortedServices = useMemo(() => {
         if (!completedServices) return [];
-        // Sort descending by requestTime
         return [...completedServices].sort((a, b) => {
              const timeA = a.requestTime?.toDate()?.getTime() || 0;
              const timeB = b.requestTime?.toDate()?.getTime() || 0;
@@ -57,7 +82,7 @@ export default function BilleteraPage() {
         });
     }, [completedServices]);
     
-    // Pagination state
+    // Pagination state for services history
     const [pageIndex, setPageIndex] = useState(0);
     const [pageSize, setPageSize] = useState(10);
     
@@ -86,14 +111,58 @@ export default function BilleteraPage() {
         if (canPreviousPage) setPageIndex(pageIndex - 1);
     };
 
+    const handleRequestPayment = () => {
+        if (!firestore || !user || !businessData || totalEarnings <= 0) {
+            toast({
+                variant: "destructive",
+                title: "Error",
+                description: "No se puede solicitar el pago. Verifica tu saldo y que tus datos bancarios estén completos."
+            });
+            return;
+        }
 
-    const isLoading = isLoadingServices;
+        setIsRequestingPayment(true);
+        const paymentRequest = {
+            businessId: user.uid,
+            businessName: businessData.name,
+            amount: totalEarnings,
+            status: 'pending',
+            requestedAt: serverTimestamp(),
+            bankAccount: businessData.bankAccount || 'N/A',
+            bankName: businessData.bankName || 'N/A',
+            accountHolder: businessData.accountHolder || 'N/A',
+            accountType: businessData.accountType || 'N/A',
+        };
+
+        const paymentRequestsColRef = collection(firestore, 'payment_requests');
+        addDocumentNonBlocking(paymentRequestsColRef, paymentRequest)
+            .then(() => {
+                toast({
+                    title: "Solicitud Enviada",
+                    description: "Tu solicitud de pago ha sido enviada. El administrador la procesará pronto."
+                });
+            })
+            .catch((error) => {
+                toast({
+                    variant: "destructive",
+                    title: "Error al solicitar",
+                    description: error.message || "No se pudo enviar tu solicitud."
+                });
+            })
+            .finally(() => {
+                setIsRequestingPayment(false);
+                setShowRequestDialog(false);
+            });
+    };
+
+    const isLoading = isLoadingServices || isLoadingBusiness || isLoadingPending;
+    const isPaymentInfoMissing = !businessData?.bankAccount || !businessData?.bankName || !businessData?.accountHolder || !businessData?.accountType;
 
     return (
         <div className="p-0 md:p-4 h-full flex flex-col space-y-6">
             <div className="space-y-1 px-4 md:px-0">
                 <h1 className="text-2xl font-bold font-headline tracking-tight">Billetera</h1>
-                <p className="text-muted-foreground">Consulta tu saldo acumulado y el historial de servicios completados.</p>
+                <p className="text-muted-foreground">Consulta tu saldo acumulado y solicita tu pago.</p>
             </div>
             
             <div className="px-4 md:px-0">
@@ -104,6 +173,33 @@ export default function BilleteraPage() {
                       {isLoading ? <Loader2 className="h-8 w-8 mx-auto animate-spin" /> : formatCurrency(totalEarnings)}
                     </CardTitle>
                   </CardHeader>
+                  <CardContent>
+                    {hasPendingRequest ? (
+                         <Alert variant="default" className="bg-blue-50 border-blue-200 dark:bg-blue-950 dark:border-blue-800">
+                           <CheckCircle className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                           <AlertTitle className="text-blue-800 dark:text-blue-300">Solicitud Pendiente</AlertTitle>
+                           <AlertDescription className="text-blue-700 dark:text-blue-400">
+                            Ya tienes una solicitud de pago en proceso. Te notificaremos cuando se complete.
+                           </AlertDescription>
+                         </Alert>
+                    ) : isPaymentInfoMissing ? (
+                        <Alert variant="destructive">
+                           <AlertTitle>Información Bancaria Incompleta</AlertTitle>
+                           <AlertDescription>
+                            Para solicitar un pago, tus datos bancarios deben estar registrados. Contacta a un administrador para que los agregue.
+                           </AlertDescription>
+                         </Alert>
+                    ) : (
+                        <Button 
+                            className="w-full" 
+                            onClick={() => setShowRequestDialog(true)}
+                            disabled={totalEarnings <= 0 || isLoading}
+                        >
+                           <Send className="mr-2 h-4 w-4" />
+                           Solicitar Pago
+                        </Button>
+                    )}
+                  </CardContent>
                 </Card>
             </div>
 
@@ -123,14 +219,14 @@ export default function BilleteraPage() {
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {isLoading && (
+                                {isLoadingServices && (
                                     <TableRow>
                                         <TableCell colSpan={3} className="h-24 text-center">
                                             <Loader2 className="mx-auto h-6 w-6 animate-spin text-muted-foreground" />
                                         </TableCell>
                                     </TableRow>
                                 )}
-                                {!isLoading && paginatedServices.length > 0 ? paginatedServices.map(service => (
+                                {!isLoadingServices && paginatedServices.length > 0 ? paginatedServices.map(service => (
                                     <TableRow key={service.id}>
                                         <TableCell className="text-xs">
                                             {isClient && service.requestTime ? format(service.requestTime.toDate(), 'dd/MM/yy hh:mm a', { locale: es }) : '...'}
@@ -143,7 +239,7 @@ export default function BilleteraPage() {
                                             {formatCurrency(service.gateFee || 900)}
                                         </TableCell>
                                     </TableRow>
-                                )) : !isLoading && (
+                                )) : !isLoadingServices && (
                                     <TableRow>
                                         <TableCell colSpan={3} className="h-24 text-center">
                                             Aún no tienes ganancias registradas.
@@ -167,6 +263,26 @@ export default function BilleteraPage() {
                     />
                 </CardContent>
             </Card>
+
+            <AlertDialog open={showRequestDialog} onOpenChange={setShowRequestDialog}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Confirmar Solicitud de Pago</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            Se solicitará el pago de tu saldo actual de <span className="font-bold">{formatCurrency(totalEarnings)}</span> a la cuenta bancaria registrada. Esta acción no se puede deshacer.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel disabled={isRequestingPayment}>Cancelar</AlertDialogCancel>
+                        <AlertDialogAction onClick={handleRequestPayment} disabled={isRequestingPayment}>
+                            {isRequestingPayment && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                            Sí, solicitar pago
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </div>
     );
 }
+
+    

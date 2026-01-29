@@ -1,6 +1,7 @@
+
 "use client";
 
-import { Building, MapPin, Phone, User, Edit, Save, X, Loader2 } from 'lucide-react';
+import { Building, MapPin, Phone, User, Edit, Save, X, Loader2, Landmark } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { Button } from '@/components/ui/button';
@@ -11,7 +12,7 @@ import { doc } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 
 const ProfileItem = ({ label, value, icon: Icon }: { label: string; value: string; icon: React.ElementType }) => (
-  <div className="flex items-start py-4">
+  <div className="flex items-start py-4 px-4">
     <Icon className="h-5 w-5 text-muted-foreground mr-4 flex-shrink-0 mt-1" />
     <div className="flex-1">
       <p className="text-sm text-muted-foreground">{label}</p>
@@ -21,7 +22,7 @@ const ProfileItem = ({ label, value, icon: Icon }: { label: string; value: strin
 );
 
 const EditableProfileItem = ({ label, name, value, onChange, icon: Icon }: { label: string; name: string; value: string; onChange: (e: React.ChangeEvent<HTMLInputElement>) => void; icon: React.ElementType }) => (
-    <div className="flex items-center py-2.5">
+    <div className="flex items-center py-2.5 px-4">
         <Icon className="h-5 w-5 text-muted-foreground mr-4 flex-shrink-0" />
         <div className="flex-1 space-y-1">
             <p className="text-xs text-muted-foreground">{label}</p>
@@ -126,8 +127,7 @@ export default function BusinessProfilePage() {
                  )}
                 <CardDescription>{businessData.email}</CardDescription>
             </CardHeader>
-            <CardContent className="px-4">
-                <Separator />
+            <CardContent className="px-0">
                  {isEditing ? (
                     <div className="divide-y py-2">
                          <EditableProfileItem label="Nombre de Contacto" name="contactName" value={formData.contactName} onChange={handleInputChange} icon={User} />
@@ -143,8 +143,25 @@ export default function BusinessProfilePage() {
                         <ProfileItem label="Zona" value={businessData.zone} icon={MapPin} />
                     </div>
                  )}
+                 
+                 <Separator className="my-4" />
+                
+                <div className="space-y-2 px-4">
+                    <h3 className="text-sm font-semibold flex items-center gap-2 text-muted-foreground">
+                        <Landmark className="h-4 w-4"/> Datos Bancarios
+                    </h3>
+                    <div className="divide-y rounded-md border text-sm">
+                        <ProfileItem label="Banco" value={businessData.bankName} icon={Landmark} />
+                        <ProfileItem label="Tipo de Cuenta" value={businessData.accountType} icon={Landmark} />
+                        <ProfileItem label="Titular" value={businessData.accountHolder} icon={User} />
+                        <ProfileItem label="Número de Cuenta" value={businessData.bankAccount} icon={Landmark} />
+                    </div>
+                    <p className="text-xs text-muted-foreground pt-1">Los datos bancarios solo pueden ser modificados por un administrador.</p>
+                </div>
+
+
                  {isEditing && (
-                    <div className="flex gap-2 pt-4">
+                    <div className="flex gap-2 pt-6 mt-4 border-t px-4">
                         <Button variant="outline" className="w-full" onClick={handleCancel} disabled={isSaving}>
                             <X className="mr-2 h-4 w-4" />
                             Cancelar
@@ -161,3 +178,5 @@ export default function BusinessProfilePage() {
     </div>
   );
 }
+
+    

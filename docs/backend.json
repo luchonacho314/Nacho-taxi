@@ -159,6 +159,26 @@
         "defaultGateFee": { "type": "number", "description": "The default fee paid to the business/gate for arranging the service." }
       },
       "required": ["defaultPlatformCommission", "defaultGateFee"]
+    },
+    "PaymentRequest": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "PaymentRequest",
+        "type": "object",
+        "description": "Represents a request from a business to withdraw their accumulated earnings.",
+        "properties": {
+            "id": { "type": "string", "description": "Unique identifier for the payment request." },
+            "businessId": { "type": "string", "description": "The ID of the business making the request." },
+            "businessName": { "type": "string", "description": "Denormalized name of the business." },
+            "amount": { "type": "number", "description": "The amount of money requested." },
+            "status": { "type": "string", "enum": ["pending", "completed"], "description": "The status of the payment request." },
+            "requestedAt": { "type": "string", "format": "date-time", "description": "Timestamp when the payment was requested." },
+            "completedAt": { "type": "string", "format": "date-time", "description": "Timestamp when the payment was completed." },
+            "bankAccount": { "type": "string", "description": "Bank account number for the payment." },
+            "bankName": { "type": "string", "description": "Name of the bank." },
+            "accountHolder": { "type": "string", "description": "Name of the bank account holder." },
+            "accountType": { "type": "string", "enum": ["Ahorros", "Corriente"], "description": "Type of bank account." }
+        },
+        "required": ["id", "businessId", "businessName", "amount", "status", "requestedAt", "bankAccount", "bankName", "accountHolder", "accountType"]
     }
   },
   "auth": {
@@ -247,6 +267,14 @@
           "entityName": "PlatformSettings",
           "schema": { "$ref": "#/backend/entities/PlatformSettings" },
           "description": "Stores global platform settings. Should only contain one document (e.g., with id 'main')."
+        }
+      },
+      {
+        "path": "/payment_requests/{paymentRequestId}",
+        "definition": {
+            "entityName": "PaymentRequest",
+            "schema": { "$ref": "#/backend/entities/PaymentRequest" },
+            "description": "Stores payment requests from businesses."
         }
       }
     ],
