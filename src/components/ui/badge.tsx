@@ -17,6 +17,7 @@ const badgeVariants = cva(
         outline: "text-foreground",
         success: "border-transparent bg-green-600 text-primary-foreground hover:bg-green-600/80",
         info: "border-transparent bg-blue-500 text-primary-foreground hover:bg-blue-500/80",
+        ongoing: "border-transparent bg-green-500 text-primary-foreground hover:bg-green-500/80",
       },
     },
     defaultVariants: {
