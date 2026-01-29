@@ -214,23 +214,13 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
                 )}
                 
                 {service.status === 'accepted' && (
-                  <div className="pt-2">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="outline" className="w-full">
-                          <Navigation className="mr-2 h-4 w-4" />
-                          Navegar
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent>
-                        <DropdownMenuItem onClick={() => openNavigation('waze')}>
-                           Waze
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => openNavigation('google')}>
-                           Google Maps
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                  <div className="pt-2 grid grid-cols-2 gap-2">
+                    <Button variant="outline" onClick={() => openNavigation('waze')}>
+                        Waze
+                    </Button>
+                    <Button variant="outline" onClick={() => openNavigation('google')}>
+                        Google Maps
+                    </Button>
                   </div>
                 )}
                 
