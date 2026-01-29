@@ -471,8 +471,8 @@ function PaymentRequests() {
         if (!firestore) return;
         setIsLoading(true);
         try {
-            const pendingQuery = query(collection(firestore, 'payment_requests'), where('status', '==', 'pending'), orderBy('requestedAt', 'asc'));
-            const completedQuery = query(collection(firestore, 'payment_requests'), where('status', '==', 'completed'), orderBy('completedAt', 'desc'));
+            const pendingQuery = query(collection(firestore, 'payment_requests'), where('status', '==', 'pending'));
+            const completedQuery = query(collection(firestore, 'payment_requests'), where('status', '==', 'completed'));
 
             const [pendingSnapshot, completedSnapshot] = await Promise.all([
                 getDocs(pendingQuery),
@@ -481,6 +481,9 @@ function PaymentRequests() {
 
             const pendingData = pendingSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
             const completedData = completedSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            
+            pendingData.sort((a, b) => (a.requestedAt?.toDate()?.getTime() || 0) - (b.requestedAt?.toDate()?.getTime() || 0));
+            completedData.sort((a, b) => (b.completedAt?.toDate()?.getTime() || 0) - (a.completedAt?.toDate()?.getTime() || 0));
 
             setPendingRequests(pendingData);
             setCompletedRequests(completedData);
@@ -867,3 +870,5 @@ export default function BilleteraPage() {
         </div>
     );
 }
+
+    
