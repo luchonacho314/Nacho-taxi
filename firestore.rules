@@ -8,8 +8,9 @@ service cloud.firestore {
       return request.auth != null;
     }
     function isAdmin() {
-      // Check if a document for the user exists in the 'admins' collection.
-      return isAuth() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+      // Check if a user is an admin and their account is active.
+      let adminData = get(/databases/$(database)/documents/admins/$(request.auth.uid)).data;
+      return request.auth != null && adminData != null && adminData.active == true;
     }
     function isDriver() {
       return isAuth() && exists(/databases/$(database)/documents/taxi_drivers/$(request.auth.uid));
@@ -90,7 +91,7 @@ service cloud.firestore {
       // 3. They are the driver assigned to the request.
       // 4. They are a driver and the request is pending (viewing available jobs).
       allow read: if isAdmin() ||
-                   (isBusiness() && resource.data.businessId == request.auth.uid) ||
+                   (resource.data.businessId == request.auth.uid) ||
                    (isDriver() && resource.data.driverId == request.auth.uid) ||
                    (isDriver() && resource.data.status == 'pending');
     }
