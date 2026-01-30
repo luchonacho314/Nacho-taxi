@@ -8,11 +8,10 @@ service cloud.firestore {
       return request.auth != null;
     }
     function isAdmin() {
-      // Check if a user is an admin and their account is active.
-      let adminData = get(/databases/$(database)/documents/admins/$(request.auth.uid)).data;
-      return request.auth != null && adminData != null && adminData.active == true;
+      // Check if a document for the user exists in the 'admins' collection.
+      return isAuth() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
-    function isDriver() {
+     function isDriver() {
       return isAuth() && exists(/databases/$(database)/documents/taxi_drivers/$(request.auth.uid));
     }
      function isBusiness() {
@@ -23,12 +22,8 @@ service cloud.firestore {
     match /admins/{userId} {
       // Any authenticated user can read role documents to allow role checks.
       allow read: if isAuth();
-      // ONLY Admins can create new admins.
-      allow create: if isAdmin();
-      // Admins can update any admin profile, users can update their own.
-      allow update: if isAuth() && (request.auth.uid == userId || isAdmin());
-      // Only admins can delete other admin accounts.
-      allow delete: if isAdmin();
+      // Admins can create/update/delete other admin accounts
+      allow write: if isAdmin();
     }
     match /businesses/{businessId} {
       // Any authenticated user can read role documents.

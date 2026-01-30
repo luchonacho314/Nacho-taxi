@@ -148,8 +148,7 @@
         "email": { "type": "string", "format": "email", "description": "The admin's email." },
         "role": { "type": "string", "enum": ["admin"], "description": "The role of the user." },
         "name": { "type": "string", "description": "The admin's full name." },
-        "mobileNumber": { "type": "string", "description": "The admin's mobile number." },
-        "active": { "type": "boolean", "description": "Indicates if the admin account is active." }
+        "mobileNumber": { "type": "string", "description": "The admin's mobile number." }
       },
       "required": ["id", "email", "role", "name"]
     },
