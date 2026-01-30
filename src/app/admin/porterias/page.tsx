@@ -324,8 +324,8 @@ export default function PorteriasPage() {
             const userCredential = await createUserWithEmailAndPassword(auth, values.email, values.password);
             const user = userCredential.user;
     
-            // Prepare data for Firestore
-            const businessData = {
+            // Prepare data for Firestore, excluding gateFee if it's undefined
+            const businessData: any = {
                 id: user.uid,
                 name: values.name,
                 address: values.address,
@@ -334,8 +334,11 @@ export default function PorteriasPage() {
                 contactName: values.contactName, 
                 zone: values.zone,
                 active: true, // New businesses created by admin are active by default
-                gateFee: values.gateFee,
             };
+
+            if (values.gateFee !== undefined) {
+                businessData.gateFee = values.gateFee;
+            }
     
             // Create document in Firestore
             const businessDocRef = doc(firestore, 'businesses', user.uid);
