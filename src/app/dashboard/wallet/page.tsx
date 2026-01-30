@@ -63,7 +63,7 @@ export default function WalletPage() {
                     Instrucciones de Recarga
                 </CardTitle>
                 <CardDescription>
-                    Para recargar, realiza una transferencia a la siguiente cuenta y envía el comprobante a nuestro WhatsApp 3218100 750 para que actualicemos tu saldo.
+                    Para recargar, realiza una transferencia a la siguiente cuenta y envía el comprobante a nuestro WhatsApp 321 8100 750 para que actualicemos tu saldo. Recarga minima $ 12.000
                 </CardDescription>
             </CardHeader>
             <CardContent>
