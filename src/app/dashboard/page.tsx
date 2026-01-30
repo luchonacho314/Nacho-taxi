@@ -3,11 +3,12 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { MapPin, Loader2 } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 import { useUser, useFirestore, useDoc, useMemoFirebase, updateDocumentNonBlocking, useCollection, addDocumentNonBlocking } from '@/firebase';
-import { doc, collection, query, where, getDocs, onSnapshot, serverTimestamp, limit } from 'firebase/firestore';
-import { getMessaging, getToken } from 'firebase/messaging';
+import { doc, collection, query, where, getDocs, onSnapshot, serverTimestamp, limit, getDoc } from 'firebase/firestore';
+import { getMessaging, getToken, onMessage } from 'firebase/messaging';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -23,6 +24,8 @@ export default function DashboardPage() {
     const { user } = useUser();
     const firestore = useFirestore();
     const { toast } = useToast();
+    const router = useRouter();
+    const searchParams = useSearchParams();
 
     const driverDocRef = useMemoFirebase(() => user ? doc(firestore, 'taxi_drivers', user.uid) : null, [firestore, user]);
     const { data: driverData, isLoading: isLoadingDriver } = useDoc(driverDocRef);
@@ -119,6 +122,25 @@ export default function DashboardPage() {
         }
     }, [user, firestore, driverDocRef, driverData, toast]);
 
+    // Effect to listen for foreground messages
+    useEffect(() => {
+        if (typeof window !== 'undefined' && 'serviceWorker' in navigator && audioRef.current) {
+          const messaging = getMessaging();
+          const audio = audioRef.current;
+    
+          const unsubscribe = onMessage(messaging, (payload) => {
+            console.log('Foreground message received, playing sound.', payload);
+            // Play sound immediately. The onSnapshot listener for pending services will handle the UI update.
+            if (audio && audio.paused) {
+                audio.currentTime = 0;
+                audio.play().catch(error => console.warn("Foreground audio playback failed:", error));
+            }
+          });
+    
+          return () => unsubscribe();
+        }
+    }, [audioRef]); // Re-run if audioRef changes
+
     // Effect to set initial state from driverData
     useEffect(() => {
         if (driverData) {
@@ -127,6 +149,54 @@ export default function DashboardPage() {
         }
     }, [driverData]);
     
+    const handleAcceptService = useCallback((service: any) => {
+        if (!user || !firestore || !driverData) {
+          toast({ variant: 'destructive', title: 'Error', description: 'No se pudo aceptar el servicio. Falta información del conductor.' });
+          return;
+        }
+        const requestDocRef = doc(firestore, 'taxi_requests', service.id);
+        updateDocumentNonBlocking(requestDocRef, {
+          status: 'accepted',
+          driverId: user.uid,
+          driverName: driverData.name,
+          driverVehiclePlate: driverData.licensePlate
+        });
+        toast({
+          title: '¡Servicio Aceptado!',
+          description: `Dirígete a ${service.pickupLocation}.`,
+        });
+    }, [user, firestore, driverData, toast]);
+
+    // Effect to handle accepting a service from a push notification click
+    useEffect(() => {
+        const action = searchParams.get('action');
+        const serviceId = searchParams.get('serviceId');
+
+        if (action === 'accept' && serviceId && user && firestore && driverData) {
+        const acceptFromNotification = async () => {
+            const requestDocRef = doc(firestore, 'taxi_requests', serviceId);
+            const serviceDoc = await getDoc(requestDocRef);
+
+            if (serviceDoc.exists()) {
+            const service = { id: serviceDoc.id, ...serviceDoc.data() };
+            // Only accept if it's still pending to avoid race conditions
+            if (service.status === 'pending') {
+                handleAcceptService(service);
+            } else {
+                toast({
+                variant: 'destructive',
+                title: 'Servicio no disponible',
+                description: 'Otro conductor ya ha aceptado este servicio.',
+                });
+            }
+            }
+            // Clean up URL params after handling
+            router.replace('/dashboard', { scroll: false });
+        };
+        acceptFromNotification();
+        }
+    }, [searchParams, user, firestore, driverData, router, toast, handleAcceptService]);
+
     // Effect to listen for the driver's ACTIVE service
     useEffect(() => {
         if (!firestore || !user?.uid) {
@@ -339,24 +409,6 @@ export default function DashboardPage() {
                 });
             }
         }
-    };
-    
-    const handleAcceptService = (service: any) => {
-        if (!user || !firestore || !driverData) {
-          toast({ variant: 'destructive', title: 'Error', description: 'No se pudo aceptar el servicio. Falta información del conductor.' });
-          return;
-        }
-        const requestDocRef = doc(firestore, 'taxi_requests', service.id);
-        updateDocumentNonBlocking(requestDocRef, {
-          status: 'accepted',
-          driverId: user.uid,
-          driverName: driverData.name,
-          driverVehiclePlate: driverData.licensePlate
-        });
-        toast({
-          title: '¡Servicio Aceptado!',
-          description: `Dirígete a ${service.pickupLocation}.`,
-        });
     };
     
     const handleRejectService = (serviceId: string) => {
@@ -574,4 +626,5 @@ export default function DashboardPage() {
     
 
     
+
 
