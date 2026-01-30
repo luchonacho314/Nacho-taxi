@@ -55,6 +55,17 @@ export default function DashboardPage() {
 
     const audioRef = useRef<HTMLAudioElement | null>(null);
 
+    // Realtime balance calculation
+    const transactionsQuery = useMemoFirebase(() => 
+        user ? query(collection(firestore, 'taxi_drivers', user.uid, 'transactions')) : null
+    , [firestore, user]);
+    const { data: transactions, isLoading: isLoadingTransactions } = useCollection(transactionsQuery);
+
+    const balance = useMemo(() => 
+        transactions?.reduce((acc, t) => acc + (t.amount || 0), 0)
+    , [transactions]);
+
+
     // Effect to initialize the single, persistent audio object and set up the "unlock" listener.
     useEffect(() => {
         // This effect runs only once.
@@ -369,39 +380,38 @@ export default function DashboardPage() {
                 return;
             }
 
-            try {
-                const today = new Date();
-                today.setHours(0,0,0,0);
-                const licenseExpired = driverData.licenseExpirationDate && new Date(driverData.licenseExpirationDate + 'T00:00:00') < today;
-                const soatExpired = driverData.soatExpirationDate && new Date(driverData.soatExpirationDate + 'T00:00:00') < today;
-    
-                if (licenseExpired || soatExpired) {
-                   if(driverData.active) {
-                      updateDocumentNonBlocking(driverDocRef, { active: false });
-                   }
-                   setShowExpiredDocumentDialog(true);
-                   return;
-                }
-    
-                const transactionsSnapshot = await getDocs(collection(firestore, `taxi_drivers/${user.uid}/transactions`));
-                const balance = transactionsSnapshot.docs.reduce((acc, doc) => acc + (doc.data().amount || 0), 0);
-                if (balance <= 0) {
-                    setShowInsufficientBalanceDialog(true);
-                    return;
-                }
+            // When balance hasn't loaded yet
+            if (isLoadingTransactions || typeof balance === 'undefined') {
+                 toast({ variant: "default", title: "Verificando saldo...", description: "Por favor, espera un momento y vuelve a intentarlo."});
+                 return;
+            }
 
-                updateDocumentNonBlocking(driverDocRef, { available: true, zone: selectedZone, onlineSince: serverTimestamp() });
-                setIsTurnoActive(true);
-                toast({
-                    title: 'Turno Iniciado',
-                    description: `Ahora estás visible en la zona ${selectedZone}.`,
-                });
-
-            } catch (error: any) {
-                console.error("Permission error checking balance:", error);
-                toast({ variant: "destructive", title: "Error de Permisos", description: "No se pudo verificar tu saldo. Contacta a soporte." });
+            // Check for positive balance
+            if (balance <= 0) {
+                setShowInsufficientBalanceDialog(true);
                 return;
             }
+
+            const today = new Date();
+            today.setHours(0,0,0,0);
+            const licenseExpired = driverData.licenseExpirationDate && new Date(driverData.licenseExpirationDate + 'T00:00:00') < today;
+            const soatExpired = driverData.soatExpirationDate && new Date(driverData.soatExpirationDate + 'T00:00:00') < today;
+
+            if (licenseExpired || soatExpired) {
+               if(driverData.active) {
+                  updateDocumentNonBlocking(driverDocRef, { active: false });
+               }
+               setShowExpiredDocumentDialog(true);
+               return;
+            }
+
+            updateDocumentNonBlocking(driverDocRef, { available: true, zone: selectedZone, onlineSince: serverTimestamp() });
+            setIsTurnoActive(true);
+            toast({
+                title: 'Turno Iniciado',
+                description: `Ahora estás visible en la zona ${selectedZone}.`,
+            });
+
         } else {
             updateDocumentNonBlocking(driverDocRef, { available: false, onlineSince: null });
             setIsTurnoActive(false);
