@@ -10,8 +10,7 @@ service cloud.firestore {
     function isAdmin() {
       // An admin must exist and have the 'active' flag set to true.
       return isAuth() &&
-             exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
-             get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active == true;
+             exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
      function isDriver() {
       return isAuth() && exists(/databases/$(database)/documents/taxi_drivers/$(request.auth.uid));
@@ -126,3 +125,5 @@ service cloud.firestore {
     }
   }
 }
+
+    

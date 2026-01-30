@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useFirestore, useAuth, setDocumentNonBlocking, useCollection, useMemoFirebase, deleteDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase';
+import { useFirestore, useAuth, setDocumentNonBlocking, useCollection, useMemoFirebase, deleteDocumentNonBlocking } from '@/firebase';
 import { collection, doc } from 'firebase/firestore';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { Loader2, Trash, UserPlus } from 'lucide-react';
@@ -17,8 +17,6 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import { Switch } from '@/components/ui/switch';
-import { Badge } from '@/components/ui/badge';
 
 
 const createAdminSchema = z.object({
@@ -87,18 +85,6 @@ export default function AdminsPage() {
         setAdminToDelete(null);
         setIsDeleting(false);
     };
-
-    const handleStatusChange = (admin: any, active: boolean) => {
-        if (!firestore || admin.id === currentUser?.uid) return;
-    
-        const adminDocRef = doc(firestore, 'admins', admin.id);
-        updateDocumentNonBlocking(adminDocRef, { active });
-
-        toast({
-            title: "Estado del Administrador Actualizado",
-            description: `La cuenta de ${admin.name} ha sido ${active ? 'activada' : 'desactivada'}.`,
-        });
-    };
     
     const handleCreateAdmin = async (values: z.infer<typeof createAdminSchema>) => {
         if (!auth || !firestore) {
@@ -118,7 +104,6 @@ export default function AdminsPage() {
               name: values.name,
               email: values.email.toLowerCase(),
               role: 'admin',
-              active: true,
             };
     
             const adminDocRef = doc(firestore, 'admins', user.uid);
@@ -168,7 +153,6 @@ export default function AdminsPage() {
                                     <TableRow>
                                         <TableHead>Nombre</TableHead>
                                         <TableHead>Email</TableHead>
-                                        <TableHead>Estado</TableHead>
                                         <TableHead className="text-right">Acciones</TableHead>
                                     </TableRow>
                                 </TableHeader>
@@ -177,24 +161,11 @@ export default function AdminsPage() {
                                         <TableRow key={admin.id}>
                                             <TableCell className="font-medium">{admin.name}</TableCell>
                                             <TableCell>{admin.email}</TableCell>
-                                            <TableCell>
-                                                <Badge variant={admin.active === false ? 'destructive' : 'secondary'}>
-                                                    {admin.active === false ? 'Inactivo' : 'Activo'}
-                                                </Badge>
-                                            </TableCell>
                                             <TableCell className="text-right">
-                                                <div className="flex items-center justify-end gap-2">
-                                                    <Switch
-                                                        checked={admin.active ?? false}
-                                                        onCheckedChange={(checked) => handleStatusChange(admin, checked)}
-                                                        disabled={admin.id === currentUser?.uid}
-                                                        aria-label={`Activar o desactivar cuenta de ${admin.name}`}
-                                                    />
-                                                    <Button variant="ghost" size="icon" onClick={() => handleDeleteClick(admin)} disabled={admin.id === currentUser?.uid}>
-                                                        <Trash className="h-4 w-4 text-destructive" />
-                                                        <span className="sr-only">Eliminar</span>
-                                                    </Button>
-                                                </div>
+                                                <Button variant="ghost" size="icon" onClick={() => handleDeleteClick(admin)} disabled={admin.id === currentUser?.uid}>
+                                                    <Trash className="h-4 w-4 text-destructive" />
+                                                    <span className="sr-only">Eliminar</span>
+                                                </Button>
                                             </TableCell>
                                         </TableRow>
                                     ))}
@@ -278,3 +249,5 @@ export default function AdminsPage() {
         </div>
     );
 }
+
+    
