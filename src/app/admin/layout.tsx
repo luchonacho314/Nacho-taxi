@@ -14,8 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Button } from '@/components/ui/button';
-import { useUser, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
-import { doc } from 'firebase/firestore';
+import { useUser } from '@/firebase';
 
 
 const menuItems = [
@@ -38,12 +37,6 @@ export default function AdminLayout({
   const pathname = usePathname();
   const [isDarkMode, setIsDarkMode] = useState(false);
   const { user, isUserLoading } = useUser();
-  const firestore = useFirestore();
-
-  const adminDocRef = useMemoFirebase(() => 
-    user ? doc(firestore, 'admins', user.uid) : null
-  , [firestore, user]);
-  const { data: adminData, isLoading: isAdminLoading } = useDoc(adminDocRef);
 
   useEffect(() => {
     const isDark = localStorage.getItem('darkMode') === 'true';
@@ -69,9 +62,7 @@ export default function AdminLayout({
     });
   }, []);
   
-  const isLoading = isUserLoading || isAdminLoading;
-
-  if (isLoading) {
+  if (isUserLoading) {
       return (
         <div className="flex h-screen w-full items-center justify-center">
             <Loader2 className="h-8 w-8 animate-spin" />
@@ -79,7 +70,7 @@ export default function AdminLayout({
       )
   }
 
-  if (!user || !adminData) {
+  if (!user) {
       redirect('/login');
   }
 
