@@ -92,12 +92,26 @@ export default function DashboardPage() {
         if (typeof window !== 'undefined' && 'serviceWorker' in navigator && user && firestore && driverDocRef) {
             const setupNotifications = async () => {
                 try {
+                    if (!process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY) {
+                        console.error("VAPID key is missing. Make sure NEXT_PUBLIC_FIREBASE_VAPID_KEY is set.");
+                        toast({
+                            variant: "destructive",
+                            title: "Error de Configuración",
+                            description: "Falta la clave VAPID de Firebase. Las notificaciones no funcionarán.",
+                        });
+                        return;
+                    }
+
                     const registration = await navigator.serviceWorker.register('/firebase-messaging-sw.js');
                     const messaging = getMessaging();
                     const permission = await Notification.requestPermission();
 
                     if (permission === 'granted') {
-                        const currentToken = await getToken(messaging, { serviceWorkerRegistration: registration });
+                        const currentToken = await getToken(messaging, { 
+                            vapidKey: process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY,
+                            serviceWorkerRegistration: registration 
+                        });
+
                         if (currentToken) {
                             if (driverData?.fcmToken !== currentToken) {
                                 updateDocumentNonBlocking(driverDocRef, { fcmToken: currentToken });
@@ -620,11 +634,3 @@ export default function DashboardPage() {
         </div>
     );
 }
-
-    
-
-    
-
-    
-
-
