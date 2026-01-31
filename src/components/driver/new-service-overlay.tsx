@@ -225,7 +225,7 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
 
                 {service.status === 'arrived' && remainingWaitSeconds !== null && remainingWaitSeconds > 0 && (
                     <div className="text-center py-2 bg-muted rounded-md">
-                        <p className="text-sm text-muted-foreground">Tiempo de espera restante</p>
+                        <p className="text-sm text-muted-foreground">Esperando al usuario</p>
                         <p className="text-2xl font-bold font-mono text-primary">
                             {Math.floor(remainingWaitSeconds / 60).toString().padStart(2, '0')}:
                             {(remainingWaitSeconds % 60).toString().padStart(2, '0')}
