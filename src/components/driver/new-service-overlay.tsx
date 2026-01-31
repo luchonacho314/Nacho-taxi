@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect, useRef, useMemo } from 'react';
@@ -169,6 +168,10 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
                 </CardHeader>
                 <CardContent className="space-y-4">
                     <div>
+                        <p className="text-sm font-semibold">Portería:</p>
+                        <p>{service.businessName}</p>
+                    </div>
+                    <div>
                         <p className="text-sm font-semibold">Origen:</p>
                         <p>{service.pickupLocation}</p>
                     </div>
@@ -283,5 +286,3 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
     </div>
   );
 }
-
-    
