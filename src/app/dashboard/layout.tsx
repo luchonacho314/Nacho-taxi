@@ -186,10 +186,10 @@ export default function DashboardLayout({
                             className={cn(
                                 "flex items-center gap-3 rounded-lg px-3 py-2 text-muted-foreground transition-all hover:text-primary",
                                 pathname === item.href && "bg-muted text-primary",
-                                item.label === 'Mensajes' && hasUnread && "text-primary animate-pulse"
+                                item.label === 'Mensajes' && hasUnread && "text-primary"
                             )}
                         >
-                            <item.icon className="h-4 w-4" />
+                            <item.icon className={cn("h-4 w-4", item.label === 'Mensajes' && hasUnread && "animate-pulse")} />
                             {item.label}
                         </Link>
                     ))}
