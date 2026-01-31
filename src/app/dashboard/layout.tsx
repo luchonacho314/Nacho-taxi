@@ -1,3 +1,4 @@
+
 'use client';
 
 import Link from 'next/link';
@@ -45,7 +46,7 @@ export default function DashboardLayout({
     }
   }, []);
 
-  // Listen for new messages on active services
+  // Listen for new messages and newly accepted services
   useEffect(() => {
     if (!user || !firestore || isUserLoading) return;
 
@@ -57,10 +58,19 @@ export default function DashboardLayout({
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
       snapshot.docChanges().forEach((change) => {
-        if (change.type === 'added' || change.type === 'modified') {
-          const service = change.doc.data();
-          const serviceId = change.doc.id;
+        const service = change.doc.data();
+        const serviceId = change.doc.id;
+        
+        // When a service is first accepted by the driver, it's 'added' to this query
+        if (change.type === 'added') {
+            // A service was just assigned. Blink the chat icon to draw attention.
+            if (!pathname.includes('/dashboard/messages')) {
+                 setHasUnread(true);
+                 audioRef.current?.play().catch(e => console.warn("Chat sound failed", e));
+            }
+        }
 
+        if (change.type === 'added' || change.type === 'modified') {
           if (service.lastMessage && service.lastMessage.senderId !== user.uid) {
             const lastKnownTimestamp = lastMessageTimestamps.current[serviceId];
             const newTimestamp = service.lastMessage.timestamp;

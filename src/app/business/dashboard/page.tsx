@@ -90,7 +90,6 @@ export default function BusinessDashboardPage() {
   const [isLoadingRequests, setIsLoadingRequests] = useState(true);
   const [hiddenServices, setHiddenServices] = useState<string[]>([]);
   const [cancelledByDriverService, setCancelledByDriverService] = useState<any | null>(null);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
   const prevTaxiRequestsRef = useRef<any[]>();
 
   useEffect(() => {
@@ -98,28 +97,9 @@ export default function BusinessDashboardPage() {
   });
   const prevTaxiRequests = prevTaxiRequestsRef.current;
 
-  // Initialize audio
+  // Show toast on service accepted
   useEffect(() => {
-      if (typeof window !== 'undefined' && !audioRef.current) {
-          audioRef.current = new Audio('/ringtone.mp3');
-          audioRef.current.loop = false;
-
-          const unlockAudio = () => {
-              audioRef.current?.play().then(() => {
-                  if(audioRef.current) {
-                      audioRef.current.pause();
-                      audioRef.current.currentTime = 0;
-                  }
-              }).catch(() => {});
-          };
-          document.addEventListener('click', unlockAudio, { once: true });
-          return () => document.removeEventListener('click', unlockAudio);
-      }
-  }, []);
-
-  // Play sound on service accepted
-  useEffect(() => {
-      if (!prevTaxiRequests || !audioRef.current) return;
+      if (!prevTaxiRequests) return;
 
       const newlyAcceptedService = taxiRequests.find(current => {
           const previous = prevTaxiRequests.find(p => p.id === current.id);
@@ -131,7 +111,6 @@ export default function BusinessDashboardPage() {
               title: "¡Servicio Aceptado!",
               description: `El conductor ${newlyAcceptedService.driverName} está en camino.`,
           });
-          audioRef.current.play().catch(e => console.warn("Business audio play failed", e));
       }
   }, [taxiRequests, prevTaxiRequests, toast]);
 
@@ -463,5 +442,3 @@ export default function BusinessDashboardPage() {
     </div>
   );
 }
-
-    

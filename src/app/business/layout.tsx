@@ -1,3 +1,4 @@
+
 'use client';
 
 import Link from 'next/link';
@@ -36,6 +37,7 @@ export default function BusinessLayout({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const lastMessageTimestamps = useRef<Record<string, any>>({});
   const [isDarkMode, setIsDarkMode] = useState(false);
+  const servicesRef = useRef<any[]>(); // To store previous services
 
   // Initialize audio for notification sound
   useEffect(() => {
@@ -45,17 +47,40 @@ export default function BusinessLayout({
     }
   }, []);
 
-  // Listen for new messages on active services
+  // Listen for new messages and newly accepted services
   useEffect(() => {
     if (!user || !firestore || isUserLoading) return;
 
     const q = query(
       collection(firestore, 'taxi_requests'),
       where('businessId', '==', user.uid),
-      where('status', 'in', ['accepted', 'arrived', 'started'])
+      // Widen status to catch the transition from pending
+      where('status', 'in', ['pending', 'accepted', 'arrived', 'started'])
     );
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
+      const currentServices = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      const previousServices = servicesRef.current;
+
+      // Check for newly accepted service
+      if (previousServices) {
+          const newlyAcceptedService = currentServices.find(current => {
+              const previous = previousServices.find(p => p.id === current.id);
+              // This condition finds a service that just got accepted
+              return previous && previous.status === 'pending' && current.status === 'accepted';
+          });
+
+          if (newlyAcceptedService) {
+              // Trigger visual and audio alert for newly accepted service
+              // The chat icon will pulse to indicate chat is available
+              if (!pathname.includes('/business/messages')) {
+                 setHasUnread(true);
+                 audioRef.current?.play().catch(e => console.warn("Alert sound failed", e));
+              }
+          }
+      }
+      
+      // Check for new messages on any active service
       snapshot.docChanges().forEach((change) => {
         if (change.type === 'added' || change.type === 'modified') {
           const service = change.doc.data();
@@ -77,6 +102,9 @@ export default function BusinessLayout({
           }
         }
       });
+      
+      // Store current services for the next snapshot comparison
+      servicesRef.current = currentServices;
     });
 
     return () => unsubscribe();
