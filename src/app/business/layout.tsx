@@ -1,11 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { useUser } from '@/firebase';
+import { useUser, useFirestore } from '@/firebase'; // Added useFirestore
 import { usePathname, redirect } from 'next/navigation';
+import { collection, query, where, onSnapshot } from 'firebase/firestore'; // Added imports
 import { Building, CreditCard, Home, LogOut, Menu, Moon, Sun, User, Loader2, MessageSquare, History } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react'; // Added useRef
 import { cn } from '@/lib/utils';
 import {
   DropdownMenu,
@@ -29,8 +30,64 @@ export default function BusinessLayout({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const [isDarkMode, setIsDarkMode] = useState(false);
   const { user, isUserLoading } = useUser();
+  const firestore = useFirestore();
+  const [hasUnread, setHasUnread] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const lastMessageTimestamps = useRef<Record<string, any>>({});
+  const [isDarkMode, setIsDarkMode] = useState(false);
+
+  // Initialize audio for notification sound
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+        audioRef.current = new Audio('/ping.mp3');
+        audioRef.current.loop = false;
+    }
+  }, []);
+
+  // Listen for new messages on active services
+  useEffect(() => {
+    if (!user || !firestore || isUserLoading) return;
+
+    const q = query(
+      collection(firestore, 'taxi_requests'),
+      where('businessId', '==', user.uid),
+      where('status', 'in', ['accepted', 'arrived', 'started'])
+    );
+
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      snapshot.docChanges().forEach((change) => {
+        if (change.type === 'added' || change.type === 'modified') {
+          const service = change.doc.data();
+          const serviceId = change.doc.id;
+
+          if (service.lastMessage && service.lastMessage.senderId !== user.uid) {
+            const lastKnownTimestamp = lastMessageTimestamps.current[serviceId];
+            const newTimestamp = service.lastMessage.timestamp;
+
+            if (newTimestamp && (!lastKnownTimestamp || newTimestamp.toMillis() > lastKnownTimestamp.toMillis())) {
+              if (!pathname.includes('/business/messages')) {
+                 setHasUnread(true);
+                 audioRef.current?.play().catch(e => console.warn("Chat sound failed", e));
+              }
+            }
+          }
+          if (service.lastMessage?.timestamp) {
+            lastMessageTimestamps.current[serviceId] = service.lastMessage.timestamp;
+          }
+        }
+      });
+    });
+
+    return () => unsubscribe();
+  }, [user, firestore, isUserLoading, pathname]);
+
+  // Clear notification when on messages page
+  useEffect(() => {
+      if (pathname.includes('/business/messages')) {
+          setHasUnread(false);
+      }
+  }, [pathname]);
 
   useEffect(() => {
     const isDark = localStorage.getItem('darkMode') === 'true';
@@ -79,17 +136,19 @@ export default function BusinessLayout({
             </div>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon">
+                  <Button variant="ghost" size="icon" className="relative">
                   <Menu className="h-5 w-5" />
+                  {hasUnread && <span className="absolute top-1 right-1 flex h-2 w-2 rounded-full bg-primary animate-pulse" />}
                   <span className="sr-only">Abrir menú</span>
                   </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                   {menuItems.map((item) => (
                       <DropdownMenuItem key={item.href} asChild className={cn(pathname === item.href && "bg-accent")}>
-                          <Link href={item.href}>
+                          <Link href={item.href} className="flex items-center">
                               <item.icon className="mr-2 h-4 w-4" />
                               <span>{item.label}</span>
+                              {item.label === 'Mensajes' && hasUnread && <span className="ml-auto flex h-2 w-2 rounded-full bg-primary animate-pulse" />}
                           </Link>
                       </DropdownMenuItem>
                   ))}
@@ -125,7 +184,8 @@ export default function BusinessLayout({
                             href={item.href}
                             className={cn(
                                 "flex items-center gap-3 rounded-lg px-3 py-2 text-muted-foreground transition-all hover:text-primary",
-                                pathname === item.href && "bg-muted text-primary"
+                                pathname === item.href && "bg-muted text-primary",
+                                item.label === 'Mensajes' && hasUnread && "text-primary animate-pulse"
                             )}
                         >
                             <item.icon className="h-4 w-4" />

@@ -2,8 +2,8 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { Send, Loader2 } from 'lucide-react';
-import { useUser, useFirestore, useCollection, useMemoFirebase, addDocumentNonBlocking } from '@/firebase';
-import { collection, query, orderBy, serverTimestamp } from 'firebase/firestore';
+import { useUser, useFirestore, useCollection, useMemoFirebase, addDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase';
+import { collection, query, orderBy, serverTimestamp, doc } from 'firebase/firestore';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -52,15 +52,28 @@ export function ChatWindow({ taxiRequestId, currentUserType }: ChatWindowProps) 
 
   const handleSendMessage = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newMessage.trim() || !user) return;
+    if (!newMessage.trim() || !user || !firestore) return;
 
     const messagesColRef = collection(firestore, 'taxi_requests', taxiRequestId, 'messages');
-    addDocumentNonBlocking(messagesColRef, {
+    
+    const messageData = {
       text: newMessage,
       senderId: user.uid,
       senderType: currentUserType,
       timestamp: serverTimestamp(),
+    };
+
+    addDocumentNonBlocking(messagesColRef, messageData);
+    
+    const requestDocRef = doc(firestore, 'taxi_requests', taxiRequestId);
+    updateDocumentNonBlocking(requestDocRef, {
+        lastMessage: {
+            text: newMessage,
+            senderId: user.uid,
+            timestamp: serverTimestamp()
+        }
     });
+
     setNewMessage('');
   };
 

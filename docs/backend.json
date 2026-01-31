@@ -44,7 +44,16 @@
         "arrivedAt": { "type": "string", "format": "date-time", "description": "Timestamp of when the driver arrived at the pickup location." },
         "cancelledBy": { "type": "string", "enum": ["driver", "business", "admin"], "description": "Indicates who cancelled the request." },
         "corporatePaidOut": { "type": "boolean", "description": "Indicates if a corporate service has been paid out to the driver by the platform." },
-        "gateFeePaidOut": { "type": "boolean", "description": "Indicates if the gate fee for this service has been included in a payment request and paid out to the business." }
+        "gateFeePaidOut": { "type": "boolean", "description": "Indicates if the gate fee for this service has been included in a payment request and paid out to the business." },
+        "lastMessage": {
+            "type": "object",
+            "description": "The last message sent in the chat for this request, used for notifications.",
+            "properties": {
+                "text": { "type": "string" },
+                "timestamp": { "type": "string", "format": "date-time" },
+                "senderId": { "type": "string" }
+            }
+        }
       },
       "required": ["id", "businessId", "requestTime", "pickupLocation", "status", "zone", "businessName", "paymentMethod"]
     },
@@ -307,5 +316,3 @@
     "reasoning": "The Firestore structure has been flattened to support efficient, real-time querying. A single root-level `/taxi_requests` collection is used for drivers to query available jobs across all businesses. Admins are stored in a root-level `/admins` collection to easily verify administrative privileges. Driver-specific and business-specific data are stored in their respective root-level collections, keyed by user ID for secure access. A new `/notifications` collection is added for admins to broadcast messages. A `/zones` collection is added for admins to manage operational zones. A `/platform_settings` collection is added for admins to manage global settings like commissions. Payment requests have been moved to a root-level collection for simpler, more robust security rules and admin querying."
   }
 }
-
-    
