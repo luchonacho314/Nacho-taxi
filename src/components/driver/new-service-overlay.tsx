@@ -118,6 +118,14 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
     
     // Cleanup for timers
     return () => {
+      // On cleanup, ensure audio and vibration are stopped.
+      if (audio && !audio.paused) {
+          audio.pause();
+          audio.currentTime = 0;
+      }
+      if ('vibrate' in navigator) {
+        navigator.vibrate(0);
+      }
       if (interval) clearInterval(interval);
       if (timer) clearTimeout(timer);
     }
@@ -275,3 +283,5 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
     </div>
   );
 }
+
+    

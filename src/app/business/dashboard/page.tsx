@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import * as z from 'zod';
@@ -90,6 +90,50 @@ export default function BusinessDashboardPage() {
   const [isLoadingRequests, setIsLoadingRequests] = useState(true);
   const [hiddenServices, setHiddenServices] = useState<string[]>([]);
   const [cancelledByDriverService, setCancelledByDriverService] = useState<any | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const prevTaxiRequestsRef = useRef<any[]>();
+
+  useEffect(() => {
+      prevTaxiRequestsRef.current = taxiRequests;
+  });
+  const prevTaxiRequests = prevTaxiRequestsRef.current;
+
+  // Initialize audio
+  useEffect(() => {
+      if (typeof window !== 'undefined' && !audioRef.current) {
+          audioRef.current = new Audio('/ringtone.mp3');
+          audioRef.current.loop = false;
+
+          const unlockAudio = () => {
+              audioRef.current?.play().then(() => {
+                  if(audioRef.current) {
+                      audioRef.current.pause();
+                      audioRef.current.currentTime = 0;
+                  }
+              }).catch(() => {});
+          };
+          document.addEventListener('click', unlockAudio, { once: true });
+          return () => document.removeEventListener('click', unlockAudio);
+      }
+  }, []);
+
+  // Play sound on service accepted
+  useEffect(() => {
+      if (!prevTaxiRequests || !audioRef.current) return;
+
+      const newlyAcceptedService = taxiRequests.find(current => {
+          const previous = prevTaxiRequests.find(p => p.id === current.id);
+          return previous && previous.status === 'pending' && current.status === 'accepted';
+      });
+
+      if (newlyAcceptedService) {
+          toast({
+              title: "¡Servicio Aceptado!",
+              description: `El conductor ${newlyAcceptedService.driverName} está en camino.`,
+          });
+          audioRef.current.play().catch(e => console.warn("Business audio play failed", e));
+      }
+  }, [taxiRequests, prevTaxiRequests, toast]);
 
 
   // Effect to fetch active requests from Firestore
@@ -419,3 +463,5 @@ export default function BusinessDashboardPage() {
     </div>
   );
 }
+
+    
