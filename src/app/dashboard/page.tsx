@@ -499,7 +499,7 @@ export default function DashboardPage() {
     };
 
     const updateStatus = (serviceId: string, status: 'arrived' | 'started' | 'completed' | 'cancelled') => {
-        if (!firestore || !user || !driverData) return;
+        if (!firestore || !user || !driverData || !driverDocRef) return;
         
         const service = activeService; 
         if (!service) return;
@@ -554,6 +554,13 @@ export default function DashboardPage() {
                         paidOut: false,
                     });
                 }
+
+                // Automatic online restoration after completion
+                updateDocumentNonBlocking(driverDocRef, {
+                    available: true,
+                    onlineSince: serverTimestamp(),
+                    originalOnlineSince: null
+                });
             }
         }
     };
