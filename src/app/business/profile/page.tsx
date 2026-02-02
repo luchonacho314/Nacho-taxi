@@ -1,7 +1,6 @@
-
 "use client";
 
-import { Building, MapPin, Phone, User, Edit, Save, X, Loader2, Landmark } from 'lucide-react';
+import { Building, MapPin, Phone, User, Edit, Save, X, Loader2, Landmark, CreditCard } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { Button } from '@/components/ui/button';
@@ -10,6 +9,7 @@ import { useState, useEffect } from 'react';
 import { useUser, useFirestore, updateDocumentNonBlocking, useDoc, useMemoFirebase } from '@/firebase';
 import { doc } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 const ProfileItem = ({ label, value, icon: Icon }: { label: string; value: string; icon: React.ElementType }) => (
   <div className="flex items-start py-4 px-4">
@@ -21,7 +21,7 @@ const ProfileItem = ({ label, value, icon: Icon }: { label: string; value: strin
   </div>
 );
 
-const EditableProfileItem = ({ label, name, value, onChange, icon: Icon }: { label: string; name: string; value: string; onChange: (e: React.ChangeEvent<HTMLInputElement>) => void; icon: React.ElementType }) => (
+const EditableProfileItem = ({ label, name, value, onChange, icon: Icon, placeholder }: { label: string; name: string; value: string; onChange: (e: React.ChangeEvent<HTMLInputElement>) => void; icon: React.ElementType; placeholder?: string }) => (
     <div className="flex items-center py-2.5 px-4">
         <Icon className="h-5 w-5 text-muted-foreground mr-4 flex-shrink-0" />
         <div className="flex-1 space-y-1">
@@ -30,6 +30,7 @@ const EditableProfileItem = ({ label, name, value, onChange, icon: Icon }: { lab
                 name={name}
                 value={value}
                 onChange={onChange}
+                placeholder={placeholder}
                 className="h-9 w-full text-base font-medium"
             />
         </div>
@@ -52,6 +53,10 @@ export default function BusinessProfilePage() {
       contactPhone: '',
       address: '',
       zone: '',
+      bankName: '',
+      bankAccount: '',
+      accountHolder: '',
+      accountType: '',
   });
 
   useEffect(() => {
@@ -62,6 +67,10 @@ export default function BusinessProfilePage() {
         contactPhone: businessData.contactPhone || '',
         address: businessData.address || '',
         zone: businessData.zone || '',
+        bankName: businessData.bankName || '',
+        bankAccount: businessData.bankAccount || '',
+        accountHolder: businessData.accountHolder || '',
+        accountType: businessData.accountType || '',
       });
     }
   }, [businessData]);
@@ -95,6 +104,10 @@ export default function BusinessProfilePage() {
             contactPhone: businessData.contactPhone || '',
             address: businessData.address || '',
             zone: businessData.zone || '',
+            bankName: businessData.bankName || '',
+            bankAccount: businessData.bankAccount || '',
+            accountHolder: businessData.accountHolder || '',
+            accountType: businessData.accountType || '',
         });
       }
       setIsEditing(false);
@@ -150,13 +163,38 @@ export default function BusinessProfilePage() {
                     <h3 className="text-sm font-semibold flex items-center gap-2 text-muted-foreground">
                         <Landmark className="h-4 w-4"/> Datos Bancarios
                     </h3>
-                    <div className="divide-y rounded-md border text-sm">
-                        <ProfileItem label="Banco" value={businessData.bankName} icon={Landmark} />
-                        <ProfileItem label="Tipo de Cuenta" value={businessData.accountType} icon={Landmark} />
-                        <ProfileItem label="Titular" value={businessData.accountHolder} icon={User} />
-                        <ProfileItem label="Número de Cuenta" value={businessData.bankAccount} icon={Landmark} />
-                    </div>
-                    <p className="text-xs text-muted-foreground pt-1">Los datos bancarios solo pueden ser modificados por un administrador.</p>
+                    {isEditing ? (
+                        <div className="divide-y rounded-md border text-sm">
+                            <EditableProfileItem label="Banco" name="bankName" value={formData.bankName} onChange={handleInputChange} icon={Landmark} placeholder="Ej: Bancolombia, Nequi..." />
+                            <div className="flex items-center py-2.5 px-4">
+                                <CreditCard className="h-5 w-5 text-muted-foreground mr-4 flex-shrink-0" />
+                                <div className="flex-1 space-y-1">
+                                    <p className="text-xs text-muted-foreground">Tipo de Cuenta</p>
+                                    <Select 
+                                        value={formData.accountType} 
+                                        onValueChange={(val) => setFormData(prev => ({ ...prev, accountType: val }))}
+                                    >
+                                        <SelectTrigger className="h-9 w-full text-base font-medium">
+                                            <SelectValue placeholder="Selecciona el tipo" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="Ahorros">Ahorros</SelectItem>
+                                            <SelectItem value="Corriente">Corriente</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                            </div>
+                            <EditableProfileItem label="Titular de la Cuenta" name="accountHolder" value={formData.accountHolder} onChange={handleInputChange} icon={User} placeholder="Nombre completo del titular" />
+                            <EditableProfileItem label="Número de Cuenta" name="bankAccount" value={formData.bankAccount} onChange={handleInputChange} icon={CreditCard} placeholder="Número de cuenta" />
+                        </div>
+                    ) : (
+                        <div className="divide-y rounded-md border text-sm">
+                            <ProfileItem label="Banco" value={businessData.bankName} icon={Landmark} />
+                            <ProfileItem label="Tipo de Cuenta" value={businessData.accountType} icon={CreditCard} />
+                            <ProfileItem label="Titular" value={businessData.accountHolder} icon={User} />
+                            <ProfileItem label="Número de Cuenta" value={businessData.bankAccount} icon={CreditCard} />
+                        </div>
+                    )}
                 </div>
 
 
@@ -178,5 +216,3 @@ export default function BusinessProfilePage() {
     </div>
   );
 }
-
-    
