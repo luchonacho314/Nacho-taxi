@@ -90,7 +90,7 @@ export default function BusinessDashboardPage() {
   const [isLoadingRequests, setIsLoadingRequests] = useState(true);
   const [hiddenServices, setHiddenServices] = useState<string[]>([]);
   const [cancelledByDriverService, setCancelledByDriverService] = useState<any | null>(null);
-  const prevTaxiRequestsRef = useRef<any[]>();
+  const prevTaxiRequestsRef = useRef<any[]>(undefined);
 
   useEffect(() => {
       prevTaxiRequestsRef.current = taxiRequests;
@@ -262,7 +262,7 @@ export default function BusinessDashboardPage() {
   return (
     <div className="relative h-full">
       <div className="p-4 space-y-6">
-        <Card className="shadow-lg border-4 border-black">
+        <Card className="shadow-lg border-4 border-black dark:border-zinc-800">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 font-headline font-bold">
               <CarTaxiFront className="h-6 w-6" />
@@ -349,7 +349,7 @@ export default function BusinessDashboardPage() {
               return (
                 <Card
                   key={service.id}
-                  className="shadow-sm border-4 border-black flex flex-col"
+                  className="shadow-sm border-4 border-black dark:border-zinc-800 flex flex-col"
                 >
                   <CardContent className="flex-grow flex items-center justify-between p-3">
                     <div className="flex-1 pr-4">
@@ -361,7 +361,7 @@ export default function BusinessDashboardPage() {
                         </p>
                       )}
                       {service.driverName && (
-                        <p className="flex items-center pt-1 text-base font-medium text-black">
+                        <p className="flex items-center pt-1 text-base font-medium text-black dark:text-white">
                           <CarTaxiFront className="mr-1.5 h-3 w-3" />
                           <span>
                             {service.driverName} &bull; {service.driverVehiclePlate}
