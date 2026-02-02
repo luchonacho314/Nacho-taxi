@@ -349,11 +349,15 @@ export default function DashboardPage() {
         return () => unsubscribe();
     }, [firestore, isTurnoActive, selectedZone, activeService, toast]);
 
-    // EFFECT 2: From the list of all services, determine which one to show to the driver
+    // EFFECT 2: From the list of all services, determine which one to show to the driver if they are first in line
     useEffect(() => {
-        const nextService = allPendingServicesInZone.find(service => !rejectedServiceIds.includes(service.id));
-        setPendingService(nextService || null);
-    }, [allPendingServicesInZone, rejectedServiceIds]);
+        if (queuePosition === 1) {
+            const nextService = allPendingServicesInZone.find(service => !rejectedServiceIds.includes(service.id));
+            setPendingService(nextService || null);
+        } else {
+            setPendingService(null);
+        }
+    }, [allPendingServicesInZone, rejectedServiceIds, queuePosition]);
 
     useEffect(() => {
         if (!isTurnoActive || !selectedZone || !firestore || !user) {
@@ -478,9 +482,19 @@ export default function DashboardPage() {
     };
     
     const handleRejectService = (serviceId: string) => {
+        if (!driverDocRef) return;
+        
+        // Optimistically add to rejected list for immediate UI update
         setRejectedServiceIds(prev => [...prev, serviceId]);
+        
+        // Move driver to the back of the queue by updating their onlineSince timestamp
+        updateDocumentNonBlocking(driverDocRef, {
+            onlineSince: serverTimestamp()
+        });
+
         toast({
             title: 'Servicio Rechazado',
+            description: 'Has sido movido al final de la fila.'
         });
     };
 
