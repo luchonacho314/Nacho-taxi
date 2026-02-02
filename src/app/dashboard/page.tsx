@@ -175,7 +175,7 @@ export default function DashboardPage() {
     }, [driverData]);
     
     const handleAcceptService = useCallback((service: any) => {
-        if (!user || !firestore || !driverData) {
+        if (!user || !firestore || !driverData || !driverDocRef) {
           toast({ variant: 'destructive', title: 'Error', description: 'No se pudo aceptar el servicio. Falta información del conductor.' });
           return;
         }
@@ -186,11 +186,19 @@ export default function DashboardPage() {
           driverName: driverData.name,
           driverVehiclePlate: driverData.licensePlate
         });
+
+        // Update driver state for turn restoration
+        updateDocumentNonBlocking(driverDocRef, {
+            available: false,
+            originalOnlineSince: driverData.onlineSince,
+            onlineSince: null,
+        });
+
         toast({
           title: '¡Servicio Aceptado!',
           description: `Dirígete a ${service.pickupLocation}.`,
         });
-    }, [user, firestore, driverData, toast]);
+    }, [user, firestore, driverData, toast, driverDocRef]);
 
     // Effect to handle accepting a service from a push notification click
     useEffect(() => {
@@ -224,44 +232,72 @@ export default function DashboardPage() {
 
     // Effect to listen for the driver's ACTIVE service
     useEffect(() => {
-        if (!firestore || !user?.uid) {
+        if (!firestore || !user?.uid || !driverDocRef) {
             setActiveService(null);
             return;
         }
-
+    
         const q = query(
             collection(firestore, 'taxi_requests'),
             where('driverId', '==', user.uid),
             where('status', 'in', ['accepted', 'arrived', 'started', 'cancelled'])
         );
-
+    
         const unsubscribe = onSnapshot(q, (snapshot) => {
-            let active = null;
-            const now = new Date().getTime();
-            const fiveMinutesAgo = now - 5 * 60 * 1000;
-
-            snapshot.docs.forEach(doc => {
-                const service = { id: doc.id, ...doc.data() };
-                
-                const requestTime = service.requestTime?.toDate().getTime() || 0;
-                if (service.status === 'cancelled' && requestTime < fiveMinutesAgo) {
-                    if (!hiddenCancelledServices.includes(service.id)) {
-                        setHiddenCancelledServices(prev => [...prev, service.id]);
+            let activeUiService = null;
+    
+            // First, handle any state changes from cancellations
+            snapshot.docChanges().forEach((change) => {
+                if (change.type === 'modified') {
+                    const service = change.doc.data();
+                    if (service.status === 'cancelled' && (service.cancelledBy === 'business' || service.cancelledBy === 'admin')) {
+                        if (driverData?.originalOnlineSince) {
+                            updateDocumentNonBlocking(driverDocRef, {
+                                available: true,
+                                onlineSince: driverData.originalOnlineSince, // Restore turn
+                                originalOnlineSince: null // Clean up
+                            });
+                            toast({
+                                title: 'Servicio Cancelado',
+                                description: 'Has sido devuelto a tu posición original en la fila.',
+                            });
+                        }
                     }
-                    return;
-                }
-
-                if (['accepted', 'arrived', 'started'].includes(service.status)) {
-                    active = service;
-                } else if (service.status === 'cancelled' && (service.cancelledBy === 'business' || service.cancelledBy === 'admin') && !hiddenCancelledServices.includes(service.id)) {
-                    setCancelledByUserService(service);
-                    setTimeout(() => {
-                        setCancelledByUserService(null);
-                        setHiddenCancelledServices(prev => [...prev, service.id]);
-                    }, 10000);
                 }
             });
-            setActiveService(active);
+    
+            // Second, determine what the UI should show *now*
+            const currentServices = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            const now = new Date().getTime();
+            const fiveMinutesAgo = now - 5 * 60 * 1000;
+    
+            currentServices.forEach(service => {
+                const requestTime = service.requestTime?.toDate().getTime() || 0;
+    
+                // Decide if the service is currently active for the UI
+                if (['accepted', 'arrived', 'started'].includes(service.status)) {
+                    activeUiService = service;
+                }
+                
+                // Handle display of temporary cancellation messages
+                if (service.status === 'cancelled') {
+                    // If it's old, ensure it's hidden
+                    if (requestTime < fiveMinutesAgo && !hiddenCancelledServices.includes(service.id)) {
+                        setHiddenCancelledServices(prev => [...prev, service.id]);
+                    }
+                    // If it was cancelled by portero, show the temp message
+                    else if ((service.cancelledBy === 'business' || service.cancelledBy === 'admin') && !hiddenCancelledServices.includes(service.id)) {
+                        setCancelledByUserService(service);
+                        setTimeout(() => {
+                            setCancelledByUserService(null);
+                            setHiddenCancelledServices(prev => [...prev, service.id]);
+                        }, 10000);
+                    }
+                }
+            });
+            
+            setActiveService(activeUiService);
+    
         }, (error) => {
             console.error("Error listening to active service: ", error);
             toast({
@@ -270,9 +306,9 @@ export default function DashboardPage() {
                 description: "No se pudo verificar si tienes un servicio activo."
             });
         });
-
+    
         return () => unsubscribe();
-    }, [firestore, user, toast, hiddenCancelledServices]);
+    }, [firestore, user, toast, hiddenCancelledServices, driverData, driverDocRef]);
 
     // EFFECT 1: Fetch all pending services in the selected zone and store them
     useEffect(() => {

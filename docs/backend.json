@@ -77,6 +77,7 @@
         "licenseExpirationDate": { "type": "string", "format": "date", "description": "The expiration date of the driver's license." },
         "soatExpirationDate": { "type": "string", "format": "date", "description": "The expiration date of the vehicle's SOAT insurance." },
         "onlineSince": { "type": "string", "format": "date-time", "description": "Timestamp of when the driver went online." },
+        "originalOnlineSince": { "type": "string", "format": "date-time", "description": "Stores the timestamp of when the driver went online, saved when a service is accepted, to restore the turn on cancellation." },
         "fcmToken": { "type": "string", "description": "Firebase Cloud Messaging token for push notifications." }
       },
       "required": ["id", "name", "licensePlate", "email", "nationalId", "mobileNumber"]
