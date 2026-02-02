@@ -3,7 +3,7 @@
 
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useFirestore, addDocumentNonBlocking, updateDocumentNonBlocking, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, getDocs, query, where, serverTimestamp, doc, orderBy, writeBatch, updateDoc, collectionGroup } from 'firebase/firestore';
+import { collection, getDocs, query, where, serverTimestamp, doc, orderBy, writeBatch, updateDoc } from 'firebase/firestore';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -349,42 +349,30 @@ function BusinessesWallet() {
             try {
                 // 1. Fetch all businesses
                 const businessesSnapshot = await getDocs(collection(firestore, 'businesses'));
-                const businessesData = businessesSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-
-                // 2. Use a collectionGroup query to get all unpaid earnings across all businesses
-                const unpaidEarningsQuery = query(
-                    collectionGroup(firestore, 'earnings_history'), 
-                    where('paidOut', '==', false)
-                );
-                const unpaidEarningsSnapshot = await getDocs(unpaidEarningsQuery);
-
-                // 3. Reduce the earnings to calculate balances for each business
-                const businessBalances = unpaidEarningsSnapshot.docs.reduce((acc, doc) => {
-                    const earningData = doc.data();
-                    // The businessId is part of the document's path: /businesses/{businessId}/earnings_history/{earningId}
-                    const businessId = doc.ref.parent.parent?.id; 
-                    if (businessId) {
-                        const fee = earningData.gateFee || 0;
-                        acc[businessId] = (acc[businessId] || 0) + fee;
-                    }
-                    return acc;
-                }, {} as Record<string, number>);
-
-                // 4. Merge balances into the business data and filter for those with a balance
-                const businessesWithBalanceData = businessesData
-                    .map(biz => ({
-                        ...biz,
-                        balance: businessBalances[biz.id] || 0,
-                    }))
-                    .filter(biz => biz.balance > 0);
                 
-                setBusinessesWithBalance(businessesWithBalanceData);
+                // 2. For each business, fetch its unpaid earnings and calculate balance
+                const businessesWithBalancePromises = businessesSnapshot.docs.map(async (businessDoc) => {
+                    const biz = { id: businessDoc.id, ...businessDoc.data() };
+                    const earningsQuery = query(
+                        collection(firestore, 'businesses', biz.id, 'earnings_history'),
+                        where('paidOut', '==', false)
+                    );
+                    const earningsSnapshot = await getDocs(earningsQuery);
+                    const balance = earningsSnapshot.docs.reduce((acc, doc) => acc + (doc.data().gateFee || 0), 0);
+                    return { ...biz, balance };
+                });
+
+                const resolvedBusinesses = await Promise.all(businessesWithBalancePromises);
+                
+                // 3. Filter for businesses that have a balance > 0
+                setBusinessesWithBalance(resolvedBusinesses.filter(biz => biz.balance > 0));
+
             } catch (error: any) {
                 console.error("Error fetching businesses wallet data:", error);
                 toast({
                     variant: "destructive",
                     title: "Error al cargar billeteras de porterías",
-                    description: "La consulta requiere un índice de Firestore. Revisa la consola para crearlo.",
+                    description: error.message,
                 });
             } finally {
                 setIsLoading(false);
@@ -874,3 +862,5 @@ export default function BilleteraPage() {
         </div>
     );
 }
+
+    
