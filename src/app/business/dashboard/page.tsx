@@ -6,7 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import * as z from 'zod';
 import { collection, query, where, serverTimestamp, getDocs, doc, getDoc, onSnapshot } from 'firebase/firestore';
-import { Clock, CarTaxiFront, Plus, Loader2, MessageSquare, X, ArrowLeft } from 'lucide-react';
+import { Clock, CarTaxiFront, Plus, Loader2, MessageSquare, X, ArrowLeft, AlertCircle } from 'lucide-react';
 
 import { useUser, useFirestore, addDocumentNonBlocking, updateDocumentNonBlocking, useDoc } from '@/firebase';
 import { Button } from '@/components/ui/button';
@@ -90,12 +90,19 @@ export default function BusinessDashboardPage() {
   const [isLoadingRequests, setIsLoadingRequests] = useState(true);
   const [hiddenServices, setHiddenServices] = useState<string[]>([]);
   const [cancelledByDriverService, setCancelledByDriverService] = useState<any | null>(null);
+  const [now, setNow] = useState(new Date());
   const prevTaxiRequestsRef = useRef<any[]>(undefined);
 
   useEffect(() => {
       prevTaxiRequestsRef.current = taxiRequests;
   });
   const prevTaxiRequests = prevTaxiRequestsRef.current;
+
+  // Timer to force re-render for timeout messages (every 10 seconds)
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 10000);
+    return () => clearInterval(timer);
+  }, []);
 
   // Show toast on service accepted
   useEffect(() => {
@@ -323,6 +330,10 @@ export default function BusinessDashboardPage() {
 
           {visibleServices &&
             visibleServices.map((service) => {
+              const requestTime = service.requestTime?.toDate();
+              const timeElapsedMs = requestTime ? now.getTime() - requestTime.getTime() : 0;
+              const isTimedOut = service.status === 'pending' && timeElapsedMs > 120000; // 2 minutes
+
               if (service.status === 'pending') {
                 return (
                   <Card key={service.id} className="bg-card shadow-sm flex flex-col border-4 border-primary">
@@ -332,6 +343,15 @@ export default function BusinessDashboardPage() {
                         <CarTaxiFront className="h-8 w-8 text-primary" />
                       </div>
                       <p className="text-lg font-semibold text-primary">Buscando Taxi</p>
+                      
+                      {isTimedOut && (
+                        <div className="mt-2 flex items-center gap-2 rounded-md bg-amber-50 dark:bg-amber-950/30 p-3 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-800">
+                          <AlertCircle className="h-5 w-5 shrink-0" />
+                          <p className="text-xs font-medium text-left">
+                            No hay conductores disponibles en tu zona. Por favor vuelve a intentarlo en unos minutos.
+                          </p>
+                        </div>
+                      )}
                     </CardContent>
                      <div className="p-2 flex justify-center border-t">
                         <Button variant="ghost" size="icon" onClick={() => handleCancelRequest(service)}>
