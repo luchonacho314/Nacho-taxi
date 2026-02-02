@@ -61,8 +61,10 @@ service cloud.firestore {
        allow write: if (isAuth() && request.auth.uid == userId) || isAdmin();
     }
      match /businesses/{businessId}/earnings_history/{earningId} {
-       // A business can read and update (for paidOut) its own earnings.
-       allow read, update: if isAuth() && request.auth.uid == businessId;
+       // A business can read its own earnings. An admin can read any.
+       allow read: if (isAuth() && request.auth.uid == businessId) || isAdmin();
+       // A business can update its own earnings (for paidOut status).
+       allow update: if isAuth() && request.auth.uid == businessId;
        // A driver can create a new earning record for a business after a service.
        allow create: if isDriver();
     }
