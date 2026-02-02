@@ -461,11 +461,17 @@ export default function DashboardPage() {
     const handleZoneChange = (newZone: string) => {
         setSelectedZone(newZone);
         if (driverDocRef) {
-            updateDocumentNonBlocking(driverDocRef, { zone: newZone });
+            const dataToUpdate: any = { zone: newZone };
+            // If the driver is already online, changing zones should move them to the back of the new queue.
+            if (isTurnoActive) {
+                dataToUpdate.onlineSince = serverTimestamp();
+            }
+            updateDocumentNonBlocking(driverDocRef, dataToUpdate);
+
             if (isTurnoActive) {
                 toast({
                     title: "Zona Actualizada",
-                    description: `Te has movido a la zona ${newZone}.`
+                    description: `Te has movido a la zona ${newZone} y te has unido al final de la cola.`
                 });
             }
         }
