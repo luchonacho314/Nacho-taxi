@@ -4,12 +4,16 @@ import { useState, useEffect, useRef, useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { MessageSquare, CheckCircle, Navigation, XCircle, Zap, X, MapPin } from 'lucide-react';
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { MessageSquare, CheckCircle, Navigation, XCircle, Zap, MapPin } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import Link from 'next/link';
 import { formatDistanceToNow } from 'date-fns';
@@ -31,6 +35,7 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
   const { toast } = useToast();
   const [progress, setProgress] = useState(100);
   const [now, setNow] = useState(new Date());
+  const [isCancelConfirmOpen, setIsCancelConfirmOpen] = useState(false);
   const hasShownToastRef = useRef(false);
 
   // Timer to update 'now' state every second for the wait timer
@@ -148,6 +153,15 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
         url = `https://waze.com/ul?q=${address}`;
     }
     window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleCancelClick = () => {
+    setIsCancelConfirmOpen(true);
+  };
+
+  const confirmCancellation = () => {
+    onUpdateStatus(service.id, 'cancelled');
+    setIsCancelConfirmOpen(false);
   };
 
   if (!service) return null;
@@ -275,7 +289,7 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
                 </div>
                 
                 {service.status === 'arrived' && remainingWaitSeconds === 0 && (
-                    <Button variant="destructive" className="w-full" onClick={() => onUpdateStatus(service.id, 'cancelled')}>
+                    <Button variant="destructive" className="w-full" onClick={handleCancelClick}>
                         <XCircle className="mr-2 h-4 w-4" />
                         Cancelar Servicio
                     </Button>
@@ -283,6 +297,22 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
             </CardContent>
         </Card>
 
+        <AlertDialog open={isCancelConfirmOpen} onOpenChange={setIsCancelConfirmOpen}>
+            <AlertDialogContent>
+                <AlertDialogHeader>
+                    <AlertDialogTitle>¿Confirmar cancelación?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                        Has esperado el tiempo suficiente. Al cancelar, el servicio se dará por terminado y volverás a la cola.
+                    </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                    <AlertDialogCancel>No, esperar más</AlertDialogCancel>
+                    <AlertDialogAction onClick={confirmCancellation} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                        Sí, cancelar servicio
+                    </AlertDialogAction>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
     </div>
   );
 }
