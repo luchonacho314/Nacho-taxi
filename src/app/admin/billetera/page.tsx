@@ -3,7 +3,7 @@
 
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useFirestore, addDocumentNonBlocking, updateDocumentNonBlocking, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, getDocs, query, where, serverTimestamp, doc, orderBy, writeBatch, updateDoc } from 'firebase/firestore';
+import { collection, getDocs, query, where, serverTimestamp, doc, orderBy, writeBatch, updateDoc, collectionGroup } from 'firebase/firestore';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -347,32 +347,36 @@ function BusinessesWallet() {
         const fetchBusinessesData = async () => {
             setIsLoading(true);
             try {
-                const [businessesSnapshot, requestsSnapshot] = await Promise.all([
-                    getDocs(collection(firestore, 'businesses')),
-                    getDocs(query(
-                        collection(firestore, 'taxi_requests'), 
-                        where('status', '==', 'completed'),
-                        where('gateFeePaidOut', '!=', true)
-                    ))
-                ]);
-                
+                // 1. Fetch all businesses
+                const businessesSnapshot = await getDocs(collection(firestore, 'businesses'));
                 const businessesData = businessesSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-                
-                const businessBalances = requestsSnapshot.docs.reduce((acc, doc) => {
-                    const serviceData = doc.data();
-                    const businessId = serviceData.businessId;
+
+                // 2. Use a collectionGroup query to get all unpaid earnings across all businesses
+                const unpaidEarningsQuery = query(
+                    collectionGroup(firestore, 'earnings_history'), 
+                    where('paidOut', '==', false)
+                );
+                const unpaidEarningsSnapshot = await getDocs(unpaidEarningsQuery);
+
+                // 3. Reduce the earnings to calculate balances for each business
+                const businessBalances = unpaidEarningsSnapshot.docs.reduce((acc, doc) => {
+                    const earningData = doc.data();
+                    // The businessId is part of the document's path: /businesses/{businessId}/earnings_history/{earningId}
+                    const businessId = doc.ref.parent.parent?.id; 
                     if (businessId) {
-                        const fee = serviceData.gateFee ?? 900;
+                        const fee = earningData.gateFee || 0;
                         acc[businessId] = (acc[businessId] || 0) + fee;
                     }
                     return acc;
                 }, {} as Record<string, number>);
 
-
-                const businessesWithBalanceData = businessesData.map(biz => ({
-                    ...biz,
-                    balance: businessBalances[biz.id] || 0,
-                }));
+                // 4. Merge balances into the business data and filter for those with a balance
+                const businessesWithBalanceData = businessesData
+                    .map(biz => ({
+                        ...biz,
+                        balance: businessBalances[biz.id] || 0,
+                    }))
+                    .filter(biz => biz.balance > 0);
                 
                 setBusinessesWithBalance(businessesWithBalanceData);
             } catch (error: any) {
@@ -380,7 +384,7 @@ function BusinessesWallet() {
                 toast({
                     variant: "destructive",
                     title: "Error al cargar billeteras de porterías",
-                    description: error.message,
+                    description: "La consulta requiere un índice de Firestore. Revisa la consola para crearlo.",
                 });
             } finally {
                 setIsLoading(false);
@@ -870,5 +874,3 @@ export default function BilleteraPage() {
         </div>
     );
 }
-
-    
