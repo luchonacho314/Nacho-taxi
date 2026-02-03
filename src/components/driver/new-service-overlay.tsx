@@ -18,6 +18,7 @@ import { useToast } from '@/hooks/use-toast';
 import Link from 'next/link';
 import { formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
+import { cn } from '@/lib/utils';
 
 interface ServiceOverlayProps {
   service: any;
@@ -38,7 +39,6 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
   const [isCancelConfirmOpen, setIsCancelConfirmOpen] = useState(false);
   const hasShownToastRef = useRef(false);
 
-  // Timer to update 'now' state every second for the wait timer
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(timer);
@@ -48,14 +48,12 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
     if (service.status !== 'arrived' || !service.arrivedAt) {
       return null;
     }
-    // Firestore Timestamps are automatically converted to Date objects by the SDK when using onSnapshot
     const arrivedTime = service.arrivedAt.toDate();
     const fiveMinutesAfterArrival = new Date(arrivedTime.getTime() + WAIT_TIME * 1000);
     const remaining = Math.floor((fiveMinutesAfterArrival.getTime() - now.getTime()) / 1000);
     return Math.max(0, remaining);
   }, [service, now]);
   
-  // Effect to show toast when wait timer ends
   useEffect(() => {
     if (remainingWaitSeconds === 0 && service.status === 'arrived' && !hasShownToastRef.current) {
       toast({
@@ -64,42 +62,35 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
       });
       hasShownToastRef.current = true;
     }
-    // Reset toast flag if service changes or is no longer in 'arrived' state
     if (service.status !== 'arrived') {
       hasShownToastRef.current = false;
     }
   }, [remainingWaitSeconds, service.status, toast]);
 
 
-  // Effect for 'pending' state (ringtone, vibration, timeout)
   useEffect(() => {
     const audio = audioRef.current;
-    if (!audio) return; // Wait for audio to be initialized
+    if (!audio) return;
 
     let interval: NodeJS.Timeout;
     let timer: NodeJS.Timeout;
 
     if (service?.status === 'pending') {
-      // Play sound only if it's currently paused.
       if (audio.paused) {
         audio.currentTime = 0;
         audio.play().catch(error => {
           if (error.name === 'NotAllowedError') {
-             // This is expected if the user hasn't interacted with the page yet.
              console.warn("Audio playback was blocked by the browser. A user interaction is needed to enable sound.");
           } else if (error.name !== 'AbortError' && error.name !== 'NotSupportedError') {
-             // Log other unexpected errors.
              console.error("Ringtone play failed:", error);
           }
         });
       }
 
-      // Vibrate
       if ('vibrate' in navigator) {
         navigator.vibrate([1000, 500, 1000, 500, 1000, 500, 1000, 500, 1000, 500, 1000, 500]);
       }
 
-      // Timers for progress and auto-reject
       interval = setInterval(() => {
         setProgress(prev => Math.max(0, prev - (100 / (SERVICE_TIMEOUT / 100))));
       }, 100);
@@ -108,8 +99,6 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
       }, SERVICE_TIMEOUT);
 
     } else {
-      // If service is not pending, stop everything.
-      // Pause sound only if it's currently playing.
       if (!audio.paused) {
         audio.pause();
         audio.currentTime = 0;
@@ -120,9 +109,7 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
       setProgress(100);
     }
     
-    // Cleanup for timers
     return () => {
-      // On cleanup, ensure audio and vibration are stopped.
       if (audio && !audio.paused) {
           audio.pause();
           audio.currentTime = 0;
@@ -165,6 +152,8 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
   };
 
   if (!service) return null;
+
+  const isUnread = service.lastMessage && service.lastMessage.senderId !== driverData?.id;
 
   if (service.status === 'pending') {
     return (
@@ -280,7 +269,7 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
                 </div>
 
                 <div className="flex gap-2">
-                    <Button asChild variant="outline" className="flex-1">
+                    <Button asChild variant="outline" className={cn("flex-1", isUnread && "border-primary text-primary animate-pulse")}>
                         <Link href="/dashboard/messages">
                             <MessageSquare className="mr-2 h-4 w-4" />
                             Chat

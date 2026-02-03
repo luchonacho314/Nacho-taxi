@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect, useMemo, useRef } from 'react';
@@ -28,6 +27,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { cn } from '@/lib/utils';
 
 const formSchema = z.object({
   paymentMethod: z.string({
@@ -98,13 +98,11 @@ export default function BusinessDashboardPage() {
   });
   const prevTaxiRequests = prevTaxiRequestsRef.current;
 
-  // Timer to force re-render for timeout messages (every 10 seconds)
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 10000);
     return () => clearInterval(timer);
   }, []);
 
-  // Show toast on service accepted
   useEffect(() => {
       if (!prevTaxiRequests) return;
 
@@ -122,12 +120,10 @@ export default function BusinessDashboardPage() {
   }, [taxiRequests, prevTaxiRequests, toast]);
 
 
-  // Effect to fetch active requests from Firestore
   useEffect(() => {
     if (!user || !firestore) return;
   
     setIsLoadingRequests(true);
-    // Query for active services only
     const q = query(
       collection(firestore, 'taxi_requests'),
       where('businessId', '==', user.uid),
@@ -333,6 +329,7 @@ export default function BusinessDashboardPage() {
               const requestTime = service.requestTime?.toDate();
               const timeElapsedMs = requestTime ? now.getTime() - requestTime.getTime() : 0;
               const isTimedOut = service.status === 'pending' && timeElapsedMs > 120000; // 2 minutes
+              const isUnread = service.lastMessage && service.lastMessage.senderId !== user?.uid;
 
               if (service.status === 'pending') {
                 return (
@@ -401,8 +398,13 @@ export default function BusinessDashboardPage() {
                               <Separator orientation="vertical" className="h-6 mx-1 bg-border" />
                           )}
                           
-                          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={(e) => { e.stopPropagation(); openChat(service); }}>
-                              <MessageSquare className="h-4 w-4 text-muted-foreground" />
+                          <Button 
+                            variant="ghost" 
+                            size="icon" 
+                            className={cn("h-8 w-8", isUnread && "text-primary animate-pulse")} 
+                            onClick={(e) => { e.stopPropagation(); openChat(service); }}
+                          >
+                              <MessageSquare className="h-4 w-4" />
                           </Button>
                           
                       </div>

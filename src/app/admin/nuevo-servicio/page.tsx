@@ -1,8 +1,7 @@
-
 "use client";
 
 import { useState, useEffect, useMemo } from 'react';
-import { useFirestore, addDocumentNonBlocking, useCollection, useMemoFirebase, updateDocumentNonBlocking } from '@/firebase';
+import { useFirestore, addDocumentNonBlocking, useCollection, useMemoFirebase, updateDocumentNonBlocking, useUser } from '@/firebase';
 import { collection, serverTimestamp, getDocs, query, orderBy, limit, doc, getDoc } from 'firebase/firestore';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -46,6 +45,7 @@ import {
 import { DataTablePagination } from '@/components/ui/data-table-pagination';
 import { ChatWindow } from '@/components/chat/chat-window';
 import { Separator } from '@/components/ui/separator';
+import { cn } from '@/lib/utils';
 
 
 const formSchema = z.object({
@@ -163,48 +163,54 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {paginatedRequests && paginatedRequests.length > 0 ? paginatedRequests.map(req => (
-                            <TableRow key={req.id}>
-                                <TableCell>
-                                    <div className="font-medium">{req.businessName}</div>
-                                    {req.driverName && (
-                                        <div className="text-xs text-muted-foreground">{req.driverName} &bull; {req.driverVehiclePlate}</div>
-                                    )}
-                                </TableCell>
-                                <TableCell>
-                                    <Badge variant={getStatusVariant(req.status)}>{getStatusText(req.status)}</Badge>
-                                </TableCell>
-                                <TableCell className="text-xs text-muted-foreground">
-                                    {req.requestTime ? formatDistanceToNow(req.requestTime.toDate(), { locale: es, addSuffix: false }) : '...'}
-                                </TableCell>
-                                <TableCell className="text-right">
-                                    <div className="flex justify-end items-center gap-1">
-                                        {['accepted', 'arrived', 'started'].includes(req.status) && (
-                                            <Button
-                                                variant="ghost"
-                                                size="icon"
-                                                onClick={() => onOpenChat(req)}
-                                                className="h-8 w-8 text-primary"
-                                            >
-                                                <MessageSquare className="h-4 w-4" />
-                                                <span className="sr-only">Chat</span>
-                                            </Button>
+                        {paginatedRequests && paginatedRequests.length > 0 ? paginatedRequests.map(req => {
+                            const isUnread = req.lastMessage && req.lastMessage.senderType !== 'admin';
+                            return (
+                                <TableRow key={req.id}>
+                                    <TableCell>
+                                        <div className="font-medium">{req.businessName}</div>
+                                        {req.driverName && (
+                                            <div className="text-xs text-muted-foreground">{req.driverName} &bull; {req.driverVehiclePlate}</div>
                                         )}
-                                        {['pending', 'accepted', 'arrived', 'started'].includes(req.status) && (
-                                            <Button
-                                                variant="ghost"
-                                                size="icon"
-                                                onClick={() => setRequestToCancel(req)}
-                                                className="h-8 w-8"
-                                            >
-                                                <XCircle className="h-4 w-4 text-destructive" />
-                                                <span className="sr-only">Cancelar Servicio</span>
-                                            </Button>
-                                        )}
-                                    </div>
-                                </TableCell>
-                            </TableRow>
-                        )) : (
+                                    </TableCell>
+                                    <TableCell>
+                                        <Badge variant={getStatusVariant(req.status)}>{getStatusText(req.status)}</Badge>
+                                    </TableCell>
+                                    <TableCell className="text-xs text-muted-foreground">
+                                        {req.requestTime ? formatDistanceToNow(req.requestTime.toDate(), { locale: es, addSuffix: false }) : '...'}
+                                    </TableCell>
+                                    <TableCell className="text-right">
+                                        <div className="flex justify-end items-center gap-1">
+                                            {['accepted', 'arrived', 'started'].includes(req.status) && (
+                                                <Button
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    onClick={() => onOpenChat(req)}
+                                                    className={cn(
+                                                        "h-8 w-8 transition-colors",
+                                                        isUnread ? "text-primary animate-pulse" : "text-primary"
+                                                    )}
+                                                >
+                                                    <MessageSquare className="h-4 w-4" />
+                                                    <span className="sr-only">Chat</span>
+                                                </Button>
+                                            )}
+                                            {['pending', 'accepted', 'arrived', 'started'].includes(req.status) && (
+                                                <Button
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    onClick={() => setRequestToCancel(req)}
+                                                    className="h-8 w-8"
+                                                >
+                                                    <XCircle className="h-4 w-4 text-destructive" />
+                                                    <span className="sr-only">Cancelar Servicio</span>
+                                                </Button>
+                                            )}
+                                        </div>
+                                    </TableCell>
+                                </TableRow>
+                            );
+                        }) : (
                              <TableRow>
                                 <TableCell colSpan={4} className="h-24 text-center">
                                     No hay actividad reciente.

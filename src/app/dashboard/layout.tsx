@@ -1,13 +1,12 @@
-
 'use client';
 
 import Link from 'next/link';
-import { useUser, useFirestore } from '@/firebase'; // Added useFirestore
+import { useUser, useFirestore } from '@/firebase';
 import { usePathname, redirect } from 'next/navigation';
-import { collection, query, where, onSnapshot } from 'firebase/firestore'; // Added imports
+import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import { Car, CreditCard, Home, LogOut, Menu, Moon, Sun, User, Loader2, MessageSquare, History } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { useEffect, useState, useCallback, useRef } from 'react'; // Added useRef
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { cn } from '@/lib/utils';
 import {
   DropdownMenu,
@@ -38,7 +37,6 @@ export default function DashboardLayout({
   const lastMessageTimestamps = useRef<Record<string, any>>({});
   const [isDarkMode, setIsDarkMode] = useState(false);
 
-  // Initialize audio for notification sound
   useEffect(() => {
     if (typeof window !== 'undefined') {
         audioRef.current = new Audio('/ping.mp3');
@@ -46,7 +44,6 @@ export default function DashboardLayout({
     }
   }, []);
 
-  // Listen for new messages and newly accepted services
   useEffect(() => {
     if (!user || !firestore || isUserLoading) return;
 
@@ -61,9 +58,7 @@ export default function DashboardLayout({
         const service = change.doc.data();
         const serviceId = change.doc.id;
         
-        // When a service is first accepted by the driver, it's 'added' to this query
         if (change.type === 'added') {
-            // A service was just assigned. Blink the chat icon to draw attention.
             if (!pathname.includes('/dashboard/messages')) {
                  setHasUnread(true);
                  audioRef.current?.play().catch(e => console.warn("Chat sound failed", e));
@@ -92,7 +87,6 @@ export default function DashboardLayout({
     return () => unsubscribe();
   }, [user, firestore, isUserLoading, pathname]);
 
-  // Clear notification when on messages page
   useEffect(() => {
       if (pathname.includes('/dashboard/messages')) {
           setHasUnread(false);
@@ -157,7 +151,7 @@ export default function DashboardLayout({
                   {menuItems.map((item) => (
                       <DropdownMenuItem key={item.href} asChild className={cn(pathname === item.href && "bg-accent")}>
                           <Link href={item.href} className="flex items-center">
-                              <item.icon className="mr-2 h-4 w-4" />
+                              <item.icon className={cn("mr-2 h-4 w-4", (item.label === 'Mensajes' && hasUnread) && "text-primary animate-pulse")} />
                               <span>{item.label}</span>
                                {item.label === 'Mensajes' && hasUnread && <span className="ml-auto flex h-2 w-2 rounded-full bg-primary animate-pulse" />}
                           </Link>
@@ -196,10 +190,10 @@ export default function DashboardLayout({
                             className={cn(
                                 "flex items-center gap-3 rounded-lg px-3 py-2 text-muted-foreground transition-all hover:text-primary",
                                 pathname === item.href && "bg-muted text-primary",
-                                item.label === 'Mensajes' && hasUnread && "text-primary"
+                                (item.label === 'Mensajes' && hasUnread) && "text-primary font-bold"
                             )}
                         >
-                            <item.icon className={cn("h-4 w-4", item.label === 'Mensajes' && hasUnread && "animate-pulse")} />
+                            <item.icon className={cn("h-4 w-4", (item.label === 'Mensajes' && hasUnread) && "animate-pulse")} />
                             {item.label}
                         </Link>
                     ))}

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, redirect } from 'next/navigation';
-import { useEffect, useState, useCallback, useMemo } from 'react';
+import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { Building, Car, CreditCard, Home, MessageSquare, Menu, Sun, Moon, LogOut, Settings, Send, Loader2, History, Users } from 'lucide-react';
 import { MobileFrame } from '@/components/ui/mobile-frame';
 import { cn } from '@/lib/utils';
@@ -14,7 +14,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Button } from '@/components/ui/button';
-import { useUser } from '@/firebase';
+import { useUser, useFirestore } from '@/firebase';
+import { collection, query, where, onSnapshot } from 'firebase/firestore';
 
 
 const menuItems = [
@@ -37,6 +38,9 @@ export default function AdminLayout({
   const pathname = usePathname();
   const [isDarkMode, setIsDarkMode] = useState(false);
   const { user, isUserLoading } = useUser();
+  const firestore = useFirestore();
+  const [hasUnread, setHasUnread] = useState(false);
+  const lastMessageTimestamps = useRef<Record<string, any>>({});
 
   useEffect(() => {
     const isDark = localStorage.getItem('darkMode') === 'true';
@@ -47,6 +51,43 @@ export default function AdminLayout({
     }
     setIsDarkMode(isDark);
   }, []);
+
+  // Real-time listener for unread messages in any active service
+  useEffect(() => {
+    if (!user || !firestore || isUserLoading) return;
+
+    const q = query(
+      collection(firestore, 'taxi_requests'),
+      where('status', 'in', ['accepted', 'arrived', 'started'])
+    );
+
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      let unreadFound = false;
+      snapshot.docs.forEach(doc => {
+        const service = doc.data();
+        if (service.lastMessage && service.lastMessage.senderType !== 'admin') {
+          const serviceId = doc.id;
+          const lastSeen = lastMessageTimestamps.current[serviceId];
+          const msgTime = service.lastMessage.timestamp;
+
+          if (msgTime && (!lastSeen || msgTime.toMillis() > lastSeen.toMillis())) {
+            unreadFound = true;
+          }
+          // Update internal track
+          lastMessageTimestamps.current[serviceId] = msgTime;
+        }
+      });
+
+      // Clear alert if we are on the dispatch page where chats are visible
+      if (pathname === '/admin/nuevo-servicio') {
+        setHasUnread(false);
+      } else {
+        setHasUnread(unreadFound);
+      }
+    });
+
+    return () => unsubscribe();
+  }, [user, firestore, isUserLoading, pathname]);
 
   const toggleDarkMode = useCallback(() => {
     setIsDarkMode(prev => {
@@ -89,17 +130,19 @@ export default function AdminLayout({
                     </div>
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon">
+                            <Button variant="ghost" size="icon" className="relative">
                                 <Menu className="h-6 w-6" />
+                                {hasUnread && <span className="absolute top-1 right-1 flex h-2 w-2 rounded-full bg-primary animate-pulse" />}
                                 <span className="sr-only">Abrir menú</span>
                             </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                             {menuItems.map((item) => (
                                 <DropdownMenuItem key={item.href} asChild className={cn(pathname === item.href && "bg-accent")}>
-                                    <Link href={item.href}>
-                                        <item.icon className="mr-2 h-4 w-4" />
+                                    <Link href={item.href} className="flex items-center">
+                                        <item.icon className={cn("mr-2 h-4 w-4", (item.href === '/admin/nuevo-servicio' && hasUnread) && "text-primary animate-pulse")} />
                                         <span>{item.label}</span>
+                                        {(item.href === '/admin/nuevo-servicio' && hasUnread) && <span className="ml-auto flex h-2 w-2 rounded-full bg-primary animate-pulse" />}
                                     </Link>
                                 </DropdownMenuItem>
                             ))}
@@ -143,10 +186,11 @@ export default function AdminLayout({
                             href={item.href}
                             className={cn(
                                 "flex items-center gap-3 rounded-lg px-3 py-2 text-muted-foreground transition-all hover:text-primary",
-                                pathname === item.href && "bg-muted text-primary"
+                                pathname === item.href && "bg-muted text-primary",
+                                (item.href === '/admin/nuevo-servicio' && hasUnread) && "text-primary font-bold"
                             )}
                         >
-                            <item.icon className="h-4 w-4" />
+                            <item.icon className={cn("h-4 w-4", (item.href === '/admin/nuevo-servicio' && hasUnread) && "animate-pulse")} />
                             {item.label}
                         </Link>
                     ))}
