@@ -1,8 +1,7 @@
-
 "use client";
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import Link from 'next/link';
+import Link from 'link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { MapPin, Loader2, AlertTriangle, BellRing } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
@@ -201,7 +200,8 @@ export default function DashboardPage() {
         );
         const unsubscribe = onSnapshot(q, (snapshot) => {
             let activeUiService = null;
-            const currentServices = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            // Use estimated timestamps to ensure the timer starts immediately after local updates
+            const currentServices = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data({ serverTimestamps: 'estimate' }) }));
             currentServices.forEach(service => {
                 if (['accepted', 'arrived', 'started'].includes(service.status)) {
                     activeUiService = service;
@@ -229,10 +229,11 @@ export default function DashboardPage() {
             where('zone', '==', selectedZone)
         );
         const unsubscribe = onSnapshot(q, (snapshot) => {
-            const services = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            // Use estimated timestamps for consistent ordering
+            const services = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data({ serverTimestamps: 'estimate' }) }));
             services.sort((a, b) => {
-                const timeA = a.requestTime?.toMillis?.() || a.requestTime?.seconds * 1000 || 0;
-                const timeB = b.requestTime?.toMillis?.() || b.requestTime?.seconds * 1000 || 0;
+                const timeA = a.requestTime instanceof Date ? a.requestTime.getTime() : a.requestTime?.toMillis?.() || a.requestTime?.seconds * 1000 || 0;
+                const timeB = b.requestTime instanceof Date ? b.requestTime.getTime() : b.requestTime?.toMillis?.() || b.requestTime?.seconds * 1000 || 0;
                 return timeA - timeB;
             });
             setAllPendingServicesInZone(services);
@@ -261,12 +262,12 @@ export default function DashboardPage() {
         }
         const q = query(collection(firestore, 'taxi_drivers'), where('available', '==', true), where('zone', '==', selectedZone));
         const unsubscribe = onSnapshot(q, (snapshot) => {
-            const driversInZone = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            const driversInZone = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data({ serverTimestamps: 'estimate' }) }));
             const sortedDrivers = driversInZone
                 .filter(d => d.onlineSince)
                 .sort((a, b) => {
-                    const timeA = a.onlineSince?.toMillis?.() || a.onlineSince?.seconds * 1000 || 0;
-                    const timeB = b.onlineSince?.toMillis?.() || b.onlineSince?.seconds * 1000 || 0;
+                    const timeA = a.onlineSince instanceof Date ? a.onlineSince.getTime() : a.onlineSince?.toMillis?.() || a.onlineSince?.seconds * 1000 || 0;
+                    const timeB = b.onlineSince instanceof Date ? b.onlineSince.getTime() : b.onlineSince?.toMillis?.() || b.onlineSince?.seconds * 1000 || 0;
                     return timeA - timeB;
                 });
             

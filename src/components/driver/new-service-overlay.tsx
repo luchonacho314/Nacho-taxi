@@ -48,18 +48,24 @@ const safeToDate = (ts: any): Date | null => {
  * Componente del temporizador que se encarga de su propio tic-tac.
  */
 function WaitingTimer({ arrivedAt }: { arrivedAt: any }) {
-  const [now, setNow] = useState(new Date());
+  const [now, setNow] = useState<Date | null>(null);
 
   useEffect(() => {
+    // Evitar problemas de hidratación inicializando el tiempo en el cliente
+    setNow(new Date());
     const timer = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(timer);
   }, []);
 
   const timeLeft = useMemo(() => {
+    if (!now) return 300; // Valor inicial antes de hidratación
+    
     const arrivalDate = safeToDate(arrivedAt);
     if (!arrivalDate) return 300;
+    
     const endTime = arrivalDate.getTime() + PASSENGER_WAIT_TIME_MS;
-    return Math.max(0, Math.floor((endTime - now.getTime()) / 1000));
+    const diff = Math.max(0, Math.floor((endTime - now.getTime()) / 1000));
+    return diff;
   }, [arrivedAt, now]);
 
   const minutes = Math.floor(timeLeft / 60);

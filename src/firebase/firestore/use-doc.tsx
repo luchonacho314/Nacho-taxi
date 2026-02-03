@@ -63,7 +63,8 @@ export function useDoc<T = any>(
       memoizedDocRef,
       (snapshot: DocumentSnapshot<DocumentData>) => {
         if (snapshot.exists()) {
-          setData({ ...(snapshot.data() as T), id: snapshot.id });
+          // Use estimated timestamps to avoid nulls on local updates
+          setData({ ...(snapshot.data({ serverTimestamps: 'estimate' }) as T), id: snapshot.id });
         } else {
           // Document does not exist
           setData(null);

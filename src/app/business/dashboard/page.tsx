@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect, useMemo, useRef } from 'react';
@@ -154,7 +153,8 @@ export default function BusinessDashboardPage() {
     );
   
     const unsubscribe = onSnapshot(q, (querySnapshot) => {
-       const allServices = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }))
+       // Use estimated timestamps to avoid nulls on local updates
+       const allServices = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data({ serverTimestamps: 'estimate' }) }))
         .sort((a, b) => {
             const dateA = safeToDate(a.requestTime);
             const dateB = safeToDate(b.requestTime);
