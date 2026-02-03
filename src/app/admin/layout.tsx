@@ -48,10 +48,14 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     }
 
     async function checkRole() {
-      const docSnap = await getDoc(doc(firestore, 'admins', user!.uid));
-      if (docSnap.exists()) {
-        setIsAuthorized(true);
-      } else {
+      try {
+        const docSnap = await getDoc(doc(firestore, 'admins', user!.uid));
+        if (docSnap.exists()) {
+          setIsAuthorized(true);
+        } else {
+          router.replace('/login');
+        }
+      } catch (e) {
         router.replace('/login');
       }
     }

@@ -49,7 +49,7 @@ export function LoginForm() {
     try {
       const { user } = await signInWithEmailAndPassword(auth, values.email.toLowerCase().trim(), values.password);
 
-      // Verificación de Roles uno por uno
+      // Verificación secuencial de roles para evitar conflictos de permisos
       const adminDoc = await getDoc(doc(firestore, 'admins', user.uid));
       if (adminDoc.exists()) {
         router.replace("/admin/dashboard");
@@ -70,14 +70,15 @@ export function LoginForm() {
 
       toast({ 
         variant: "destructive", 
-        title: "Perfil no encontrado", 
-        description: "Tu cuenta no tiene un rol asignado en el sistema." 
+        title: "Rol no identificado", 
+        description: "Tu cuenta no tiene asignado un perfil de Admin, Portería o Conductor." 
       });
       
     } catch (error: any) {
       console.error("Error de login:", error);
       let message = "Credenciales incorrectas.";
       if (error.code === 'auth/user-not-found') message = "Usuario no registrado.";
+      if (error.code === 'auth/wrong-password') message = "Contraseña incorrecta.";
       toast({ variant: "destructive", title: "Error de Acceso", description: message });
     } finally {
       setIsSubmitting(false);
@@ -91,7 +92,7 @@ export function LoginForm() {
             <span className="font-logo text-xl font-bold leading-none text-center">Nacho<br/>taxi</span>
         </div>
         <CardTitle className="text-2xl font-bold font-headline">Entrar al Sistema</CardTitle>
-        <CardDescription>Digita tus datos para acceder.</CardDescription>
+        <CardDescription>Accede a tu panel de control.</CardDescription>
       </CardHeader>
       <CardContent>
         <Form {...form}>
@@ -125,7 +126,7 @@ export function LoginForm() {
         </Form>
         <div className="text-center pt-6">
             <p className="text-sm text-muted-foreground">
-              ¿No tienes cuenta? <Link href="/register" className="font-bold text-primary hover:underline">Regístrate</Link>
+              ¿No tienes cuenta? <Link href="/register" className="font-bold text-primary hover:underline">Regístrate aquí</Link>
             </p>
         </div>
       </CardContent>

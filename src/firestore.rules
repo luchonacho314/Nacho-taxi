@@ -3,14 +3,20 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     
-    // Zonas: Lectura pública indispensable para el registro inicial
+    // Zonas: Lectura pública necesaria para el proceso de registro inicial
     match /zones/{zoneId} {
       allow read: if true;
       allow write: if request.auth != null;
     }
 
-    // Perfiles y Resto del Sistema: Acceso total para usuarios autenticados
-    // Esto garantiza que el proceso de login pueda descubrir el rol del usuario sin bloqueos
+    // Configuración global: Lectura para usuarios autenticados
+    match /platform_settings/{settingId} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null;
+    }
+
+    // Perfiles y Resto del Sistema: Acceso para usuarios autenticados
+    // Permite que el proceso de login descubra el rol del usuario sin bloqueos
     match /{document=**} {
       allow read, write: if request.auth != null;
     }

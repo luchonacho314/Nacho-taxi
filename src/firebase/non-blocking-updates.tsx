@@ -15,12 +15,13 @@ import { FirestorePermissionError } from '@/firebase/errors';
 
 /**
  * Limpia profundamente los datos eliminando claves con valor 'undefined'.
- * Esto corrige de raíz el error "Unsupported field value: undefined".
+ * Imprescindible para evitar el error "Unsupported field value: undefined".
  */
 function sanitizeData(data: any): any {
   if (data === undefined) return undefined;
   if (data === null) return null;
   
+  // No tocar objetos especiales de Firebase o fechas
   if (data instanceof Date || (data && typeof data.toDate === 'function')) {
     return data;
   }
