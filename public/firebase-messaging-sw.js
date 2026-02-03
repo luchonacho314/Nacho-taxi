@@ -1,8 +1,8 @@
-// Service Worker para Firebase Cloud Messaging
+
 importScripts('https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js');
 importScripts('https://www.gstatic.com/firebasejs/10.7.1/firebase-messaging-compat.js');
 
-// Configuración de Firebase (necesaria para el Service Worker)
+// Los datos de configuración deben coincidir exactamente con los de src/firebase/config.ts
 firebase.initializeApp({
   apiKey: "AIzaSyDPhfZgXG3IYIGKNQY04JquF76iAKP2yPM",
   authDomain: "studio-1405548484-fd117.firebaseapp.com",
@@ -14,43 +14,37 @@ firebase.initializeApp({
 
 const messaging = firebase.messaging();
 
-// Manejo de notificaciones en segundo plano (cuando la app está cerrada o minimizada)
+// Manejador de mensajes en segundo plano
 messaging.onBackgroundMessage((payload) => {
-  console.log('Notificación recibida en segundo plano:', payload);
-  
-  const notificationTitle = payload.notification?.title || 'Nacho taxi';
+  console.log('Mensaje recibido en segundo plano:', payload);
+
+  const notificationTitle = payload.notification?.title || 'Nuevo Servicio';
   const notificationOptions = {
-    body: payload.notification?.body || 'Tienes una nueva actualización',
-    icon: 'https://placehold.co/192x192/FFCC00/000000/png?text=N', // Icono de la notificación
-    badge: 'https://placehold.co/96x96/FFCC00/000000/png?text=N', // Icono pequeño de la barra
-    tag: 'taxi-update',
+    body: payload.notification?.body || 'Hay un taxi solicitado en tu zona.',
+    icon: '/favicon.ico',
     data: payload.data,
-    requireInteraction: true // La notificación no desaparece hasta que se toca
+    tag: 'taxi-service-alert',
+    renotify: true,
+    requireInteraction: true
   };
 
-  return self.registration.showNotification(notificationTitle, notificationOptions);
+  self.registration.showNotification(notificationTitle, notificationOptions);
 });
 
-// Lógica al hacer clic en la notificación
+// Manejar clics en la notificación
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  
-  // Si la notificación trae un ID de servicio, redirigimos a él
   const serviceId = event.notification.data?.serviceId;
-  const urlToOpen = serviceId 
-    ? `/dashboard?action=accept&serviceId=${serviceId}` 
-    : '/dashboard';
+  const urlToOpen = serviceId ? `/dashboard?action=accept&serviceId=${serviceId}` : '/dashboard';
 
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
-      // Si la app ya está abierta en una pestaña, la enfocamos y navegamos
-      for (let i = 0; i < windowClients.length; i++) {
-        const client = windowClients[i];
+      for (var i = 0; i < windowClients.length; i++) {
+        var client = windowClients[i];
         if (client.url.includes('/dashboard') && 'focus' in client) {
-          return client.focus().then(c => c.navigate(urlToOpen));
+          return client.navigate(urlToOpen).then(c => c.focus());
         }
       }
-      // Si no está abierta, abrimos una nueva ventana
       if (clients.openWindow) {
         return clients.openWindow(urlToOpen);
       }

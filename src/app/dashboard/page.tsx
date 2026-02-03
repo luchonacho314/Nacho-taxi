@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { MapPin, Loader2 } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
-import { useUser, useFirestore, useDoc, useMemoFirebase, updateDocumentNonBlocking, useCollection, addDocumentNonBlocking } from '@/firebase';
+import { useFirebase, useUser, useFirestore, useDoc, useMemoFirebase, updateDocumentNonBlocking, useCollection, addDocumentNonBlocking } from '@/firebase';
 import { doc, collection, query, where, getDocs, onSnapshot, serverTimestamp, limit, getDoc } from 'firebase/firestore';
 import { getMessaging, getToken, onMessage } from 'firebase/messaging';
 
@@ -19,9 +19,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from '@/lib/utils';
 import { NewServiceOverlay } from '@/components/driver/new-service-overlay';
 
+const VAPID_KEY = "FYnhKgX1CspSLmBrHd1haZlFfESq7s8ZHStu0nVyyoA";
 
 export default function DashboardPage() {
     const { user } = useUser();
+    const { firebaseApp } = useFirebase();
     const firestore = useFirestore();
     const { toast } = useToast();
     const router = useRouter();
@@ -68,13 +70,11 @@ export default function DashboardPage() {
 
     // Effect to initialize the single, persistent audio object and set up the "unlock" listener.
     useEffect(() => {
-        // This effect runs only once.
         if (typeof window !== 'undefined' && !audioRef.current) {
             audioRef.current = new Audio('/ringtone.mp3');
             audioRef.current.loop = true;
 
             const unlockAudio = () => {
-                // A "silent" play-then-pause on the first user interaction to satisfy browser autoplay policies.
                 audioRef.current?.play()
                     .then(() => {
                         if (audioRef.current) {
@@ -82,44 +82,36 @@ export default function DashboardPage() {
                            audioRef.current.currentTime = 0;
                         }
                     })
-                    .catch(() => {
-                        // Ignore errors, this is just to get the user gesture.
-                    });
+                    .catch(() => {});
             };
             
-            // Listen for the very first click on the document.
             document.addEventListener('click', unlockAudio, { once: true });
 
             return () => {
-                // Though `once: true` handles removal, it's good practice for component unmount cleanup.
                 document.removeEventListener('click', unlockAudio);
             };
         }
-    }, []); // Empty dependency array ensures this runs only once.
+    }, []);
 
 
     // Effect to set up push notifications
     useEffect(() => {
-        if (typeof window !== 'undefined' && 'serviceWorker' in navigator && user && firestore && driverDocRef) {
+        if (typeof window !== 'undefined' && 'serviceWorker' in navigator && user && firebaseApp && driverDocRef) {
             const setupNotifications = async () => {
                 try {
-                    if (!process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY) {
-                        console.error("VAPID key is missing. Make sure NEXT_PUBLIC_FIREBASE_VAPID_KEY is set.");
-                        toast({
-                            variant: "destructive",
-                            title: "Error de Configuración",
-                            description: "Falta la clave VAPID de Firebase. Las notificaciones no funcionarán.",
-                        });
-                        return;
-                    }
-
                     const registration = await navigator.serviceWorker.register('/firebase-messaging-sw.js');
-                    const messaging = getMessaging();
+                    // Wait for service worker to be ready
+                    await navigator.serviceWorker.ready;
+                    
+                    const messaging = getMessaging(firebaseApp);
                     const permission = await Notification.requestPermission();
 
                     if (permission === 'granted') {
+                        // Use hardcoded key as fallback to ensure it's never undefined
+                        const currentVapidKey = process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY || VAPID_KEY;
+                        
                         const currentToken = await getToken(messaging, { 
-                            vapidKey: process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY,
+                            vapidKey: currentVapidKey,
                             serviceWorkerRegistration: registration 
                         });
 
@@ -127,35 +119,24 @@ export default function DashboardPage() {
                             if (driverData?.fcmToken !== currentToken) {
                                 updateDocumentNonBlocking(driverDocRef, { fcmToken: currentToken });
                             }
-                        } else {
-                            console.log('No registration token available. Request permission to generate one.');
                         }
-                    } else {
-                        console.log('Unable to get permission to notify.');
                     }
                 } catch (err) {
-                    console.error('An error occurred while retrieving token. ', err);
-                    toast({
-                        variant: "destructive",
-                        title: "Error de Notificaciones",
-                        description: "No se pudieron configurar las notificaciones push. " + (err as Error).message,
-                    });
+                    console.error('Error setting up FCM: ', err);
                 }
             };
             
             setupNotifications();
         }
-    }, [user, firestore, driverDocRef, driverData, toast]);
+    }, [user, firebaseApp, driverDocRef, driverData, toast]);
 
     // Effect to listen for foreground messages
     useEffect(() => {
-        if (typeof window !== 'undefined' && 'serviceWorker' in navigator && audioRef.current) {
-          const messaging = getMessaging();
+        if (typeof window !== 'undefined' && 'serviceWorker' in navigator && audioRef.current && firebaseApp) {
+          const messaging = getMessaging(firebaseApp);
           const audio = audioRef.current;
     
           const unsubscribe = onMessage(messaging, (payload) => {
-            console.log('Foreground message received, playing sound.', payload);
-            // Play sound immediately. The onSnapshot listener for pending services will handle the UI update.
             if (audio && audio.paused) {
                 audio.currentTime = 0;
                 audio.play().catch(error => console.warn("Foreground audio playback failed:", error));
@@ -164,7 +145,7 @@ export default function DashboardPage() {
     
           return () => unsubscribe();
         }
-    }, [audioRef]); // Re-run if audioRef changes
+    }, [audioRef, firebaseApp]);
 
     // Effect to set initial state from driverData
     useEffect(() => {
@@ -212,7 +193,6 @@ export default function DashboardPage() {
 
             if (serviceDoc.exists()) {
             const service = { id: serviceDoc.id, ...serviceDoc.data() };
-            // Only accept if it's still pending to avoid race conditions
             if (service.status === 'pending') {
                 handleAcceptService(service);
             } else {
@@ -223,7 +203,6 @@ export default function DashboardPage() {
                 });
             }
             }
-            // Clean up URL params after handling
             router.replace('/dashboard', { scroll: false });
         };
         acceptFromNotification();
@@ -246,7 +225,6 @@ export default function DashboardPage() {
         const unsubscribe = onSnapshot(q, (snapshot) => {
             let activeUiService = null;
     
-            // First, handle any state changes from cancellations
             snapshot.docChanges().forEach((change) => {
                 if (change.type === 'modified') {
                     const service = change.doc.data();
@@ -254,8 +232,8 @@ export default function DashboardPage() {
                         if (driverData?.originalOnlineSince) {
                             updateDocumentNonBlocking(driverDocRef, {
                                 available: true,
-                                onlineSince: driverData.originalOnlineSince, // Restore turn
-                                originalOnlineSince: null // Clean up
+                                onlineSince: driverData.originalOnlineSince, 
+                                originalOnlineSince: null
                             });
                             toast({
                                 title: 'Servicio Cancelado',
@@ -266,26 +244,21 @@ export default function DashboardPage() {
                 }
             });
     
-            // Second, determine what the UI should show *now*
             const currentServices = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
             const now = new Date().getTime();
             const fiveMinutesAgo = now - 5 * 60 * 1000;
     
             currentServices.forEach(service => {
                 const requestTime = service.requestTime?.toDate().getTime() || 0;
-    
-                // Decide if the service is currently active for the UI
+
                 if (['accepted', 'arrived', 'started'].includes(service.status)) {
                     activeUiService = service;
                 }
                 
-                // Handle display of temporary cancellation messages
                 if (service.status === 'cancelled') {
-                    // If it's old, ensure it's hidden
                     if (requestTime < fiveMinutesAgo && !hiddenCancelledServices.includes(service.id)) {
                         setHiddenCancelledServices(prev => [...prev, service.id]);
                     }
-                    // If it was cancelled by portero, show the temp message
                     else if ((service.cancelledBy === 'business' || service.cancelledBy === 'admin') && !hiddenCancelledServices.includes(service.id)) {
                         setCancelledByUserService(service);
                         setTimeout(() => {
@@ -300,11 +273,6 @@ export default function DashboardPage() {
     
         }, (error) => {
             console.error("Error listening to active service: ", error);
-            toast({
-                variant: "destructive",
-                title: "Error al cargar servicio",
-                description: "No se pudo verificar si tienes un servicio activo."
-            });
         });
     
         return () => unsubscribe();
@@ -338,16 +306,11 @@ export default function DashboardPage() {
             setIsLoadingServices(false);
         }, (error) => {
             console.error("Error listening to available services: ", error);
-             toast({
-                variant: "destructive",
-                title: "Error al cargar servicios",
-                description: "No se pudieron cargar los servicios. Revisa tu conexión o contacta a soporte."
-            });
             setIsLoadingServices(false);
         });
 
         return () => unsubscribe();
-    }, [firestore, isTurnoActive, selectedZone, activeService, toast]);
+    }, [firestore, isTurnoActive, selectedZone, activeService]);
 
     // EFFECT 2: From the list of all services, determine which one to show to the driver if they are first in line
     useEffect(() => {
@@ -394,18 +357,13 @@ export default function DashboardPage() {
     
         }, (error) => {
             console.error("Error listening to queue:", error);
-            toast({
-                variant: 'destructive',
-                title: 'Error de Red',
-                description: 'No se pudo obtener el estado del turno. ' + error.message,
-            });
             setQueuePosition(0);
             setTotalInQueue(0);
         });
     
         return () => unsubscribe();
     
-    }, [isTurnoActive, selectedZone, firestore, user, toast]);
+    }, [isTurnoActive, selectedZone, firestore, user]);
 
     const handleTurnoChange = async (checked: boolean) => {
         if (!user || !driverData || !firestore || !driverDocRef) return;
@@ -420,13 +378,11 @@ export default function DashboardPage() {
                 return;
             }
 
-            // When balance hasn't loaded yet
             if (isLoadingTransactions || typeof balance === 'undefined') {
                  toast({ variant: "default", title: "Verificando saldo...", description: "Por favor, espera un momento y vuelve a intentarlo."});
                  return;
             }
 
-            // Check for positive balance
             if (balance <= 0) {
                 setShowInsufficientBalanceDialog(true);
                 return;
@@ -466,7 +422,6 @@ export default function DashboardPage() {
         setSelectedZone(newZone);
         if (driverDocRef) {
             const dataToUpdate: any = { zone: newZone };
-            // If the driver is already online, changing zones should move them to the back of the new queue.
             if (isTurnoActive) {
                 dataToUpdate.onlineSince = serverTimestamp();
             }
@@ -484,10 +439,8 @@ export default function DashboardPage() {
     const handleRejectService = (serviceId: string) => {
         if (!driverDocRef) return;
         
-        // Optimistically add to rejected list for immediate UI update
         setRejectedServiceIds(prev => [...prev, serviceId]);
         
-        // Move driver to the back of the queue by updating their onlineSince timestamp
         updateDocumentNonBlocking(driverDocRef, {
             onlineSince: serverTimestamp()
         });
@@ -540,7 +493,7 @@ export default function DashboardPage() {
                     addDocumentNonBlocking(transactionColRef, {
                         date: serverTimestamp(),
                         description: `Comisión servicio #${serviceId.slice(0, 5)}`,
-                        amount: -service.platformCommission, // a debit
+                        amount: -service.platformCommission,
                     });
                 }
                 if (service.businessId) {
@@ -555,7 +508,6 @@ export default function DashboardPage() {
                     });
                 }
 
-                // Automatic online restoration after completion
                 updateDocumentNonBlocking(driverDocRef, {
                     available: true,
                     onlineSince: serverTimestamp(),
