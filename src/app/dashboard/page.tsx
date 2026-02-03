@@ -15,13 +15,12 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/components/ui/alert-dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/select";
 import { cn } from '@/lib/utils';
 import { NewServiceOverlay } from '@/components/driver/new-service-overlay';
 
-// Clave proporcionada por el usuario (Nota: Si da error 'invalid applicationServerKey', 
-// es porque se requiere la 'Clave pública' de ~87 caracteres de la consola de Firebase)
-const VAPID_KEY = "FYnhKgX1CspSLmBrHd1haZlFfESq7s8ZHStu0nVyyoA";
+// Nueva clave VAPID proporcionada por el usuario (Certificado de inserción web correcto)
+const VAPID_KEY = "BOxgrYbtXaOOoNm6J4nGYr_QcrbleJ-qjzflOFYAYuLZu0WC-hzz3BkKK5hyYxegBUDy0GkG9gkb_j2GqNFeY6g";
 
 export default function DashboardPage() {
     const { user } = useUser();
@@ -113,14 +112,10 @@ export default function DashboardPage() {
                     const permission = await Notification.requestPermission();
 
                     if (permission === 'granted') {
-                        const currentVapidKey = (process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY || VAPID_KEY).trim();
+                        // Usamos la clave proporcionada directamente para mayor seguridad
+                        const currentVapidKey = VAPID_KEY.trim();
                         
-                        // Validación de seguridad: si la clave es muy corta, no intentamos el registro
-                        // para evitar el error 'applicationServerKey is not valid' en la consola.
-                        if (currentVapidKey.length < 50) {
-                            console.warn('AVISO: La clave VAPID actual es demasiado corta. Las notificaciones push en segundo plano no funcionarán hasta que configures la "Clave pública" de ~87 caracteres de la consola de Firebase.');
-                            return;
-                        }
+                        console.log('Intentando registro FCM con clave:', currentVapidKey);
 
                         try {
                             const currentToken = await getToken(messaging, { 
@@ -129,12 +124,17 @@ export default function DashboardPage() {
                             });
 
                             if (currentToken) {
+                                console.log('Token FCM obtenido con éxito');
                                 if (driverData?.fcmToken !== currentToken) {
                                     updateDocumentNonBlocking(driverDocRef, { fcmToken: currentToken });
                                 }
                             }
                         } catch (tokenError: any) {
+                            // Capturamos el error sin romper la ejecución
                             console.error('Error al obtener token FCM:', tokenError.message);
+                            if (tokenError.message.includes('applicationServerKey')) {
+                                console.warn('AVISO: La clave proporcionada sigue siendo rechazada por el navegador. Revisa el formato en la consola de Firebase.');
+                            }
                         }
                     }
                 } catch (err) {
