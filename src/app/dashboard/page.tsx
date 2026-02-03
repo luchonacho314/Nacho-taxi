@@ -19,7 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from '@/lib/utils';
 import { NewServiceOverlay } from '@/components/driver/new-service-overlay';
 
-// Clave VAPID P-256 correcta
+// Clave VAPID P-256 Correcta
 const VAPID_KEY = "BOxgrYbtXaOOoNm6J4nGYr_QcrbleJ-qjzflOFYAYuLZu0WC-hzz3BkKK5hyYxegBUDy0GkG9gkb_j2GqNFeY6g";
 
 export default function DashboardPage() {
@@ -44,7 +44,6 @@ export default function DashboardPage() {
     const [totalInQueue, setTotalInQueue] = useState(0);
     
     const [showInsufficientBalanceDialog, setShowInsufficientBalanceDialog] = useState(false);
-    const [showExpiredDocumentDialog, setShowExpiredDocumentDialog] = useState(false);
 
     const [activeService, setActiveService] = useState<any | null>(null);
     const [allPendingServicesInZone, setAllPendingServicesInZone] = useState<any[]>([]);
@@ -62,13 +61,13 @@ export default function DashboardPage() {
     const transactionsQuery = useMemoFirebase(() => 
         user ? query(collection(firestore, 'taxi_drivers', user.uid, 'transactions')) : null
     , [firestore, user]);
-    const { data: transactions, isLoading: isLoadingTransactions } = useCollection(transactionsQuery);
+    const { data: transactions } = useCollection(transactionsQuery);
 
     const balance = useMemo(() => 
-        transactions?.reduce((acc, t) => acc + (t.amount || 0), 0)
+        transactions?.reduce((acc, t) => acc + (t.amount || 0), 0) ?? 0
     , [transactions]);
 
-    // Función para generar un "beep" sintético si no hay MP3
+    // Función para generar un "beep" sintético si no hay MP3 o falla el audio
     const playSyntheticBeep = useCallback(() => {
         try {
             const AudioContext = window.AudioContext || (window as any).webkitAudioContext;
@@ -79,6 +78,7 @@ export default function DashboardPage() {
             osc.type = 'sine';
             osc.frequency.setValueAtTime(880, ctx.currentTime);
             gain.gain.setValueAtTime(0.1, ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.5);
             osc.connect(gain);
             gain.connect(ctx.destination);
             osc.start();
@@ -89,7 +89,7 @@ export default function DashboardPage() {
     }, []);
 
     const handleUnlockAudio = useCallback(() => {
-        console.log("Intentando desbloquear audio...");
+        console.log("Desbloqueando audio por interacción...");
         if (audioRef.current) {
             audioRef.current.play()
                 .then(() => {
@@ -102,6 +102,7 @@ export default function DashboardPage() {
                     console.warn("Error al tocar MP3, usando beep de respaldo:", err);
                     playSyntheticBeep();
                     setIsAudioUnlocked(true);
+                    toast({ title: "Audio activado", description: "Se usará sonido sintético de respaldo." });
                 });
         } else {
             playSyntheticBeep();
@@ -138,10 +139,10 @@ export default function DashboardPage() {
                                 if (driverData?.fcmToken !== currentToken) {
                                     updateDocumentNonBlocking(driverDocRef, { fcmToken: currentToken });
                                 }
-                                console.log("Token FCM registrado:", currentToken);
+                                console.log("Notificaciones Push Activas. Token registrado.");
                             }
                         } catch (tokenError: any) {
-                            console.error('Error FCM:', tokenError.message);
+                            console.error('Error al obtener token FCM:', tokenError.message);
                         }
                     }
                 } catch (err) {
@@ -314,15 +315,19 @@ export default function DashboardPage() {
                     <div className="inline-block rounded-full border-2 border-double border-foreground px-3 py-1">
                         <h1 className="text-lg font-semibold font-headline leading-none">{driverData?.licensePlate || '...'}</h1>
                     </div>
-                    <Button variant={isTurnoActive ? "ghost" : "outline"} size="sm" onClick={() => handleTurnoChange(!isTurnoActive)}>
+                    <Button 
+                        variant={isTurnoActive ? "ghost" : "outline"} 
+                        size="sm" 
+                        onClick={() => handleTurnoChange(!isTurnoActive)}
+                        className={cn(isTurnoActive && "text-primary font-bold hover:text-primary/90")}
+                    >
                         {isTurnoActive ? 'EN LÍNEA' : 'INACTIVO'}
                     </Button>
                 </div>
 
                 {!isAudioUnlocked && (
-                    <Button 
-                        variant="default"
-                        className="w-full h-auto p-4 bg-amber-50 hover:bg-amber-100 border-2 border-amber-200 text-amber-800 flex items-center gap-4 shadow-md whitespace-normal text-left"
+                    <div 
+                        className="w-full p-4 bg-amber-50 hover:bg-amber-100 border-2 border-amber-200 text-amber-800 flex items-center gap-4 shadow-md rounded-lg cursor-pointer transition-colors"
                         onClick={handleUnlockAudio}
                     >
                         <BellRing className="h-8 w-8 shrink-0 text-amber-600 animate-bounce" />
@@ -330,7 +335,7 @@ export default function DashboardPage() {
                             <p className="font-bold text-base">⚠️ Sonido desactivado</p>
                             <p className="text-sm">Toca AQUÍ ahora para activar las alertas sonoras de nuevos servicios.</p>
                         </div>
-                    </Button>
+                    </div>
                 )}
 
                 {cancelledByUserService && (

@@ -4,17 +4,7 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { MessageSquare, CheckCircle, Navigation, XCircle, Zap, MapPin } from 'lucide-react';
+import { MessageSquare, Zap } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import Link from 'next/link';
 import { formatDistanceToNow } from 'date-fns';
@@ -31,16 +21,13 @@ interface ServiceOverlayProps {
 }
 
 const SERVICE_TIMEOUT = 30000;
-const WAIT_TIME = 300;
 
 export function NewServiceOverlay({ service, driverData, onAccept, onReject, onUpdateStatus, audioRef }: ServiceOverlayProps) {
   const { toast } = useToast();
   const [progress, setProgress] = useState(100);
   const [now, setNow] = useState(new Date());
-  const [isCancelConfirmOpen, setIsCancelConfirmOpen] = useState(false);
-  const hasShownToastRef = useRef(false);
 
-  // Generador de sonido sintético de emergencia
+  // Generador de sonido sintético de emergencia/respaldo
   const playSyntheticBeep = useCallback(() => {
     try {
         const AudioContext = window.AudioContext || (window as any).webkitAudioContext;
@@ -78,7 +65,7 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
       if (audio) {
         audio.currentTime = 0;
         audio.play().catch(() => {
-            // Si el MP3 falla (o no existe), tocar beep de respaldo cada 2 segundos
+            // Si el MP3 falla, tocar beep de respaldo cada 2 segundos
             playSyntheticBeep();
             beepInterval = setInterval(playSyntheticBeep, 2000);
         });
