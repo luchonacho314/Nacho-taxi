@@ -33,7 +33,7 @@ const menuItems = [
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user } = useUser();
+  const { user, isUserLoading } = useUser();
   const firestore = useFirestore();
   const auth = useAuth();
   
@@ -42,7 +42,16 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const lastMessageTimestamps = useRef<Record<string, any>>({});
 
   const adminDocRef = useMemoFirebase(() => user ? doc(firestore, 'admins', user.uid) : null, [firestore, user]);
-  const { data: adminData } = useDoc(adminDocRef);
+  const { data: adminData, isLoading: isAdminLoading } = useDoc(adminDocRef);
+
+  // Redirección Segura mediante useEffect
+  useEffect(() => {
+    if (!isUserLoading && !isAdminLoading) {
+      if (!user || !adminData) {
+        router.replace('/login');
+      }
+    }
+  }, [user, isUserLoading, adminData, isAdminLoading, router]);
 
   useEffect(() => {
     const isDark = localStorage.getItem('darkMode') === 'true';
@@ -50,9 +59,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     setIsDarkMode(isDark);
   }, []);
 
-  // Notificaciones en tiempo real (solo si hay firestore)
+  // Notificaciones en tiempo real (solo si se confirma que es admin)
   useEffect(() => {
-    if (!firestore) return;
+    if (!firestore || !adminData) return;
 
     const q = query(
       collection(firestore, 'taxi_requests'),
@@ -78,7 +87,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     });
 
     return () => unsubscribe();
-  }, [firestore]);
+  }, [firestore, adminData]);
 
   const toggleDarkMode = useCallback(() => {
     setIsDarkMode(prev => {
@@ -88,6 +97,18 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         return next;
     });
   }, []);
+
+  // Mientras carga, mostrar spinner
+  if (isUserLoading || isAdminLoading) {
+    return (
+      <div className="flex h-screen w-full items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  // Si no hay datos de admin después de cargar, no renderizar nada para evitar parpadeos
+  if (!user || !adminData) return null;
 
   return (
      <>

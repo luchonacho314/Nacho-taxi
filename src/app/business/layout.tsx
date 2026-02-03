@@ -32,27 +32,35 @@ export default function BusinessLayout({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user } = useUser();
+  const { user, isUserLoading } = useUser();
   const firestore = useFirestore();
   const auth = useAuth();
   
   const [hasUnread, setHasUnread] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const lastMessageTimestamps = useRef<Record<string, any>>({});
-  const [isDarkMode, setIsDarkMode] = useState(false);
+
+  const businessDocRef = useMemoFirebase(() => user ? doc(firestore, 'businesses', user.uid) : null, [firestore, user]);
+  const { data: businessData, isLoading: isBusinessLoading } = useDoc(businessDocRef);
+
+  // Redirección Segura
+  useEffect(() => {
+    if (!isUserLoading && !isBusinessLoading) {
+      if (!user || !businessData) {
+        router.replace('/login');
+      }
+    }
+  }, [user, isUserLoading, businessData, isBusinessLoading, router]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
         audioRef.current = new Audio('/ping.mp3');
     }
-    const isDark = localStorage.getItem('darkMode') === 'true';
-    if (isDark) document.documentElement.classList.add('dark');
-    setIsDarkMode(isDark);
   }, []);
 
   // Notificaciones en tiempo real
   useEffect(() => {
-    if (!firestore || !user) return;
+    if (!firestore || !user || !businessData) return;
 
     const q = query(
       collection(firestore, 'taxi_requests'),
@@ -78,7 +86,17 @@ export default function BusinessLayout({
     });
 
     return () => unsubscribe();
-  }, [user, firestore, pathname]);
+  }, [user, firestore, businessData, pathname]);
+
+  if (isUserLoading || isBusinessLoading) {
+    return (
+      <div className="flex h-screen w-full items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (!user || !businessData) return null;
 
   return (
      <>

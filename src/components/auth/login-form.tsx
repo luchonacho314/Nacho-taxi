@@ -5,8 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { useRouter } from "next/navigation";
-import { Loader2, ShieldAlert, Building, Car } from "lucide-react";
-import Link from "next/link";
+import { Loader2 } from "lucide-react";
 import React from "react";
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
@@ -25,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { Separator } from "@/components/ui/separator";
+import Link from "next/link";
 
 const formSchema = z.object({
   email: z.string().email({ message: "Introduce un correo válido." }),
@@ -48,32 +48,44 @@ export function LoginForm() {
     setIsSubmitting(true);
     
     try {
-      const { user } = await signInWithEmailAndPassword(auth, values.email.toLowerCase().trim(), values.password);
+      const emailFormatted = values.email.toLowerCase().trim();
+      const { user } = await signInWithEmailAndPassword(auth, emailFormatted, values.password);
 
-      // Verificación de Roles
+      // Verificación de Roles en Cascada
+      // 1. ¿Es Admin?
       const adminDoc = await getDoc(doc(firestore, 'admins', user.uid));
       if (adminDoc.exists()) {
         router.push("/admin/dashboard");
         return;
       }
 
+      // 2. ¿Es Portería?
       const businessDoc = await getDoc(doc(firestore, 'businesses', user.uid));
       if (businessDoc.exists()) {
         router.push("/business/dashboard");
         return;
       }
 
+      // 3. ¿Es Conductor?
       const driverDoc = await getDoc(doc(firestore, 'taxi_drivers', user.uid));
       if (driverDoc.exists()) {
         router.push("/dashboard");
         return;
       }
 
-      toast({ variant: "destructive", title: "Perfil no encontrado", description: "Tu cuenta no tiene un rol asignado." });
+      toast({ 
+        variant: "destructive", 
+        title: "Perfil no encontrado", 
+        description: "Tu cuenta no tiene un rol asignado en el sistema." 
+      });
       
     } catch (error: any) {
       console.error("Login Error:", error);
-      toast({ variant: "destructive", title: "Error de Acceso", description: "Credenciales incorrectas o problema de conexión." });
+      let message = "Credenciales incorrectas o problema de conexión.";
+      if (error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password') {
+        message = "El correo o la contraseña son incorrectos.";
+      }
+      toast({ variant: "destructive", title: "Error de Acceso", description: message });
     } finally {
       setIsSubmitting(false);
     }
@@ -86,7 +98,7 @@ export function LoginForm() {
             <span className="font-logo text-xl font-bold leading-none text-center">Nacho<br/>taxi</span>
         </div>
         <CardTitle className="text-2xl font-bold font-headline">Iniciar Sesión</CardTitle>
-        <CardDescription>Ingresa al sistema de gestión de turnos.</CardDescription>
+        <CardDescription>Ingresa para gestionar tus servicios.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
         <Form {...form}>
@@ -114,27 +126,10 @@ export function LoginForm() {
               )}
             />
             <Button type="submit" className="w-full text-lg font-bold py-6" disabled={isSubmitting}>
-              {isSubmitting ? <Loader2 className="mr-2 h-6 w-6 animate-spin" /> : 'ENTRAR'}
+              {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : 'ENTRAR'}
             </Button>
           </form>
         </Form>
-
-        <Separator />
-
-        <div className="space-y-3">
-            <p className="text-xs font-bold text-center uppercase tracking-widest text-muted-foreground">Acceso Directo (Modo Emergencia)</p>
-            <div className="grid grid-cols-1 gap-2">
-                <Button variant="outline" size="sm" className="justify-start" onClick={() => router.push('/admin/dashboard')}>
-                    <ShieldAlert className="mr-2 h-4 w-4" /> Panel Administrador
-                </Button>
-                <Button variant="outline" size="sm" className="justify-start" onClick={() => router.push('/business/dashboard')}>
-                    <Building className="mr-2 h-4 w-4" /> Panel Portería
-                </Button>
-                <Button variant="outline" size="sm" className="justify-start" onClick={() => router.push('/dashboard')}>
-                    <Car className="mr-2 h-4 w-4" /> Panel Conductor
-                </Button>
-            </div>
-        </div>
 
         <div className="text-center pt-2">
             <p className="text-sm text-muted-foreground">

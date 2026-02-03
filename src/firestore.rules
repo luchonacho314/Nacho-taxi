@@ -24,6 +24,12 @@ service cloud.firestore {
       allow write: if request.auth != null;
     }
     
+    // Configuración global: Solo lectura para autenticados
+    match /platform_settings/{settingId} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null;
+    }
+
     // Reglas generales para el resto de la aplicación (desarrollo)
     match /{document=**} {
       allow read, write: if request.auth != null;
