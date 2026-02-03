@@ -50,32 +50,30 @@ export function LoginForm() {
       const emailFormatted = values.email.toLowerCase().trim();
       const { user } = await signInWithEmailAndPassword(auth, emailFormatted, values.password);
 
-      // Verificación secuencial de roles
-      const [adminDoc, businessDoc, driverDoc] = await Promise.all([
-        getDoc(doc(firestore, 'admins', user.uid)),
-        getDoc(doc(firestore, 'businesses', user.uid)),
-        getDoc(doc(firestore, 'taxi_drivers', user.uid))
-      ]);
-
-      if (adminDoc.exists()) {
+      // Verificación secuencial de roles para evitar fallos de Promise.all
+      // Intentamos encontrar al usuario en las 3 categorías
+      const adminSnap = await getDoc(doc(firestore, 'admins', user.uid));
+      if (adminSnap.exists()) {
         router.replace("/admin/dashboard");
         return;
       }
 
-      if (businessDoc.exists()) {
+      const businessSnap = await getDoc(doc(firestore, 'businesses', user.uid));
+      if (businessSnap.exists()) {
         router.replace("/business/dashboard");
         return;
       }
 
-      if (driverDoc.exists()) {
+      const driverSnap = await getDoc(doc(firestore, 'taxi_drivers', user.uid));
+      if (driverSnap.exists()) {
         router.replace("/dashboard");
         return;
       }
 
       toast({ 
         variant: "destructive", 
-        title: "Sin Perfil Asignado", 
-        description: "Tu cuenta no tiene un rol configurado en el sistema. Contacta a soporte." 
+        title: "Perfil no encontrado", 
+        description: "Tu cuenta existe pero no tiene un rol asignado. Contacta al administrador." 
       });
       
     } catch (error: any) {
@@ -83,8 +81,6 @@ export function LoginForm() {
       let message = "Credenciales incorrectas.";
       if (error.code === 'auth/invalid-credential' || error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password') {
         message = "El correo o la contraseña son incorrectos.";
-      } else if (error.code === 'permission-denied') {
-        message = "Acceso denegado por reglas de seguridad. Revisa tu cuenta.";
       }
       toast({ variant: "destructive", title: "Error de Acceso", description: message });
     } finally {

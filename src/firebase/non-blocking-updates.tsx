@@ -14,26 +14,32 @@ import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
 
 /**
- * Elimina recursivamente campos undefined de un objeto para evitar errores de Firestore.
- * Respeta objetos especiales de Firebase (como Timestamps) y evita enviar objetos vacíos innecesarios.
+ * Limpia los datos para Firestore eliminando valores 'undefined'.
+ * A diferencia de versiones anteriores, elimina la LLAVE completa si el valor es undefined,
+ * lo cual es vital para updateDoc().
  */
 function sanitizeData(data: any): any {
-  if (data === undefined) return null;
+  if (data === undefined) return undefined;
   if (data === null) return null;
-  if (Array.isArray(data)) return data.map(sanitizeData).filter(v => v !== undefined);
   
-  // Si es un objeto y NO es un Timestamp ni una Fecha de JS
-  if (typeof data === 'object' && data !== null && !data.toDate && !(data instanceof Date)) {
+  // Respetar objetos de Firebase (Timestamps / Fechas)
+  if (data instanceof Date || (data && typeof data.toDate === 'function')) {
+    return data;
+  }
+
+  if (Array.isArray(data)) {
+    return data.map(v => sanitizeData(v)).filter(v => v !== undefined);
+  }
+  
+  if (typeof data === 'object' && data !== null) {
     const sanitized: any = {};
     let hasKeys = false;
     Object.keys(data).forEach(key => {
       const value = data[key];
-      if (value !== undefined) {
-        const cleaned = sanitizeData(value);
-        if (cleaned !== undefined) {
-          sanitized[key] = cleaned;
-          hasKeys = true;
-        }
+      const cleaned = sanitizeData(value);
+      if (cleaned !== undefined) {
+        sanitized[key] = cleaned;
+        hasKeys = true;
       }
     });
     return hasKeys ? sanitized : {};
@@ -65,6 +71,9 @@ export function addDocumentNonBlocking(colRef: CollectionReference, data: any) {
 
 export function updateDocumentNonBlocking(docRef: DocumentReference, data: any) {
   const cleanData = sanitizeData(data);
+  // Si después de limpiar no quedan datos, no intentamos actualizar
+  if (Object.keys(cleanData).length === 0) return;
+
   updateDoc(docRef, cleanData).catch(error => {
     errorEmitter.emit('permission-error', new FirestorePermissionError({
       path: docRef.path,
