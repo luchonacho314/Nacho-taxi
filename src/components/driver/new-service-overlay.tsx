@@ -22,10 +22,19 @@ interface ServiceOverlayProps {
 const SERVICE_TIMEOUT = 30000;
 const PASSENGER_WAIT_TIME_MS = 5 * 60 * 1000; // 5 minutos
 
+// Helper to safely convert Firestore Timestamp or other date formats to Date
+const safeToDate = (ts: any) => {
+    if (!ts) return null;
+    if (typeof ts.toDate === 'function') return ts.toDate();
+    if (ts instanceof Date) return ts;
+    if (ts.seconds) return new Date(ts.seconds * 1000);
+    return new Date(ts);
+};
+
 function WaitingTimer({ arrivedAt, now }: { arrivedAt: any, now: Date }) {
   const timeLeft = useMemo(() => {
-    if (!arrivedAt) return 300;
-    const arrivalDate = arrivedAt.toDate ? arrivedAt.toDate() : new Date(arrivedAt);
+    const arrivalDate = safeToDate(arrivedAt);
+    if (!arrivalDate) return 300;
     const endTime = arrivalDate.getTime() + PASSENGER_WAIT_TIME_MS;
     return Math.max(0, Math.floor((endTime - now.getTime()) / 1000));
   }, [arrivedAt, now]);
@@ -79,7 +88,8 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
 
   const canCancelAfterWait = useMemo(() => {
     if (service?.status !== 'arrived' || !service?.arrivedAt) return false;
-    const arrivalDate = service.arrivedAt.toDate ? service.arrivedAt.toDate() : new Date(service.arrivedAt);
+    const arrivalDate = safeToDate(service.arrivedAt);
+    if (!arrivalDate) return false;
     return (now.getTime() - arrivalDate.getTime()) >= PASSENGER_WAIT_TIME_MS;
   }, [service, now]);
 
@@ -140,6 +150,7 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
   if (!service) return null;
 
   const isUnread = service.lastMessage && service.lastMessage.senderId !== driverData?.id;
+  const rTime = safeToDate(service.requestTime);
 
   if (service.status === 'pending') {
     return (
@@ -151,7 +162,7 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
                         <Zap className="h-12 w-12 text-primary" />
                     </div>
                     <CardTitle className="text-primary mt-4">NUEVO SERVICIO</CardTitle>
-                    <CardDescription>{service.requestTime ? formatDistanceToNow(service.requestTime.toDate(), { locale: es, addSuffix: true }) : '...'}</CardDescription>
+                    <CardDescription>{rTime ? formatDistanceToNow(rTime, { locale: es, addSuffix: true }) : '...'}</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
                     <div><p className="text-xs text-muted-foreground uppercase font-bold">Portería</p><p className="font-semibold">{service.businessName}</p></div>

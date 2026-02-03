@@ -92,6 +92,15 @@ const getStatusText = (status: string) => {
   }
 };
 
+// Helper to safely convert Firestore Timestamp or other date formats to Date
+const safeToDate = (ts: any) => {
+    if (!ts) return null;
+    if (typeof ts.toDate === 'function') return ts.toDate();
+    if (ts instanceof Date) return ts;
+    if (ts.seconds) return new Date(ts.seconds * 1000);
+    return new Date(ts);
+};
+
 function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) {
     const firestore = useFirestore();
     const { toast } = useToast();
@@ -165,6 +174,7 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
                     <TableBody>
                         {paginatedRequests && paginatedRequests.length > 0 ? paginatedRequests.map(req => {
                             const isUnread = req.lastMessage && req.lastMessage.senderType !== 'admin';
+                            const rTime = safeToDate(req.requestTime);
                             return (
                                 <TableRow key={req.id}>
                                     <TableCell>
@@ -177,7 +187,7 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
                                         <Badge variant={getStatusVariant(req.status)}>{getStatusText(req.status)}</Badge>
                                     </TableCell>
                                     <TableCell className="text-xs text-muted-foreground">
-                                        {req.requestTime ? formatDistanceToNow(req.requestTime.toDate(), { locale: es, addSuffix: false }) : '...'}
+                                        {rTime ? formatDistanceToNow(rTime, { locale: es, addSuffix: false }) : '...'}
                                     </TableCell>
                                     <TableCell className="text-right">
                                         <div className="flex justify-end items-center gap-1">

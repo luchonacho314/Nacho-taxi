@@ -54,6 +54,15 @@ const getStatusText = (status: string) => {
   }
 };
 
+// Helper to safely convert Firestore Timestamp or other date formats to Date
+const safeToDate = (ts: any) => {
+    if (!ts) return null;
+    if (typeof ts.toDate === 'function') return ts.toDate();
+    if (ts instanceof Date) return ts;
+    if (ts.seconds) return new Date(ts.seconds * 1000);
+    return new Date(ts);
+};
+
 export default function HistorialPage() {
     const firestore = useFirestore();
     
@@ -263,30 +272,33 @@ export default function HistorialPage() {
                                         </TableCell>
                                     </TableRow>
                                 )}
-                                {!isLoading && paginatedRequests.length > 0 ? paginatedRequests.map(req => (
-                                    <TableRow key={req.id}>
-                                        <TableCell>
-                                            <div className="font-medium">{req.businessName}</div>
-                                            <div className="text-xs text-muted-foreground">{req.pickupLocation}</div>
-                                        </TableCell>
-                                        <TableCell>
-                                            {req.driverName ? (
-                                                <>
-                                                    <div className="font-medium">{req.driverName}</div>
-                                                    <div className="text-xs text-muted-foreground">{req.driverVehiclePlate}</div>
-                                                </>
-                                            ) : (
-                                                <span className="text-xs text-muted-foreground">N/A</span>
-                                            )}
-                                        </TableCell>
-                                        <TableCell className="text-xs">
-                                            {isClient && req.requestTime ? format(req.requestTime.toDate(), 'dd/MM/yy hh:mm a', { locale: es }) : '...'}
-                                        </TableCell>
-                                        <TableCell>
-                                            <Badge variant={getStatusVariant(req.status)}>{getStatusText(req.status)}</Badge>
-                                        </TableCell>
-                                    </TableRow>
-                                )) : !isLoading && (
+                                {!isLoading && paginatedRequests.length > 0 ? paginatedRequests.map(req => {
+                                    const rTime = safeToDate(req.requestTime);
+                                    return (
+                                        <TableRow key={req.id}>
+                                            <TableCell>
+                                                <div className="font-medium">{req.businessName}</div>
+                                                <div className="text-xs text-muted-foreground">{req.pickupLocation}</div>
+                                            </TableCell>
+                                            <TableCell>
+                                                {req.driverName ? (
+                                                    <>
+                                                        <div className="font-medium">{req.driverName}</div>
+                                                        <div className="text-xs text-muted-foreground">{req.driverVehiclePlate}</div>
+                                                    </>
+                                                ) : (
+                                                    <span className="text-xs text-muted-foreground">N/A</span>
+                                                )}
+                                            </TableCell>
+                                            <TableCell className="text-xs">
+                                                {isClient && rTime ? format(rTime, 'dd/MM/yy hh:mm a', { locale: es }) : '...'}
+                                            </TableCell>
+                                            <TableCell>
+                                                <Badge variant={getStatusVariant(req.status)}>{getStatusText(req.status)}</Badge>
+                                            </TableCell>
+                                        </TableRow>
+                                    )
+                                }) : !isLoading && (
                                     <TableRow>
                                         <TableCell colSpan={4} className="h-24 text-center">
                                             {selectedFilter ? 'No se encontraron servicios para esta selección.' : 'No hay servicios en el historial.'}
