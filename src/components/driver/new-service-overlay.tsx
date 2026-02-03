@@ -22,23 +22,39 @@ interface ServiceOverlayProps {
 const SERVICE_TIMEOUT = 30000;
 const PASSENGER_WAIT_TIME_MS = 5 * 60 * 1000; // 5 minutos
 
-// Helper to safely convert Firestore Timestamp or other date formats to Date
-const safeToDate = (ts: any) => {
+/**
+ * Valida y convierte de forma segura cualquier formato de fecha de Firestore a Date.
+ */
+const safeToDate = (ts: any): Date | null => {
     if (!ts) return null;
     let date: Date;
-    if (typeof ts.toDate === 'function') {
-        date = ts.toDate();
-    } else if (ts instanceof Date) {
-        date = ts;
-    } else if (ts && typeof ts.seconds === 'number') {
-        date = new Date(ts.seconds * 1000);
-    } else {
-        date = new Date(ts);
+    try {
+        if (typeof ts.toDate === 'function') {
+            date = ts.toDate();
+        } else if (ts instanceof Date) {
+            date = ts;
+        } else if (ts && typeof ts.seconds === 'number') {
+            date = new Date(ts.seconds * 1000 + (ts.nanoseconds ? ts.nanoseconds / 1000000 : 0));
+        } else {
+            date = new Date(ts);
+        }
+        return isNaN(date.getTime()) ? null : date;
+    } catch (e) {
+        return null;
     }
-    return isNaN(date.getTime()) ? null : date;
 };
 
-function WaitingTimer({ arrivedAt, now }: { arrivedAt: any, now: Date }) {
+/**
+ * Componente del temporizador que se encarga de su propio tic-tac.
+ */
+function WaitingTimer({ arrivedAt }: { arrivedAt: any }) {
+  const [now, setNow] = useState(new Date());
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
   const timeLeft = useMemo(() => {
     const arrivalDate = safeToDate(arrivedAt);
     if (!arrivalDate) return 300;
@@ -65,11 +81,17 @@ function WaitingTimer({ arrivedAt, now }: { arrivedAt: any, now: Date }) {
 export function NewServiceOverlay({ service, driverData, onAccept, onReject, onUpdateStatus, audioRef }: ServiceOverlayProps) {
   const { toast } = useToast();
   const [progress, setProgress] = useState(100);
-  const [now, setNow] = useState(new Date());
+  const [nowForCancel, setNowForCancel] = useState(new Date());
+
+  // Actualizador para la lógica de cancelación (botón rojo)
+  useEffect(() => {
+    const timer = setInterval(() => setNowForCancel(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   const playSyntheticBeep = useCallback(() => {
     try {
-        const AudioContext = window.AudioContext || (window as any).webkitAudioContext;
+        const AudioContext = (window as any).AudioContext || (window as any).webkitAudioContext;
         if (!AudioContext) return;
         const ctx = new AudioContext();
         const osc = ctx.createOscillator();
@@ -88,17 +110,12 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
     }
   }, []);
 
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-
   const canCancelAfterWait = useMemo(() => {
     if (service?.status !== 'arrived' || !service?.arrivedAt) return false;
     const arrivalDate = safeToDate(service.arrivedAt);
     if (!arrivalDate) return false;
-    return (now.getTime() - arrivalDate.getTime()) >= PASSENGER_WAIT_TIME_MS;
-  }, [service, now]);
+    return (nowForCancel.getTime() - arrivalDate.getTime()) >= PASSENGER_WAIT_TIME_MS;
+  }, [service, nowForCancel]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -214,7 +231,7 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
                     
                     {service.status === 'arrived' && (
                         <div className="space-y-2">
-                            <WaitingTimer arrivedAt={service.arrivedAt} now={now} />
+                            <WaitingTimer arrivedAt={service.arrivedAt} />
                             <Button className="w-full h-16 text-lg font-bold" onClick={() => onUpdateStatus(service.id, 'started')}>
                                 INICIAR VIAJE
                             </Button>
