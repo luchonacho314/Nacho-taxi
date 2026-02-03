@@ -4,7 +4,7 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { MessageSquare, Zap, Clock } from 'lucide-react';
+import { MessageSquare, Zap, Clock, XCircle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import Link from 'next/link';
 import { formatDistanceToNow } from 'date-fns';
@@ -23,30 +23,13 @@ interface ServiceOverlayProps {
 const SERVICE_TIMEOUT = 30000;
 const PASSENGER_WAIT_TIME_MS = 5 * 60 * 1000; // 5 minutos
 
-function WaitingTimer({ arrivedAt }: { arrivedAt: any }) {
-  const [timeLeft, setTimeLeft] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (!arrivedAt) {
-        // Fallback inmediato si el timestamp del servidor aún no llega
-        setTimeLeft(300); 
-        return;
-    }
-    
+function WaitingTimer({ arrivedAt, now }: { arrivedAt: any, now: Date }) {
+  const timeLeft = useMemo(() => {
+    if (!arrivedAt) return 300;
     const arrivalDate = arrivedAt.toDate ? arrivedAt.toDate() : new Date(arrivedAt);
     const endTime = arrivalDate.getTime() + PASSENGER_WAIT_TIME_MS;
-
-    const interval = setInterval(() => {
-      const now = new Date().getTime();
-      const diff = Math.max(0, Math.floor((endTime - now) / 1000));
-      setTimeLeft(diff);
-      if (diff <= 0) clearInterval(interval);
-    }, 1000);
-
-    return () => clearInterval(interval);
-  }, [arrivedAt]);
-
-  if (timeLeft === null) return <div className="text-center py-2"><Clock className="animate-spin h-4 w-4 mx-auto text-primary" /></div>;
+    return Math.max(0, Math.floor((endTime - now.getTime()) / 1000));
+  }, [arrivedAt, now]);
 
   const minutes = Math.floor(timeLeft / 60);
   const seconds = timeLeft % 60;
@@ -94,6 +77,12 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
     const timer = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(timer);
   }, []);
+
+  const canCancelAfterWait = useMemo(() => {
+    if (service?.status !== 'arrived' || !service?.arrivedAt) return false;
+    const arrivalDate = service.arrivedAt.toDate ? service.arrivedAt.toDate() : new Date(service.arrivedAt);
+    return (now.getTime() - arrivalDate.getTime()) >= PASSENGER_WAIT_TIME_MS;
+  }, [service, now]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -205,10 +194,21 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
                     
                     {service.status === 'arrived' && (
                         <div className="space-y-2">
-                            <WaitingTimer arrivedAt={service.arrivedAt} />
+                            <WaitingTimer arrivedAt={service.arrivedAt} now={now} />
                             <Button className="w-full h-16 text-lg font-bold" onClick={() => onUpdateStatus(service.id, 'started')}>
                                 INICIAR VIAJE
                             </Button>
+                            
+                            {canCancelAfterWait && (
+                                <Button 
+                                    variant="destructive" 
+                                    className="w-full h-12 font-bold animate-in fade-in slide-in-from-bottom-2" 
+                                    onClick={() => onUpdateStatus(service.id, 'cancelled')}
+                                >
+                                    <XCircle className="mr-2 h-4 w-4" />
+                                    CANCELAR POR NO SHOW
+                                </Button>
+                            )}
                         </div>
                     )}
                     
