@@ -60,12 +60,12 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
     let timer: NodeJS.Timeout;
     let beepInterval: NodeJS.Timeout;
 
+    // Solo sonar si el servicio está explícitamente en estado 'pending'
     if (service?.status === 'pending') {
-      // Intentar tocar MP3
       if (audio) {
         audio.currentTime = 0;
         audio.play().catch(() => {
-            // Si el MP3 falla, tocar beep de respaldo cada 2 segundos
+            // Si el MP3 falla o no está desbloqueado, usar beep sintético
             playSyntheticBeep();
             beepInterval = setInterval(playSyntheticBeep, 2000);
         });
@@ -84,18 +84,27 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
       
       timer = setTimeout(() => onReject(service.id), SERVICE_TIMEOUT);
     } else {
-      if (audio && !audio.paused) { audio.pause(); audio.currentTime = 0; }
+      // Si el estado NO es pending, nos aseguramos de que TODO esté apagado
+      if (audio) {
+        audio.pause();
+        audio.currentTime = 0;
+      }
       if ('vibrate' in navigator) navigator.vibrate(0);
       setProgress(100);
     }
     
     return () => {
-      if (audio && !audio.paused) { audio.pause(); audio.currentTime = 0; }
+      // Limpiar todo al desmontar o cambiar de estado
+      if (audio) {
+        audio.pause();
+        audio.currentTime = 0;
+      }
       if (beepInterval) clearInterval(beepInterval);
       if (interval) clearInterval(interval);
       if (timer) clearTimeout(timer);
+      if ('vibrate' in navigator) navigator.vibrate(0);
     }
-  }, [service, onReject, audioRef, playSyntheticBeep]);
+  }, [service?.status, service?.id, onReject, audioRef, playSyntheticBeep]);
 
   const openNavigation = (map: 'google' | 'waze') => {
     const address = encodeURIComponent(service.pickupLocation);

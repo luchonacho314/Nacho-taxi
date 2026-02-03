@@ -67,48 +67,28 @@ export default function DashboardPage() {
         transactions?.reduce((acc, t) => acc + (t.amount || 0), 0) ?? 0
     , [transactions]);
 
-    // Función para generar un "beep" sintético si no hay MP3 o falla el audio
-    const playSyntheticBeep = useCallback(() => {
-        try {
-            const AudioContext = window.AudioContext || (window as any).webkitAudioContext;
-            if (!AudioContext) return;
-            const ctx = new AudioContext();
-            const osc = ctx.createOscillator();
-            const gain = ctx.createGain();
-            osc.type = 'sine';
-            osc.frequency.setValueAtTime(880, ctx.currentTime);
-            gain.gain.setValueAtTime(0.1, ctx.currentTime);
-            gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.5);
-            osc.connect(gain);
-            gain.connect(ctx.destination);
-            osc.start();
-            osc.stop(ctx.currentTime + 0.5);
-        } catch (e) {
-            console.warn("Fallo al generar beep sintético", e);
-        }
-    }, []);
-
+    // Función de desbloqueo SILENCIOSO
     const handleUnlockAudio = useCallback(() => {
         console.log("Desbloqueando audio por interacción...");
         if (audioRef.current) {
+            // Muteamos temporalmente para desbloquear sin que suene
+            audioRef.current.muted = true;
             audioRef.current.play()
                 .then(() => {
                     audioRef.current?.pause();
                     audioRef.current!.currentTime = 0;
+                    audioRef.current!.muted = false;
                     setIsAudioUnlocked(true);
                     toast({ title: "Audio activado", description: "Las alertas sonarán correctamente." });
                 })
                 .catch(err => {
-                    console.warn("Error al tocar MP3, usando beep de respaldo:", err);
-                    playSyntheticBeep();
+                    console.warn("Fallo al desbloquear audio:", err);
                     setIsAudioUnlocked(true);
-                    toast({ title: "Audio activado", description: "Se usará sonido sintético de respaldo." });
                 });
         } else {
-            playSyntheticBeep();
             setIsAudioUnlocked(true);
         }
-    }, [playSyntheticBeep, toast]);
+    }, [toast]);
 
     useEffect(() => {
         if (typeof window !== 'undefined' && !audioRef.current) {
@@ -139,7 +119,7 @@ export default function DashboardPage() {
                                 if (driverData?.fcmToken !== currentToken) {
                                     updateDocumentNonBlocking(driverDocRef, { fcmToken: currentToken });
                                 }
-                                console.log("Notificaciones Push Activas. Token registrado.");
+                                console.log("Notificaciones Push Activas.");
                             }
                         } catch (tokenError: any) {
                             console.error('Error al obtener token FCM:', tokenError.message);
@@ -157,17 +137,16 @@ export default function DashboardPage() {
         if (typeof window !== 'undefined' && audioRef.current && firebaseApp) {
           const messaging = getMessaging(firebaseApp);
           const unsubscribe = onMessage(messaging, (payload) => {
-            if (audioRef.current && audioRef.current.paused) {
-                audioRef.current.play().catch(() => playSyntheticBeep());
-            }
+            // Solo mostramos el toast, no disparamos el ringtone aquí para evitar bucles accidentales
+            // El NewServiceOverlay se encargará de sonar si hay un servicio real en el estado
             toast({
-                title: payload.notification?.title || "Nuevo Servicio",
-                description: payload.notification?.body || "Revisa las solicitudes disponibles.",
+                title: payload.notification?.title || "Notificación",
+                description: payload.notification?.body || "Tienes un nuevo mensaje.",
             });
           });
           return () => unsubscribe();
         }
-    }, [firebaseApp, toast, playSyntheticBeep]);
+    }, [firebaseApp, toast]);
 
     useEffect(() => {
         if (driverData) {
