@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import Link from 'link';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { MapPin, Loader2, AlertTriangle, BellRing } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
@@ -200,7 +200,6 @@ export default function DashboardPage() {
         );
         const unsubscribe = onSnapshot(q, (snapshot) => {
             let activeUiService = null;
-            // Use estimated timestamps to ensure the timer starts immediately after local updates
             const currentServices = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data({ serverTimestamps: 'estimate' }) }));
             currentServices.forEach(service => {
                 if (['accepted', 'arrived', 'started'].includes(service.status)) {
@@ -229,7 +228,6 @@ export default function DashboardPage() {
             where('zone', '==', selectedZone)
         );
         const unsubscribe = onSnapshot(q, (snapshot) => {
-            // Use estimated timestamps for consistent ordering
             const services = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data({ serverTimestamps: 'estimate' }) }));
             services.sort((a, b) => {
                 const timeA = a.requestTime instanceof Date ? a.requestTime.getTime() : a.requestTime?.toMillis?.() || a.requestTime?.seconds * 1000 || 0;
@@ -353,10 +351,18 @@ export default function DashboardPage() {
                         </div>
                         <div className="grid gap-2">
                             <Label htmlFor="zone-select" className="flex items-center gap-2 text-base"><MapPin className="text-muted-foreground" /><span>Zona de Trabajo</span></Label>
-                            <Select value={selectedZone} onValueChange={(val) => setSelectedZone(val)} disabled={isLoadingZones}>
-                                <SelectTrigger id="zone-select" className="border-primary border-2"><SelectValue placeholder="Selecciona una zona..." /></SelectTrigger>
-                                <SelectContent>{zones?.map((zone: any) => <SelectItem key={zone.id} value={zone.name}>{zone.name}</SelectItem>)}</SelectContent>
-                            </Select>
+                            <select 
+                                id="zone-select"
+                                className="w-full h-10 rounded-md border-2 border-primary bg-background px-3 py-2 text-sm focus:outline-none"
+                                value={selectedZone || ''} 
+                                onChange={(e) => setSelectedZone(e.target.value)} 
+                                disabled={isLoadingZones}
+                            >
+                                <option value="" disabled>Selecciona una zona...</option>
+                                {zones?.map((zone: any) => (
+                                    <option key={zone.id} value={zone.name}>{zone.name}</option>
+                                ))}
+                            </select>
                         </div>
                     </CardContent>
                 </Card>
