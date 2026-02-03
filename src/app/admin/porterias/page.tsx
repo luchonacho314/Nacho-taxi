@@ -63,7 +63,7 @@ const editBusinessSchema = z.object({
   contactName: z.string().min(1, "El nombre de contacto es obligatorio."),
   contactPhone: z.string().min(1, "El teléfono es obligatorio."),
   zone: z.string().min(1, "La zona es obligatoria."),
-  gateFee: z.number().nonnegative("La tarifa no puede ser negativa.").optional(),
+  gateFee: z.preprocess((val) => (val === "" ? undefined : Number(val)), z.number().nonnegative().optional()),
 });
 
 const createBusinessSchema = z.object({
@@ -74,7 +74,7 @@ const createBusinessSchema = z.object({
     contactPhone: z.string().min(1, "El teléfono es obligatorio."),
     zone: z.string({ required_error: "La zona es obligatoria." }),
     contactName: z.string().min(1, "El nombre de contacto es obligatorio."),
-    gateFee: z.number().nonnegative("La tarifa no puede ser negativa.").optional(),
+    gateFee: z.preprocess((val) => (val === "" ? undefined : Number(val)), z.number().nonnegative().optional()),
 });
 
 
@@ -324,7 +324,7 @@ export default function PorteriasPage() {
             const userCredential = await createUserWithEmailAndPassword(auth, values.email, values.password);
             const user = userCredential.user;
     
-            // Prepare data for Firestore, excluding gateFee if it's undefined
+            // Prepare data for Firestore
             const businessData: any = {
                 id: user.uid,
                 name: values.name,
@@ -334,12 +334,9 @@ export default function PorteriasPage() {
                 contactName: values.contactName, 
                 zone: values.zone,
                 active: true, // New businesses created by admin are active by default
+                gateFee: values.gateFee
             };
 
-            if (values.gateFee !== undefined) {
-                businessData.gateFee = values.gateFee;
-            }
-    
             // Create document in Firestore
             const businessDocRef = doc(firestore, 'businesses', user.uid);
             setDocumentNonBlocking(businessDocRef, businessData, {});
@@ -559,7 +556,7 @@ export default function PorteriasPage() {
                                                         placeholder="Usar tarifa por defecto"
                                                         {...field}
                                                         value={field.value ?? ""}
-                                                        onChange={e => field.onChange(e.target.value === "" ? undefined : +e.target.value)}
+                                                        onChange={e => field.onChange(e.target.value)}
                                                     />
                                                 </FormControl>
                                                 <FormDescription>
@@ -669,7 +666,7 @@ export default function PorteriasPage() {
                                                         placeholder="Usar tarifa por defecto"
                                                         {...field}
                                                         value={field.value ?? ""}
-                                                        onChange={e => field.onChange(e.target.value === "" ? undefined : +e.target.value)}
+                                                        onChange={e => field.onChange(e.target.value)}
                                                     />
                                                 </FormControl>
                                                 <FormDescription>
