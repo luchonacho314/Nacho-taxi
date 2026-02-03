@@ -1,6 +1,7 @@
+
 'use client';
 
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import {
@@ -29,8 +30,8 @@ interface ServiceOverlayProps {
   audioRef: React.RefObject<HTMLAudioElement | null>;
 }
 
-const SERVICE_TIMEOUT = 30000; // 30 seconds
-const WAIT_TIME = 300; // 5 minutes in seconds
+const SERVICE_TIMEOUT = 30000;
+const WAIT_TIME = 300;
 
 export function NewServiceOverlay({ service, driverData, onAccept, onReject, onUpdateStatus, audioRef }: ServiceOverlayProps) {
   const { toast } = useToast();
@@ -39,116 +40,80 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
   const [isCancelConfirmOpen, setIsCancelConfirmOpen] = useState(false);
   const hasShownToastRef = useRef(false);
 
+  // Generador de sonido sintético de emergencia
+  const playSyntheticBeep = useCallback(() => {
+    try {
+        const AudioContext = window.AudioContext || (window as any).webkitAudioContext;
+        if (!AudioContext) return;
+        const ctx = new AudioContext();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(440, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.1);
+        gain.gain.setValueAtTime(0.1, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.5);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.5);
+    } catch (e) {
+        console.warn("Error beep", e);
+    }
+  }, []);
+
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(timer);
   }, []);
 
-  const remainingWaitSeconds = useMemo(() => {
-    if (service.status !== 'arrived' || !service.arrivedAt) {
-      return null;
-    }
-    const arrivedTime = service.arrivedAt.toDate();
-    const fiveMinutesAfterArrival = new Date(arrivedTime.getTime() + WAIT_TIME * 1000);
-    const remaining = Math.floor((fiveMinutesAfterArrival.getTime() - now.getTime()) / 1000);
-    return Math.max(0, remaining);
-  }, [service, now]);
-  
-  useEffect(() => {
-    if (remainingWaitSeconds === 0 && service.status === 'arrived' && !hasShownToastRef.current) {
-      toast({
-        title: 'Tiempo de espera finalizado',
-        description: 'Ahora puedes cancelar el servicio si el pasajero no aparece.',
-      });
-      hasShownToastRef.current = true;
-    }
-    if (service.status !== 'arrived') {
-      hasShownToastRef.current = false;
-    }
-  }, [remainingWaitSeconds, service.status, toast]);
-
-
   useEffect(() => {
     const audio = audioRef.current;
-    if (!audio) return;
-
     let interval: NodeJS.Timeout;
     let timer: NodeJS.Timeout;
+    let beepInterval: NodeJS.Timeout;
 
     if (service?.status === 'pending') {
-      if (audio.paused) {
+      // Intentar tocar MP3
+      if (audio) {
         audio.currentTime = 0;
-        audio.play().catch(error => {
-          if (error.name === 'NotAllowedError') {
-             console.warn("Audio playback was blocked by the browser. A user interaction is needed to enable sound.");
-          } else if (error.name !== 'AbortError' && error.name !== 'NotSupportedError') {
-             console.error("Ringtone play failed:", error);
-          }
+        audio.play().catch(() => {
+            // Si el MP3 falla (o no existe), tocar beep de respaldo cada 2 segundos
+            playSyntheticBeep();
+            beepInterval = setInterval(playSyntheticBeep, 2000);
         });
+      } else {
+        playSyntheticBeep();
+        beepInterval = setInterval(playSyntheticBeep, 2000);
       }
 
       if ('vibrate' in navigator) {
-        navigator.vibrate([1000, 500, 1000, 500, 1000, 500, 1000, 500, 1000, 500, 1000, 500]);
+        navigator.vibrate([1000, 500, 1000]);
       }
 
       interval = setInterval(() => {
         setProgress(prev => Math.max(0, prev - (100 / (SERVICE_TIMEOUT / 100))));
       }, 100);
-      timer = setTimeout(() => {
-        onReject(service.id);
-      }, SERVICE_TIMEOUT);
-
+      
+      timer = setTimeout(() => onReject(service.id), SERVICE_TIMEOUT);
     } else {
-      if (!audio.paused) {
-        audio.pause();
-        audio.currentTime = 0;
-      }
-      if ('vibrate' in navigator) {
-        navigator.vibrate(0);
-      }
+      if (audio && !audio.paused) { audio.pause(); audio.currentTime = 0; }
+      if ('vibrate' in navigator) navigator.vibrate(0);
       setProgress(100);
     }
     
     return () => {
-      if (audio && !audio.paused) {
-          audio.pause();
-          audio.currentTime = 0;
-      }
-      if ('vibrate' in navigator) {
-        navigator.vibrate(0);
-      }
+      if (audio && !audio.paused) { audio.pause(); audio.currentTime = 0; }
+      if (beepInterval) clearInterval(beepInterval);
       if (interval) clearInterval(interval);
       if (timer) clearTimeout(timer);
     }
-  }, [service, onReject, audioRef]);
-  
+  }, [service, onReject, audioRef, playSyntheticBeep]);
 
   const openNavigation = (map: 'google' | 'waze') => {
-    if (!service.pickupLocation) {
-        toast({
-            variant: 'destructive',
-            title: 'Error de navegación',
-            description: 'La dirección de recogida no está disponible.'
-        });
-        return;
-    }
     const address = encodeURIComponent(service.pickupLocation);
-    let url = '';
-    if (map === 'google') {
-        url = `https://www.google.com/maps/dir/?api=1&destination=${address}`;
-    } else {
-        url = `https://waze.com/ul?q=${address}`;
-    }
+    const url = map === 'google' ? `https://www.google.com/maps/dir/?api=1&destination=${address}` : `https://waze.com/ul?q=${address}`;
     window.open(url, '_blank', 'noopener,noreferrer');
-  };
-
-  const handleCancelClick = () => {
-    setIsCancelConfirmOpen(true);
-  };
-
-  const confirmCancellation = () => {
-    onUpdateStatus(service.id, 'cancelled');
-    setIsCancelConfirmOpen(false);
   };
 
   if (!service) return null;
@@ -164,37 +129,19 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
                         <span className="absolute inset-0 m-auto inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-75"></span>
                         <Zap className="h-12 w-12 text-primary" />
                     </div>
-                    <CardTitle className="text-primary mt-4">Nuevo Servicio Disponible</CardTitle>
-                    <CardDescription>
-                        {service.requestTime ? formatDistanceToNow(service.requestTime.toDate(), { locale: es, addSuffix: true }) : '...'}
-                    </CardDescription>
+                    <CardTitle className="text-primary mt-4">NUEVO SERVICIO</CardTitle>
+                    <CardDescription>{service.requestTime ? formatDistanceToNow(service.requestTime.toDate(), { locale: es, addSuffix: true }) : '...'}</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                    <div>
-                        <p className="text-sm font-semibold">Portería:</p>
-                        <p>{service.businessName}</p>
-                    </div>
-                    <div>
-                        <p className="text-sm font-semibold">Origen:</p>
-                        <p>{service.pickupLocation}</p>
-                    </div>
-                    <div>
-                        <p className="text-sm font-semibold">Pago:</p>
-                        <p className="uppercase font-bold text-primary">{service.paymentMethod}</p>
-                    </div>
+                    <div><p className="text-xs text-muted-foreground uppercase font-bold">Portería</p><p className="font-semibold">{service.businessName}</p></div>
+                    <div><p className="text-xs text-muted-foreground uppercase font-bold">Origen</p><p className="font-semibold">{service.pickupLocation}</p></div>
+                    <div><p className="text-xs text-muted-foreground uppercase font-bold">Pago</p><p className="uppercase font-bold text-primary text-xl">{service.paymentMethod}</p></div>
                     <div className="pt-4 space-y-2">
-                        <Button size="lg" className="w-full" onClick={() => onAccept(service)}>
-                            Aceptar Servicio
-                        </Button>
-                        <Button size="lg" variant="destructive" className="w-full" onClick={() => onReject(service.id)}>
-                            Rechazar
-                        </Button>
+                        <Button size="lg" className="w-full h-16 text-xl font-bold" onClick={() => onAccept(service)}>ACEPTAR</Button>
+                        <Button size="lg" variant="destructive" className="w-full" onClick={() => onReject(service.id)}>RECHAZAR</Button>
                     </div>
-                    <div className="relative h-2 w-full overflow-hidden rounded-full bg-secondary mt-4">
-                        <div
-                            className="h-full bg-primary transition-all duration-100 ease-linear"
-                            style={{ width: `${progress}%` }}
-                        />
+                    <div className="relative h-3 w-full overflow-hidden rounded-full bg-secondary mt-4">
+                        <div className="h-full bg-primary transition-all duration-100 ease-linear" style={{ width: `${progress}%` }} />
                     </div>
                 </CardContent>
             </Card>
@@ -208,100 +155,25 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
   return (
     <div className="fixed inset-0 z-[100] bg-black/80 flex items-center justify-center p-4 animate-in fade-in duration-300">
         <Card className="w-full max-w-sm shadow-2xl border-4 border-primary">
-            <CardHeader>
-                <CardTitle className="text-primary">Servicio en Curso</CardTitle>
-                <CardDescription>Tienes un servicio activo.</CardDescription>
-            </CardHeader>
+            <CardHeader><CardTitle className="text-primary">Servicio en Curso</CardTitle></CardHeader>
             <CardContent className="space-y-4">
-                <div>
-                    <p className="text-sm font-semibold">Origen:</p>
-                    <p>{service.pickupLocation}</p>
+                <div><p className="font-semibold">{service.pickupLocation}</p><p className="text-sm text-muted-foreground">{service.businessName}</p></div>
+                <div className="pt-2 grid grid-cols-2 gap-2">
+                    <Button variant="outline" onClick={() => openNavigation('waze')}>Waze</Button>
+                    <Button variant="outline" onClick={() => openNavigation('google')}>Google Maps</Button>
                 </div>
-                <div>
-                    <p className="text-sm font-semibold">Portería:</p>
-                    <p>{service.businessName}</p>
-                </div>
-                <div>
-                    <p className="text-sm font-semibold">Pago:</p>
-                    <p className="uppercase font-bold text-primary">{service.paymentMethod}</p>
-                </div>
-
-                {service.status === 'arrived' && remainingWaitSeconds !== null && remainingWaitSeconds > 0 && (
-                    <div className="text-center py-2 bg-muted rounded-md">
-                        <p className="text-sm text-muted-foreground">Esperando al usuario</p>
-                        <p className="text-2xl font-bold font-mono text-primary">
-                            {Math.floor(remainingWaitSeconds / 60).toString().padStart(2, '0')}:
-                            {(remainingWaitSeconds % 60).toString().padStart(2, '0')}
-                        </p>
-                    </div>
-                )}
-                
-                {service.status === 'accepted' && (
-                  <div className="pt-2 grid grid-cols-2 gap-2">
-                    <Button variant="outline" onClick={() => openNavigation('waze')}>
-                        Waze
-                    </Button>
-                    <Button variant="outline" onClick={() => openNavigation('google')}>
-                        Google Maps
-                    </Button>
-                  </div>
-                )}
-                
                 <div className="flex gap-2 justify-center pt-2">
-                    {service.status === 'accepted' && (
-                        <Button className="flex-1" onClick={() => onUpdateStatus(service.id, 'arrived')}>
-                            <CheckCircle className="mr-2 h-4 w-4" />
-                            He Llegado
-                        </Button>
-                    )}
-                    {service.status === 'arrived' && (
-                        <Button className="flex-1" onClick={() => onUpdateStatus(service.id, 'started')}>
-                            <Navigation className="mr-2 h-4 w-4" />
-                            Iniciar Viaje
-                        </Button>
-                    )}
-                    {service.status === 'started' && (
-                        <Button className="flex-1" onClick={() => onUpdateStatus(service.id, 'completed')}>
-                            <CheckCircle className="mr-2 h-4 w-4" />
-                            Finalizar Viaje
-                        </Button>
-                    )}
+                    {service.status === 'accepted' && <Button className="flex-1 h-14" onClick={() => onUpdateStatus(service.id, 'arrived')}>HE LLEGADO</Button>}
+                    {service.status === 'arrived' && <Button className="flex-1 h-14" onClick={() => onUpdateStatus(service.id, 'started')}>INICIAR VIAJE</Button>}
+                    {service.status === 'started' && <Button className="flex-1 h-14 bg-green-600 hover:bg-green-700" onClick={() => onUpdateStatus(service.id, 'completed')}>FINALIZAR</Button>}
                 </div>
-
                 <div className="flex gap-2">
                     <Button asChild variant="outline" className={cn("flex-1", isUnread && "border-primary text-primary animate-pulse")}>
-                        <Link href="/dashboard/messages">
-                            <MessageSquare className="mr-2 h-4 w-4" />
-                            Chat
-                        </Link>
+                        <Link href="/dashboard/messages"><MessageSquare className="mr-2 h-4 w-4" /> Chat</Link>
                     </Button>
                 </div>
-                
-                {service.status === 'arrived' && remainingWaitSeconds === 0 && (
-                    <Button variant="destructive" className="w-full" onClick={handleCancelClick}>
-                        <XCircle className="mr-2 h-4 w-4" />
-                        Cancelar Servicio
-                    </Button>
-                )}
             </CardContent>
         </Card>
-
-        <AlertDialog open={isCancelConfirmOpen} onOpenChange={setIsCancelConfirmOpen}>
-            <AlertDialogContent>
-                <AlertDialogHeader>
-                    <AlertDialogTitle>¿Confirmar cancelación?</AlertDialogTitle>
-                    <AlertDialogDescription>
-                        Has esperado el tiempo suficiente. Al cancelar, el servicio se dará por terminado y volverás a la cola.
-                    </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                    <AlertDialogCancel>No, esperar más</AlertDialogCancel>
-                    <AlertDialogAction onClick={confirmCancellation} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
-                        Sí, cancelar servicio
-                    </AlertDialogAction>
-                </AlertDialogFooter>
-            </AlertDialogContent>
-        </AlertDialog>
     </div>
   );
 }
