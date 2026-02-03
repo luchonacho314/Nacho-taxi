@@ -23,7 +23,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
-import { Separator } from "@/components/ui/separator";
 import Link from "next/link";
 
 const formSchema = z.object({
@@ -51,39 +50,41 @@ export function LoginForm() {
       const emailFormatted = values.email.toLowerCase().trim();
       const { user } = await signInWithEmailAndPassword(auth, emailFormatted, values.password);
 
-      // Verificación de Roles en Cascada
-      // 1. ¿Es Admin?
-      const adminDoc = await getDoc(doc(firestore, 'admins', user.uid));
+      // Verificación secuencial de roles
+      const [adminDoc, businessDoc, driverDoc] = await Promise.all([
+        getDoc(doc(firestore, 'admins', user.uid)),
+        getDoc(doc(firestore, 'businesses', user.uid)),
+        getDoc(doc(firestore, 'taxi_drivers', user.uid))
+      ]);
+
       if (adminDoc.exists()) {
-        router.push("/admin/dashboard");
+        router.replace("/admin/dashboard");
         return;
       }
 
-      // 2. ¿Es Portería?
-      const businessDoc = await getDoc(doc(firestore, 'businesses', user.uid));
       if (businessDoc.exists()) {
-        router.push("/business/dashboard");
+        router.replace("/business/dashboard");
         return;
       }
 
-      // 3. ¿Es Conductor?
-      const driverDoc = await getDoc(doc(firestore, 'taxi_drivers', user.uid));
       if (driverDoc.exists()) {
-        router.push("/dashboard");
+        router.replace("/dashboard");
         return;
       }
 
       toast({ 
         variant: "destructive", 
-        title: "Perfil no encontrado", 
-        description: "Tu cuenta no tiene un rol asignado en el sistema." 
+        title: "Sin Perfil Asignado", 
+        description: "Tu cuenta no tiene un rol configurado en el sistema. Contacta a soporte." 
       });
       
     } catch (error: any) {
       console.error("Login Error:", error);
-      let message = "Credenciales incorrectas o problema de conexión.";
-      if (error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password') {
+      let message = "Credenciales incorrectas.";
+      if (error.code === 'auth/invalid-credential' || error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password') {
         message = "El correo o la contraseña son incorrectos.";
+      } else if (error.code === 'permission-denied') {
+        message = "Acceso denegado por reglas de seguridad. Revisa tu cuenta.";
       }
       toast({ variant: "destructive", title: "Error de Acceso", description: message });
     } finally {

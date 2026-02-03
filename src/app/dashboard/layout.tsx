@@ -40,10 +40,10 @@ export default function DashboardLayout({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const lastMessageTimestamps = useRef<Record<string, any>>({});
 
-  const driverDocRef = useMemoFirebase(() => user ? doc(firestore, 'taxi_drivers', user.uid) : null, [firestore, user]);
+  const driverDocRef = useMemoFirebase(() => (user && firestore) ? doc(firestore, 'taxi_drivers', user.uid) : null, [firestore, user]);
   const { data: driverData, isLoading: isDriverLoading } = useDoc(driverDocRef);
 
-  // Redirección Segura
+  // Redirección Segura mediante efecto
   useEffect(() => {
     if (!isUserLoading && !isDriverLoading) {
       if (!user || !driverData) {
@@ -58,7 +58,7 @@ export default function DashboardLayout({
     }
   }, []);
 
-  // Gestión de Mensajes y Alertas
+  // Monitor de Mensajes seguro
   useEffect(() => {
     if (!user || !firestore || !driverData) return;
 
@@ -85,6 +85,8 @@ export default function DashboardLayout({
             lastMessageTimestamps.current[serviceId] = newTime;
         }
       });
+    }, (error) => {
+        console.warn("Monitor de mensajes Conductor pausado.");
     });
 
     return () => unsubscribe();
@@ -92,8 +94,11 @@ export default function DashboardLayout({
 
   if (isUserLoading || isDriverLoading) {
     return (
-      <div className="flex h-screen w-full items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      <div className="flex h-screen w-full items-center justify-center bg-background">
+        <div className="flex flex-col items-center gap-4">
+            <Loader2 className="h-10 w-10 animate-spin text-primary" />
+            <p className="text-sm font-medium animate-pulse">Iniciando sesión...</p>
+        </div>
       </div>
     );
   }

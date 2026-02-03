@@ -3,14 +3,14 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     
-    // Zonas: Lectura pública necesaria para el registro de conductores y porterías
+    // Zonas: Lectura pública necesaria para el registro inicial
     match /zones/{zoneId} {
       allow read: if true;
       allow write: if request.auth != null;
     }
 
-    // Perfiles: Lectura permitida para usuarios autenticados 
-    // Esto permite que el sistema identifique el rol durante y después del login
+    // Perfiles: Lectura permitida para cualquier usuario autenticado
+    // Esto permite al sistema descubrir el rol del usuario (Admin, Portería o Conductor)
     match /admins/{adminId} {
       allow read: if request.auth != null;
       allow write: if request.auth != null;
@@ -30,7 +30,7 @@ service cloud.firestore {
       allow write: if request.auth != null;
     }
 
-    // Reglas generales para el resto de la aplicación (desarrollo)
+    // Reglas generales para el resto de la aplicación (desarrollo estable)
     match /{document=**} {
       allow read, write: if request.auth != null;
     }

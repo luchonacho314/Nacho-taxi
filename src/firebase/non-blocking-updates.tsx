@@ -15,23 +15,28 @@ import { FirestorePermissionError } from '@/firebase/errors';
 
 /**
  * Elimina recursivamente campos undefined de un objeto para evitar errores de Firestore.
- * Respeta objetos especiales de Firebase (como Timestamps) comprobando si tienen toDate o nanoseconds.
+ * Respeta objetos especiales de Firebase (como Timestamps) y evita enviar objetos vacíos innecesarios.
  */
 function sanitizeData(data: any): any {
   if (data === undefined) return null;
   if (data === null) return null;
-  if (Array.isArray(data)) return data.map(sanitizeData);
+  if (Array.isArray(data)) return data.map(sanitizeData).filter(v => v !== undefined);
   
-  // Si es un objeto y NO es un Timestamp de Firebase ni una Fecha de JS
-  if (typeof data === 'object' && !data.toDate && !(data instanceof Date)) {
+  // Si es un objeto y NO es un Timestamp ni una Fecha de JS
+  if (typeof data === 'object' && data !== null && !data.toDate && !(data instanceof Date)) {
     const sanitized: any = {};
+    let hasKeys = false;
     Object.keys(data).forEach(key => {
       const value = data[key];
       if (value !== undefined) {
-        sanitized[key] = sanitizeData(value);
+        const cleaned = sanitizeData(value);
+        if (cleaned !== undefined) {
+          sanitized[key] = cleaned;
+          hasKeys = true;
+        }
       }
     });
-    return sanitized;
+    return hasKeys ? sanitized : {};
   }
   return data;
 }

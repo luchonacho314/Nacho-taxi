@@ -40,10 +40,10 @@ export default function BusinessLayout({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const lastMessageTimestamps = useRef<Record<string, any>>({});
 
-  const businessDocRef = useMemoFirebase(() => user ? doc(firestore, 'businesses', user.uid) : null, [firestore, user]);
+  const businessDocRef = useMemoFirebase(() => (user && firestore) ? doc(firestore, 'businesses', user.uid) : null, [firestore, user]);
   const { data: businessData, isLoading: isBusinessLoading } = useDoc(businessDocRef);
 
-  // Redirección Segura
+  // Redirección segura
   useEffect(() => {
     if (!isUserLoading && !isBusinessLoading) {
       if (!user || !businessData) {
@@ -58,7 +58,7 @@ export default function BusinessLayout({
     }
   }, []);
 
-  // Notificaciones en tiempo real
+  // Notificaciones en tiempo real solo si hay usuario confirmado
   useEffect(() => {
     if (!firestore || !user || !businessData) return;
 
@@ -83,6 +83,8 @@ export default function BusinessLayout({
             lastMessageTimestamps.current[change.doc.id] = newTime;
         }
       });
+    }, (error) => {
+        console.warn("Monitor de mensajes Portería pausado.");
     });
 
     return () => unsubscribe();
@@ -90,8 +92,11 @@ export default function BusinessLayout({
 
   if (isUserLoading || isBusinessLoading) {
     return (
-      <div className="flex h-screen w-full items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      <div className="flex h-screen w-full items-center justify-center bg-background">
+        <div className="flex flex-col items-center gap-4">
+            <Loader2 className="h-10 w-10 animate-spin text-primary" />
+            <p className="text-sm font-medium animate-pulse">Verificando cuenta...</p>
+        </div>
       </div>
     );
   }

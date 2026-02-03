@@ -30,12 +30,13 @@ export default function DashboardPage() {
     const router = useRouter();
     const searchParams = useSearchParams();
 
-    const driverDocRef = useMemoFirebase(() => user ? doc(firestore, 'taxi_drivers', user.uid) : null, [firestore, user]);
+    // Guardas de seguridad: Solo cargar datos si el usuario está autenticado
+    const driverDocRef = useMemoFirebase(() => (user && firestore) ? doc(firestore, 'taxi_drivers', user.uid) : null, [firestore, user]);
     const { data: driverData, isLoading: isLoadingDriver } = useDoc(driverDocRef);
 
     const zonesQuery = useMemoFirebase(() =>
-        firestore ? collection(firestore, 'zones') : null
-    , [firestore]);
+        (firestore && user) ? collection(firestore, 'zones') : null
+    , [firestore, user]);
     const { data: zones, isLoading: isLoadingZones } = useCollection(zonesQuery);
 
     const [isTurnoActive, setIsTurnoActive] = useState(false);
@@ -57,9 +58,9 @@ export default function DashboardPage() {
     const audioRef = useRef<HTMLAudioElement | null>(null);
     const [isAudioUnlocked, setIsAudioUnlocked] = useState(false);
 
-    // Balance calculation
+    // Balance calculation seguro
     const transactionsQuery = useMemoFirebase(() => 
-        user ? query(collection(firestore, 'taxi_drivers', user.uid, 'transactions')) : null
+        (firestore && user) ? query(collection(firestore, 'taxi_drivers', user.uid, 'transactions')) : null
     , [firestore, user]);
     const { data: transactions } = useCollection(transactionsQuery);
 
@@ -67,7 +68,6 @@ export default function DashboardPage() {
         transactions?.reduce((acc, t) => acc + (t.amount || 0), 0) ?? 0
     , [transactions]);
 
-    // Función de desbloqueo SILENCIOSO
     const handleUnlockAudio = useCallback(() => {
         if (audioRef.current) {
             audioRef.current.muted = true;
@@ -80,7 +80,6 @@ export default function DashboardPage() {
                     toast({ title: "Audio activado", description: "Las alertas sonarán correctamente." });
                 })
                 .catch(err => {
-                    console.warn("Fallo al desbloquear audio:", err);
                     setIsAudioUnlocked(true);
                 });
         } else {
@@ -117,7 +116,6 @@ export default function DashboardPage() {
                                 if (driverData?.fcmToken !== currentToken) {
                                     updateDocumentNonBlocking(driverDocRef, { fcmToken: currentToken });
                                 }
-                                console.log("Notificaciones Push Activas.");
                             }
                         } catch (tokenError: any) {
                             console.error('Error al obtener token FCM:', tokenError.message);
@@ -170,7 +168,6 @@ export default function DashboardPage() {
 
     const handleRejectService = useCallback((serviceId: string) => {
         if (!driverDocRef) return;
-        // FIFO: El que rechaza va al final de la cola
         updateDocumentNonBlocking(driverDocRef, {
             onlineSince: serverTimestamp(),
         });
@@ -215,12 +212,12 @@ export default function DashboardPage() {
                 }
             });
             setActiveService(activeUiService);
-        });
+        }, (err) => console.warn("Pausando monitor de servicio activo."));
         return () => unsubscribe();
     }, [firestore, user, hiddenCancelledServices, driverDocRef]);
 
     useEffect(() => {
-        if (!isTurnoActive || !!activeService || !selectedZone || !firestore) {
+        if (!isTurnoActive || !!activeService || !selectedZone || !firestore || !user) {
             setAllPendingServicesInZone([]);
             setIsLoadingServices(false);
             return;
@@ -233,7 +230,6 @@ export default function DashboardPage() {
         );
         const unsubscribe = onSnapshot(q, (snapshot) => {
             const services = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            // Ordenar por tiempo de solicitud (más antiguos primero)
             services.sort((a, b) => {
                 const timeA = a.requestTime?.toMillis?.() || a.requestTime?.seconds * 1000 || 0;
                 const timeB = b.requestTime?.toMillis?.() || b.requestTime?.seconds * 1000 || 0;
@@ -241,12 +237,11 @@ export default function DashboardPage() {
             });
             setAllPendingServicesInZone(services);
             setIsLoadingServices(false);
-        });
+        }, (err) => console.warn("Pausando monitor de solicitudes en zona."));
         return () => unsubscribe();
-    }, [firestore, isTurnoActive, selectedZone, activeService]);
+    }, [firestore, isTurnoActive, selectedZone, activeService, user]);
 
     useEffect(() => {
-        // Lógica FIFO: El conductor en la posición P ve el servicio P
         if (queuePosition > 0 && allPendingServicesInZone.length >= queuePosition) {
             const assignedService = allPendingServicesInZone[queuePosition - 1];
             if (!rejectedServiceIds.includes(assignedService.id)) {
@@ -267,7 +262,6 @@ export default function DashboardPage() {
         const q = query(collection(firestore, 'taxi_drivers'), where('available', '==', true), where('zone', '==', selectedZone));
         const unsubscribe = onSnapshot(q, (snapshot) => {
             const driversInZone = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            // Ordenar por antigüedad en turno
             const sortedDrivers = driversInZone
                 .filter(d => d.onlineSince)
                 .sort((a, b) => {
@@ -279,7 +273,7 @@ export default function DashboardPage() {
             const myIndex = sortedDrivers.findIndex(d => d.id === user.uid);
             setQueuePosition(myIndex !== -1 ? myIndex + 1 : 0);
             setTotalInQueue(sortedDrivers.length);
-        });
+        }, (err) => console.warn("Pausando monitor de cola de conductores."));
         return () => unsubscribe();
     }, [isTurnoActive, selectedZone, firestore, user]);
 
@@ -309,7 +303,7 @@ export default function DashboardPage() {
         }
     };
 
-    if (isLoadingDriver) return <div className="flex h-full items-center justify-center"><Loader2 className="h-8 w-8 animate-spin" /></div>;
+    if (isLoadingDriver) return <div className="flex h-full items-center justify-center bg-background"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
   
     return (
         <div className="relative h-full">
@@ -336,7 +330,7 @@ export default function DashboardPage() {
                         <BellRing className="h-8 w-8 shrink-0 text-amber-600 animate-bounce" />
                         <div className="flex-1">
                             <p className="font-bold text-base">⚠️ Sonido desactivado</p>
-                            <p className="text-sm">Toca AQUÍ ahora para activar las alertas sonoras de nuevos servicios.</p>
+                            <p className="text-sm">Toca AQUÍ ahora para activar las alertas sonoras.</p>
                         </div>
                     </div>
                 )}
