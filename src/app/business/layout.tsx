@@ -1,9 +1,10 @@
+
 'use client';
 
 import Link from 'next/link';
-import { useUser, useFirestore } from '@/firebase';
+import { useUser, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
 import { usePathname, redirect } from 'next/navigation';
-import { collection, query, where, onSnapshot } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, doc } from 'firebase/firestore';
 import { Building, CreditCard, Home, LogOut, Menu, Moon, Sun, User, Loader2, MessageSquare, History } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useEffect, useState, useCallback, useRef } from 'react';
@@ -38,6 +39,10 @@ export default function BusinessLayout({
   const [isDarkMode, setIsDarkMode] = useState(false);
   const servicesRef = useRef<any[]>();
 
+  // Verify Business Role
+  const businessDocRef = useMemoFirebase(() => user ? doc(firestore, 'businesses', user.uid) : null, [firestore, user]);
+  const { data: businessData, isLoading: isLoadingBusiness } = useDoc(businessDocRef);
+
   useEffect(() => {
     if (typeof window !== 'undefined') {
         audioRef.current = new Audio('/ping.mp3');
@@ -46,7 +51,7 @@ export default function BusinessLayout({
   }, []);
 
   useEffect(() => {
-    if (!user || !firestore || isUserLoading) return;
+    if (!user || !firestore || isUserLoading || !businessData) return;
 
     const q = query(
       collection(firestore, 'taxi_requests'),
@@ -98,7 +103,7 @@ export default function BusinessLayout({
     });
 
     return () => unsubscribe();
-  }, [user, firestore, isUserLoading, pathname]);
+  }, [user, firestore, isUserLoading, pathname, businessData]);
 
   useEffect(() => {
       if (pathname.includes('/business/messages')) {
@@ -128,7 +133,7 @@ export default function BusinessLayout({
     });
   }, []);
 
-  if (isUserLoading) {
+  if (isUserLoading || isLoadingBusiness) {
       return (
         <div className="flex h-screen w-full items-center justify-center">
             <Loader2 className="h-8 w-8 animate-spin" />
@@ -137,6 +142,10 @@ export default function BusinessLayout({
   }
 
   if (!user) {
+      redirect('/login');
+  }
+
+  if (!businessData) {
       redirect('/login');
   }
 

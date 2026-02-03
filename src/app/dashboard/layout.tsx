@@ -1,9 +1,10 @@
+
 'use client';
 
 import Link from 'next/link';
-import { useUser, useFirestore } from '@/firebase';
+import { useUser, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
 import { usePathname, redirect } from 'next/navigation';
-import { collection, query, where, onSnapshot } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, doc } from 'firebase/firestore';
 import { Car, CreditCard, Home, LogOut, Menu, Moon, Sun, User, Loader2, MessageSquare, History } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useEffect, useState, useCallback, useRef } from 'react';
@@ -37,6 +38,10 @@ export default function DashboardLayout({
   const lastMessageTimestamps = useRef<Record<string, any>>({});
   const [isDarkMode, setIsDarkMode] = useState(false);
 
+  // Verify Driver Role
+  const driverDocRef = useMemoFirebase(() => user ? doc(firestore, 'taxi_drivers', user.uid) : null, [firestore, user]);
+  const { data: driverData, isLoading: isLoadingDriver } = useDoc(driverDocRef);
+
   useEffect(() => {
     if (typeof window !== 'undefined') {
         audioRef.current = new Audio('/ping.mp3');
@@ -45,7 +50,7 @@ export default function DashboardLayout({
   }, []);
 
   useEffect(() => {
-    if (!user || !firestore || isUserLoading) return;
+    if (!user || !firestore || isUserLoading || !driverData) return;
 
     const q = query(
       collection(firestore, 'taxi_requests'),
@@ -85,7 +90,7 @@ export default function DashboardLayout({
     });
 
     return () => unsubscribe();
-  }, [user, firestore, isUserLoading, pathname]);
+  }, [user, firestore, isUserLoading, pathname, driverData]);
 
   useEffect(() => {
       if (pathname.includes('/dashboard/messages')) {
@@ -116,7 +121,7 @@ export default function DashboardLayout({
     });
   }, []);
 
-  if (isUserLoading) {
+  if (isUserLoading || isLoadingDriver) {
       return (
         <div className="flex h-screen w-full items-center justify-center">
             <Loader2 className="h-8 w-8 animate-spin" />
@@ -125,6 +130,10 @@ export default function DashboardLayout({
   }
 
   if (!user) {
+      redirect('/login');
+  }
+
+  if (!driverData) {
       redirect('/login');
   }
 

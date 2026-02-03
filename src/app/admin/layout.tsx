@@ -1,8 +1,9 @@
+
 'use client';
 
 import Link from 'next/link';
 import { usePathname, redirect } from 'next/navigation';
-import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { Building, Car, CreditCard, Home, MessageSquare, Menu, Sun, Moon, LogOut, Settings, Send, Loader2, History, Users } from 'lucide-react';
 import { MobileFrame } from '@/components/ui/mobile-frame';
 import { cn } from '@/lib/utils';
@@ -14,8 +15,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Button } from '@/components/ui/button';
-import { useUser, useFirestore } from '@/firebase';
-import { collection, query, where, onSnapshot } from 'firebase/firestore';
+import { useUser, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
+import { collection, query, where, onSnapshot, doc } from 'firebase/firestore';
 
 
 const menuItems = [
@@ -42,6 +43,10 @@ export default function AdminLayout({
   const [hasUnread, setHasUnread] = useState(false);
   const lastMessageTimestamps = useRef<Record<string, any>>({});
 
+  // Verify Admin Role
+  const adminDocRef = useMemoFirebase(() => user ? doc(firestore, 'admins', user.uid) : null, [firestore, user]);
+  const { data: adminData, isLoading: isLoadingAdmin } = useDoc(adminDocRef);
+
   useEffect(() => {
     const isDark = localStorage.getItem('darkMode') === 'true';
     if (isDark) {
@@ -52,9 +57,9 @@ export default function AdminLayout({
     setIsDarkMode(isDark);
   }, []);
 
-  // Real-time listener for unread messages in any active service
+  // Real-time listener for unread messages in any active service (Admin only)
   useEffect(() => {
-    if (!user || !firestore || isUserLoading) return;
+    if (!user || !firestore || isUserLoading || !adminData) return;
 
     const q = query(
       collection(firestore, 'taxi_requests'),
@@ -87,7 +92,7 @@ export default function AdminLayout({
     });
 
     return () => unsubscribe();
-  }, [user, firestore, isUserLoading, pathname]);
+  }, [user, firestore, isUserLoading, pathname, adminData]);
 
   const toggleDarkMode = useCallback(() => {
     setIsDarkMode(prev => {
@@ -103,7 +108,7 @@ export default function AdminLayout({
     });
   }, []);
   
-  if (isUserLoading) {
+  if (isUserLoading || isLoadingAdmin) {
       return (
         <div className="flex h-screen w-full items-center justify-center">
             <Loader2 className="h-8 w-8 animate-spin" />
@@ -112,6 +117,11 @@ export default function AdminLayout({
   }
 
   if (!user) {
+      redirect('/login');
+  }
+
+  // Redirect non-admins away from admin area
+  if (!adminData) {
       redirect('/login');
   }
 
