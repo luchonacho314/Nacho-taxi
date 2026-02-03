@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
@@ -180,10 +179,14 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
             <CardHeader><CardTitle className="text-primary">Servicio en Curso</CardTitle></CardHeader>
             <CardContent className="space-y-4">
                 <div><p className="font-semibold">{service.pickupLocation}</p><p className="text-sm text-muted-foreground">{service.businessName}</p></div>
-                <div className="pt-2 grid grid-cols-2 gap-2">
-                    <Button variant="outline" onClick={() => openNavigation('waze')}>Waze</Button>
-                    <Button variant="outline" onClick={() => openNavigation('google')}>Google Maps</Button>
-                </div>
+                
+                {/* Solo mostrar navegación si el conductor está de camino (status === 'accepted') */}
+                {service.status === 'accepted' && (
+                    <div className="pt-2 grid grid-cols-2 gap-2">
+                        <Button variant="outline" onClick={() => openNavigation('waze')}>Waze</Button>
+                        <Button variant="outline" onClick={() => openNavigation('google')}>Google Maps</Button>
+                    </div>
+                )}
                 
                 <div className="flex flex-col gap-2 pt-2">
                     {service.status === 'accepted' && (
