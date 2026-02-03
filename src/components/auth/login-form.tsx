@@ -26,7 +26,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { useToast } from "@/hooks/use-toast";
 
 const formSchema = z.object({
-  email: z.string().email({ message: "Por favor, introduce un correo electrónico válido." }),
+  email: z.string().email({ message: "Introduce un correo válido." }),
   password: z.string().min(1, { message: "La contraseña es obligatoria." }),
 });
 
@@ -39,76 +39,41 @@ export function LoginForm() {
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
-    defaultValues: {
-      email: "",
-      password: "",
-    },
+    defaultValues: { email: "", password: "" },
   });
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
+    if (!auth || !firestore) return;
     setIsSubmitting(true);
     
-    if (!auth || !firestore) {
-        toast({
-            variant: "destructive",
-            title: "Error de inicialización",
-            description: "Servicios de Firebase no disponibles.",
-        });
-        setIsSubmitting(false);
-        return;
-    }
-
     try {
-      const email = values.email.toLowerCase().trim();
-      const userCredential = await signInWithEmailAndPassword(auth, email, values.password);
-      const user = userCredential.user;
+      const { user } = await signInWithEmailAndPassword(auth, values.email.toLowerCase().trim(), values.password);
 
-      // Verificación de Roles Secuencial
-      // 1. Admin
-      const adminSnap = await getDoc(doc(firestore, 'admins', user.uid));
-      if (adminSnap.exists()) {
-          toast({ title: "Bienvenido, Administrador", description: "Accediendo al panel de control." });
-          router.push("/admin/dashboard");
-          return;
+      // Verificación de Roles en Paralelo para máxima velocidad
+      const [adminDoc, businessDoc, driverDoc] = await Promise.all([
+        getDoc(doc(firestore, 'admins', user.uid)),
+        getDoc(doc(firestore, 'businesses', user.uid)),
+        getDoc(doc(firestore, 'taxi_drivers', user.uid))
+      ]);
+
+      if (adminDoc.exists()) {
+        toast({ title: "Acceso Admin", description: "Cargando panel de control..." });
+        router.push("/admin/dashboard");
+      } else if (businessDoc.exists()) {
+        toast({ title: "Acceso Portería", description: "Cargando panel de servicios..." });
+        router.push("/business/dashboard");
+      } else if (driverDoc.exists()) {
+        toast({ title: "Acceso Conductor", description: "Cargando turno..." });
+        router.push("/dashboard");
+      } else {
+        toast({ variant: "destructive", title: "Perfil no encontrado", description: "Tu cuenta no tiene un rol asignado." });
+        await auth.signOut();
       }
-
-      // 2. Portería
-      const businessSnap = await getDoc(doc(firestore, 'businesses', user.uid));
-      if (businessSnap.exists()) {
-          toast({ title: "Bienvenido", description: "Accediendo al panel de portería." });
-          router.push("/business/dashboard");
-          return;
-      }
-      
-      // 3. Conductor
-      const driverSnap = await getDoc(doc(firestore, 'taxi_drivers', user.uid));
-      if (driverSnap.exists()) {
-          toast({ title: "Bienvenido, Conductor", description: "Accediendo a tu turno." });
-          router.push("/dashboard");
-          return;
-      }
-
-      // Si llegamos aquí, el usuario no tiene perfil en ninguna colección de roles
-      toast({
-          variant: "destructive",
-          title: "Perfil no encontrado",
-          description: "Tu cuenta no tiene un rol asignado. Contacta al soporte.",
-      });
-      await auth.signOut();
-
     } catch (error: any) {
       console.error("Login Error:", error);
-      let errorMessage = "Correo o contraseña incorrectos.";
-      if (error.code === 'auth/network-request-failed') {
-          errorMessage = "Error de conexión. Revisa tu internet.";
-      }
-      toast({
-        variant: "destructive",
-        title: "Error de Acceso",
-        description: errorMessage,
-      });
+      toast({ variant: "destructive", title: "Error de Acceso", description: "Credenciales incorrectas o problema de conexión." });
     } finally {
-        setIsSubmitting(false);
+      setIsSubmitting(false);
     }
   }
 
@@ -119,7 +84,7 @@ export function LoginForm() {
             <span className="font-logo text-xl font-bold leading-none text-center">Nacho<br/>taxi</span>
         </div>
         <CardTitle className="text-2xl font-bold font-headline">Iniciar Sesión</CardTitle>
-        <CardDescription>Ingresa tus credenciales para continuar.</CardDescription>
+        <CardDescription>Ingresa al sistema de gestión de turnos.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
         <Form {...form}>
@@ -130,9 +95,7 @@ export function LoginForm() {
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Correo electrónico</FormLabel>
-                  <FormControl>
-                    <Input placeholder="usuario@ejemplo.com" {...field} />
-                  </FormControl>
+                  <FormControl><Input placeholder="usuario@ejemplo.com" {...field} /></FormControl>
                   <FormMessage />
                 </FormItem>
               )}
@@ -143,9 +106,7 @@ export function LoginForm() {
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Contraseña</FormLabel>
-                  <FormControl>
-                    <Input type="password" placeholder="••••••••" {...field} />
-                  </FormControl>
+                  <FormControl><Input type="password" placeholder="••••••••" {...field} /></FormControl>
                   <FormMessage />
                 </FormItem>
               )}
@@ -155,13 +116,9 @@ export function LoginForm() {
             </Button>
           </form>
         </Form>
-
-        <div className="text-center space-y-2">
+        <div className="text-center">
             <p className="text-sm text-muted-foreground">
-              ¿No tienes cuenta?{' '}
-              <Link href="/register" className="font-bold text-primary hover:underline">
-                Regístrate aquí
-              </Link>
+              ¿No tienes cuenta? <Link href="/register" className="font-bold text-primary hover:underline">Regístrate aquí</Link>
             </p>
         </div>
       </CardContent>

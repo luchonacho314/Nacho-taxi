@@ -30,11 +30,7 @@ const menuItems = [
   { href: '/admin/configuracion', label: 'Configuración', icon: Settings },
 ];
 
-export default function AdminLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { user, isUserLoading } = useUser();
@@ -45,7 +41,6 @@ export default function AdminLayout({
   const [hasUnread, setHasUnread] = useState(false);
   const lastMessageTimestamps = useRef<Record<string, any>>({});
 
-  // Verificación de Rol Admin
   const adminDocRef = useMemoFirebase(() => user ? doc(firestore, 'admins', user.uid) : null, [firestore, user]);
   const { data: adminData, isLoading: isLoadingAdmin } = useDoc(adminDocRef);
 
@@ -55,7 +50,7 @@ export default function AdminLayout({
     setIsDarkMode(isDark);
   }, []);
 
-  // Redirección Segura si no es Admin
+  // Redirección segura fuera del renderizado
   useEffect(() => {
     if (!isUserLoading && !isLoadingAdmin) {
       if (!user || !adminData) {
@@ -64,7 +59,6 @@ export default function AdminLayout({
     }
   }, [user, adminData, isUserLoading, isLoadingAdmin, router]);
 
-  // Escucha de mensajes (Solo si es Admin confirmado)
   useEffect(() => {
     if (!user || !adminData || !firestore) return;
 
@@ -78,14 +72,12 @@ export default function AdminLayout({
       snapshot.docs.forEach(doc => {
         const service = doc.data();
         if (service.lastMessage && service.lastMessage.senderType !== 'admin') {
-          const serviceId = doc.id;
-          const lastSeen = lastMessageTimestamps.current[serviceId];
           const msgTime = service.lastMessage.timestamp;
-
+          const lastSeen = lastMessageTimestamps.current[doc.id];
           if (msgTime && (!lastSeen || msgTime.toMillis() > lastSeen.toMillis())) {
             unreadFound = true;
           }
-          lastMessageTimestamps.current[serviceId] = msgTime;
+          lastMessageTimestamps.current[doc.id] = msgTime;
         }
       });
       setHasUnread(unreadFound);
@@ -96,19 +88,15 @@ export default function AdminLayout({
 
   const toggleDarkMode = useCallback(() => {
     setIsDarkMode(prev => {
-        const newIsDark = !prev;
-        document.documentElement.classList.toggle('dark', newIsDark);
-        localStorage.setItem('darkMode', String(newIsDark));
-        return newIsDark;
+        const next = !prev;
+        document.documentElement.classList.toggle('dark', next);
+        localStorage.setItem('darkMode', String(next));
+        return next;
     });
   }, []);
 
   if (isUserLoading || isLoadingAdmin) {
-      return (
-          <div className="flex h-screen items-center justify-center bg-background">
-              <Loader2 className="h-10 w-10 animate-spin text-primary" />
-          </div>
-      );
+    return <div className="flex h-screen items-center justify-center bg-background"><Loader2 className="h-10 w-10 animate-spin text-primary" /></div>;
   }
 
   if (!user || !adminData) return null;

@@ -2,23 +2,30 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Permitir lectura de perfiles de roles para cualquier usuario autenticado
+    // Función para verificar si el usuario está autenticado
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Permitir que cualquier usuario autenticado lea perfiles de roles
+    // Esto es CRÍTICO para que el login pueda identificar el tipo de cuenta
     match /admins/{adminId} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null;
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated() && request.auth.uid == adminId;
     }
     match /businesses/{businessId} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null;
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated() && request.auth.uid == businessId;
     }
     match /taxi_drivers/{driverId} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null;
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated() && request.auth.uid == driverId;
     }
     
-    // Reglas generales para usuarios autenticados
+    // Reglas generales para el resto de la aplicación
+    // En producción, estas se volverán más restrictivas por colección
     match /{document=**} {
-      allow read, write: if request.auth != null;
+      allow read, write: if isAuthenticated();
     }
   }
 }
