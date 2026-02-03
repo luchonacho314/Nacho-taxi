@@ -37,29 +37,25 @@ export default function AdminLayout({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [isDarkMode, setIsDarkMode] = useState(false);
   const { user, isUserLoading } = useUser();
   const firestore = useFirestore();
   const auth = useAuth();
+  
+  const [isDarkMode, setIsDarkMode] = useState(false);
   const [hasUnread, setHasUnread] = useState(false);
   const lastMessageTimestamps = useRef<Record<string, any>>({});
 
-  // Verify Admin Role
+  // Verificación de Rol Admin
   const adminDocRef = useMemoFirebase(() => user ? doc(firestore, 'admins', user.uid) : null, [firestore, user]);
   const { data: adminData, isLoading: isLoadingAdmin } = useDoc(adminDocRef);
 
   useEffect(() => {
     const isDark = localStorage.getItem('darkMode') === 'true';
-    if (isDark) {
-        document.documentElement.classList.add('dark');
-    } else {
-        document.documentElement.classList.remove('dark');
-    }
+    if (isDark) document.documentElement.classList.add('dark');
     setIsDarkMode(isDark);
   }, []);
 
-  // LOGIN BYPASS: Comentado para permitir avance
-  /*
+  // Redirección Segura si no es Admin
   useEffect(() => {
     if (!isUserLoading && !isLoadingAdmin) {
       if (!user || !adminData) {
@@ -67,11 +63,10 @@ export default function AdminLayout({
       }
     }
   }, [user, adminData, isUserLoading, isLoadingAdmin, router]);
-  */
 
-  // Proceso de escucha de mensajes
+  // Escucha de mensajes (Solo si es Admin confirmado)
   useEffect(() => {
-    if (!user || !firestore || isUserLoading) return;
+    if (!user || !adminData || !firestore) return;
 
     const q = query(
       collection(firestore, 'taxi_requests'),
@@ -93,42 +88,39 @@ export default function AdminLayout({
           lastMessageTimestamps.current[serviceId] = msgTime;
         }
       });
-
-      if (pathname === '/admin/nuevo-servicio') {
-        setHasUnread(false);
-      } else {
-        setHasUnread(unreadFound);
-      }
-    }, (error) => {
-        console.warn("Consulta restringida:", error.message);
+      setHasUnread(unreadFound);
     });
 
     return () => unsubscribe();
-  }, [user, firestore, isUserLoading, pathname]);
+  }, [user, adminData, firestore]);
 
   const toggleDarkMode = useCallback(() => {
     setIsDarkMode(prev => {
         const newIsDark = !prev;
-        if (newIsDark) {
-            document.documentElement.classList.add('dark');
-            localStorage.setItem('darkMode', 'true');
-        } else {
-            document.documentElement.classList.remove('dark');
-            localStorage.setItem('darkMode', 'false');
-        }
+        document.documentElement.classList.toggle('dark', newIsDark);
+        localStorage.setItem('darkMode', String(newIsDark));
         return newIsDark;
     });
   }, []);
+
+  if (isUserLoading || isLoadingAdmin) {
+      return (
+          <div className="flex h-screen items-center justify-center bg-background">
+              <Loader2 className="h-10 w-10 animate-spin text-primary" />
+          </div>
+      );
+  }
+
+  if (!user || !adminData) return null;
   
   return (
      <>
-        {/* Mobile View */}
         <div className="md:hidden">
             <div className="flex min-h-screen w-full items-center justify-center bg-zinc-100 dark:bg-zinc-950 p-4">
             <MobileFrame className="flex flex-col p-0">
                 <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between border-b bg-card px-4">
                     <div className="flex items-center gap-3">
-                        <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-foreground bg-muted">
+                        <div className="relative flex h-9 w-9 items-center justify-center rounded-full border-2 border-foreground bg-muted">
                             <span className="font-logo text-[10px] font-bold leading-none text-center">Nacho<br/>taxi</span>
                         </div>
                         <h1 className="text-lg font-semibold font-headline">ADMIN</h1>
@@ -138,7 +130,6 @@ export default function AdminLayout({
                             <Button variant="ghost" size="icon" className="relative">
                                 <Menu className="h-6 w-6" />
                                 {hasUnread && <span className="absolute top-1 right-1 flex h-2 w-2 rounded-full bg-primary animate-pulse" />}
-                                <span className="sr-only">Menú</span>
                             </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
@@ -163,19 +154,16 @@ export default function AdminLayout({
                         </DropdownMenuContent>
                     </DropdownMenu>
                 </header>
-                <main className="flex-1 overflow-y-auto bg-background">
-                    {children}
-                </main>
+                <main className="flex-1 overflow-y-auto bg-background">{children}</main>
             </MobileFrame>
             </div>
         </div>
 
-        {/* Desktop View */}
         <div className="hidden md:flex min-h-screen w-full">
             <aside className="w-64 flex-shrink-0 border-r bg-card flex flex-col">
                 <div className="flex h-16 items-center border-b px-6">
                     <div className="flex items-center gap-3 font-semibold">
-                        <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-foreground bg-muted">
+                        <div className="relative flex h-9 w-9 items-center justify-center rounded-full border-2 border-foreground bg-muted">
                             <span className="font-logo text-[10px] font-bold leading-none text-center">Nacho<br/>taxi</span>
                         </div>
                         <span>ADMINISTRACIÓN</span>
@@ -207,9 +195,7 @@ export default function AdminLayout({
                     </Button>
                 </div>
             </aside>
-            <main className="flex-1 p-6 overflow-auto bg-muted/30 dark:bg-muted/10">
-                {children}
-            </main>
+            <main className="flex-1 p-6 overflow-auto bg-muted/30 dark:bg-muted/10">{children}</main>
         </div>
      </>
   );

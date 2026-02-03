@@ -35,13 +35,13 @@ export default function BusinessLayout({
   const { user, isUserLoading } = useUser();
   const firestore = useFirestore();
   const auth = useAuth();
+  
   const [hasUnread, setHasUnread] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const lastMessageTimestamps = useRef<Record<string, any>>({});
   const [isDarkMode, setIsDarkMode] = useState(false);
-  const servicesRef = useRef<any[]>([]);
 
-  // Verify Business Role
+  // Verificación de Rol Business
   const businessDocRef = useMemoFirebase(() => user ? doc(firestore, 'businesses', user.uid) : null, [firestore, user]);
   const { data: businessData, isLoading: isLoadingBusiness } = useDoc(businessDocRef);
 
@@ -49,21 +49,23 @@ export default function BusinessLayout({
     if (typeof window !== 'undefined') {
         audioRef.current = new Audio('/ping.mp3');
     }
+    const isDark = localStorage.getItem('darkMode') === 'true';
+    if (isDark) document.documentElement.classList.add('dark');
+    setIsDarkMode(isDark);
   }, []);
 
-  // LOGIN BYPASS: Comentado para permitir avance
-  /*
+  // Redirección Segura
   useEffect(() => {
     if (!isUserLoading && !isLoadingBusiness) {
       if (!user || !businessData) {
-        router.push('/login');
+        router.replace('/login');
       }
     }
   }, [user, businessData, isUserLoading, isLoadingBusiness, router]);
-  */
 
+  // Notificaciones en tiempo real
   useEffect(() => {
-    if (!user || !firestore || isUserLoading) return;
+    if (!user || !businessData || !firestore) return;
 
     const q = query(
       collection(firestore, 'taxi_requests'),
@@ -72,20 +74,6 @@ export default function BusinessLayout({
     );
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
-      const currentServices = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-      const previousServices = servicesRef.current;
-
-      if (previousServices && previousServices.length > 0) {
-          const newlyAccepted = currentServices.find(curr => {
-              const prev = previousServices.find(p => p.id === curr.id);
-              return prev && prev.status === 'pending' && curr.status === 'accepted';
-          });
-          if (newlyAccepted && !pathname.includes('/business/messages')) {
-              setHasUnread(true);
-              audioRef.current?.play().catch(() => {});
-          }
-      }
-      
       snapshot.docChanges().forEach((change) => {
         const service = change.doc.data();
         if (service.lastMessage && service.lastMessage.senderId !== user.uid) {
@@ -100,17 +88,20 @@ export default function BusinessLayout({
             lastMessageTimestamps.current[change.doc.id] = newTime;
         }
       });
-      servicesRef.current = currentServices;
-    }, (e) => console.warn(e.message));
+    });
 
     return () => unsubscribe();
-  }, [user, firestore, isUserLoading, pathname]);
+  }, [user, businessData, firestore, pathname]);
 
-  useEffect(() => {
-    const isDark = localStorage.getItem('darkMode') === 'true';
-    if (isDark) document.documentElement.classList.add('dark');
-    setIsDarkMode(isDark);
-  }, []);
+  if (isUserLoading || isLoadingBusiness) {
+      return (
+          <div className="flex h-screen items-center justify-center bg-background">
+              <Loader2 className="h-10 w-10 animate-spin text-primary" />
+          </div>
+      );
+  }
+
+  if (!user || !businessData) return null;
 
   return (
      <>
@@ -146,7 +137,7 @@ export default function BusinessLayout({
             </DropdownMenu>
         </header>
         <div className="md:grid md:grid-cols-[256px_1fr] min-h-screen w-full">
-            <aside className="hidden md:flex w-64 flex-shrink-0 border-r bg-card flex-col">
+            <aside className="hidden md:flex w-64 flex-shrink-0 border-r bg-card flex flex-col">
                 <div className="flex h-16 items-center border-b px-6">
                     <div className="flex items-center gap-3 font-semibold">
                         <div className="relative flex h-9 w-9 items-center justify-center rounded-full border-2 border-foreground bg-muted">
@@ -177,9 +168,7 @@ export default function BusinessLayout({
                     </Button>
                 </div>
             </aside>
-            <main className="flex-1 overflow-auto bg-muted/30 dark:bg-muted/10">
-                {children}
-            </main>
+            <main className="flex-1 overflow-auto bg-muted/30 dark:bg-muted/10">{children}</main>
         </div>
      </>
   );

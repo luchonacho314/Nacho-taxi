@@ -5,7 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { useRouter } from "next/navigation";
-import { Loader2, Zap } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import Link from "next/link";
 import React from "react";
 import { signInWithEmailAndPassword } from 'firebase/auth';
@@ -24,7 +24,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
-import { Separator } from "@/components/ui/separator";
 
 const formSchema = z.object({
   email: z.string().email({ message: "Por favor, introduce un correo electrónico válido." }),
@@ -53,50 +52,59 @@ export function LoginForm() {
         toast({
             variant: "destructive",
             title: "Error de inicialización",
-            description: "Los servicios de Firebase no están listos. Recarga e intenta de nuevo.",
+            description: "Servicios de Firebase no disponibles.",
         });
         setIsSubmitting(false);
         return;
     }
 
     try {
-      const userCredential = await signInWithEmailAndPassword(auth, values.email.toLowerCase().trim(), values.password);
+      const email = values.email.toLowerCase().trim();
+      const userCredential = await signInWithEmailAndPassword(auth, email, values.password);
       const user = userCredential.user;
 
+      // Verificación de Roles Secuencial
+      // 1. Admin
       const adminSnap = await getDoc(doc(firestore, 'admins', user.uid));
       if (adminSnap.exists()) {
+          toast({ title: "Bienvenido, Administrador", description: "Accediendo al panel de control." });
           router.push("/admin/dashboard");
           return;
       }
 
+      // 2. Portería
       const businessSnap = await getDoc(doc(firestore, 'businesses', user.uid));
       if (businessSnap.exists()) {
+          toast({ title: "Bienvenido", description: "Accediendo al panel de portería." });
           router.push("/business/dashboard");
           return;
       }
       
+      // 3. Conductor
       const driverSnap = await getDoc(doc(firestore, 'taxi_drivers', user.uid));
       if (driverSnap.exists()) {
+          toast({ title: "Bienvenido, Conductor", description: "Accediendo a tu turno." });
           router.push("/dashboard");
           return;
       }
 
+      // Si llegamos aquí, el usuario no tiene perfil en ninguna colección de roles
       toast({
           variant: "destructive",
-          title: "Acceso Denegado",
-          description: "Tu cuenta no tiene un rol asignado o no ha sido activada.",
+          title: "Perfil no encontrado",
+          description: "Tu cuenta no tiene un rol asignado. Contacta al soporte.",
       });
       await auth.signOut();
 
     } catch (error: any) {
       console.error("Login Error:", error);
-      let errorMessage = "Credenciales inválidas o error de conexión.";
-      if (error.code === 'auth/invalid-credential' || error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password') {
-          errorMessage = "Correo o contraseña incorrectos.";
+      let errorMessage = "Correo o contraseña incorrectos.";
+      if (error.code === 'auth/network-request-failed') {
+          errorMessage = "Error de conexión. Revisa tu internet.";
       }
       toast({
         variant: "destructive",
-        title: "Error",
+        title: "Error de Acceso",
         description: errorMessage,
       });
     } finally {
@@ -105,13 +113,13 @@ export function LoginForm() {
   }
 
   return (
-    <Card className="w-full max-w-sm shadow-xl">
+    <Card className="w-full max-w-sm shadow-xl border-4 border-black dark:border-zinc-800">
       <CardHeader className="text-center">
-        <div className="relative mx-auto mb-4 flex h-24 w-24 items-center justify-center rounded-full border-4 border-foreground bg-muted">
-            <span className="font-logo text-2xl font-bold leading-none text-center">Nacho<br/>taxi</span>
+        <div className="relative mx-auto mb-4 flex h-20 w-20 items-center justify-center rounded-full border-4 border-foreground bg-muted">
+            <span className="font-logo text-xl font-bold leading-none text-center">Nacho<br/>taxi</span>
         </div>
         <CardTitle className="text-2xl font-bold font-headline">Iniciar Sesión</CardTitle>
-        <CardDescription>Accede a tu panel de control.</CardDescription>
+        <CardDescription>Ingresa tus credenciales para continuar.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
         <Form {...form}>
@@ -123,7 +131,7 @@ export function LoginForm() {
                 <FormItem>
                   <FormLabel>Correo electrónico</FormLabel>
                   <FormControl>
-                    <Input placeholder="usuario@example.com" {...field} />
+                    <Input placeholder="usuario@ejemplo.com" {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -142,35 +150,20 @@ export function LoginForm() {
                 </FormItem>
               )}
             />
-            <Button type="submit" className="w-full text-lg font-semibold py-6" disabled={isSubmitting}>
-              {isSubmitting ? <Loader2 className="mr-2 h-6 w-6 animate-spin" /> : 'Entrar'}
+            <Button type="submit" className="w-full text-lg font-bold py-6" disabled={isSubmitting}>
+              {isSubmitting ? <Loader2 className="mr-2 h-6 w-6 animate-spin" /> : 'ENTRAR'}
             </Button>
           </form>
         </Form>
 
-        <div className="relative">
-          <div className="absolute inset-0 flex items-center"><span className="w-full border-t" /></div>
-          <div className="relative flex justify-center text-xs uppercase"><span className="bg-background px-2 text-muted-foreground">O usar acceso rápido</span></div>
+        <div className="text-center space-y-2">
+            <p className="text-sm text-muted-foreground">
+              ¿No tienes cuenta?{' '}
+              <Link href="/register" className="font-bold text-primary hover:underline">
+                Regístrate aquí
+              </Link>
+            </p>
         </div>
-
-        <div className="grid grid-cols-1 gap-2">
-            <Button variant="outline" className="w-full justify-start font-bold" onClick={() => router.push('/admin/dashboard')}>
-                <Zap className="mr-2 h-4 w-4 text-yellow-500" /> ENTRAR COMO ADMIN
-            </Button>
-            <Button variant="outline" className="w-full justify-start font-bold" onClick={() => router.push('/business/dashboard')}>
-                <Zap className="mr-2 h-4 w-4 text-blue-500" /> ENTRAR COMO PORTERÍA
-            </Button>
-            <Button variant="outline" className="w-full justify-start font-bold" onClick={() => router.push('/dashboard')}>
-                <Zap className="mr-2 h-4 w-4 text-green-500" /> ENTRAR COMO CONDUCTOR
-            </Button>
-        </div>
-
-        <p className="text-center text-sm text-muted-foreground">
-          ¿No tienes cuenta?{' '}
-          <Link href="/register" className="font-semibold text-primary hover:underline">
-            Regístrate aquí
-          </Link>
-        </p>
       </CardContent>
     </Card>
   );
