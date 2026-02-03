@@ -37,7 +37,7 @@ export default function BusinessLayout({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const lastMessageTimestamps = useRef<Record<string, any>>({});
   const [isDarkMode, setIsDarkMode] = useState(false);
-  const servicesRef = useRef<any[]>();
+  const servicesRef = useRef<any[]>([]);
 
   // Verify Business Role
   const businessDocRef = useMemoFirebase(() => user ? doc(firestore, 'businesses', user.uid) : null, [firestore, user]);
@@ -63,7 +63,7 @@ export default function BusinessLayout({
       const currentServices = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
       const previousServices = servicesRef.current;
 
-      if (previousServices) {
+      if (previousServices && previousServices.length > 0) {
           const newlyAcceptedService = currentServices.find(current => {
               const previous = previousServices.find(p => p.id === current.id);
               return previous && previous.status === 'pending' && current.status === 'accepted';
@@ -100,6 +100,8 @@ export default function BusinessLayout({
       });
       
       servicesRef.current = currentServices;
+    }, (error) => {
+        console.warn("Restricted read on taxi_requests for business:", error.message);
     });
 
     return () => unsubscribe();
@@ -133,7 +135,7 @@ export default function BusinessLayout({
     });
   }, []);
 
-  if (isUserLoading || isLoadingBusiness) {
+  if (isUserLoading) {
       return (
         <div className="flex h-screen w-full items-center justify-center">
             <Loader2 className="h-8 w-8 animate-spin" />
@@ -145,7 +147,7 @@ export default function BusinessLayout({
       redirect('/login');
   }
 
-  if (!businessData) {
+  if (!isLoadingBusiness && !businessData) {
       redirect('/login');
   }
 

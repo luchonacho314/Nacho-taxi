@@ -61,6 +61,7 @@ export default function AdminLayout({
   useEffect(() => {
     if (!user || !firestore || isUserLoading || !adminData) return;
 
+    // Solo un admin puede realizar esta consulta global en taxi_requests
     const q = query(
       collection(firestore, 'taxi_requests'),
       where('status', 'in', ['accepted', 'arrived', 'started'])
@@ -89,6 +90,8 @@ export default function AdminLayout({
       } else {
         setHasUnread(unreadFound);
       }
+    }, (error) => {
+        console.warn("Permission restricted for messages check:", error.message);
     });
 
     return () => unsubscribe();
@@ -108,7 +111,7 @@ export default function AdminLayout({
     });
   }, []);
   
-  if (isUserLoading || isLoadingAdmin) {
+  if (isUserLoading) {
       return (
         <div className="flex h-screen w-full items-center justify-center">
             <Loader2 className="h-8 w-8 animate-spin" />
@@ -120,8 +123,8 @@ export default function AdminLayout({
       redirect('/login');
   }
 
-  // Redirect non-admins away from admin area
-  if (!adminData) {
+  // Si ya cargó y no hay adminData, redirigir. Pero damos un margen de espera.
+  if (!isLoadingAdmin && !adminData) {
       redirect('/login');
   }
 

@@ -1,3 +1,4 @@
+
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -65,7 +66,7 @@ export function LoginForm() {
       const userCredential = await signInWithEmailAndPassword(auth, email, password);
       const user = userCredential.user;
 
-      // 2. IMPORTANT: Force refresh the token to ensure Firestore rules see the latest auth state.
+      // 2. IMPORT: Force refresh the token to ensure Firestore rules see the latest auth state.
       await user.getIdToken(true);
 
       // 3. Check for roles sequentially after confirming auth state.

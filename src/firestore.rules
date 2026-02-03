@@ -8,32 +8,95 @@ service cloud.firestore {
       return request.auth != null;
     }
     function isAdmin() {
-      // Check if a document for the user exists in the 'admins' collection.
       return isAuth() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+    function isDriver() {
+      return isAuth() && exists(/databases/$(database)/documents/taxi_drivers/$(request.auth.uid));
+    }
+    function isBusiness() {
+      return isAuth() && exists(/databases/$(database)/documents/businesses/$(request.auth.uid));
     }
 
     // --- Profile/Role Collection Rules ---
-    // Allow any authenticated user to READ role documents. This is crucial for security rules 
-    // on other collections to be able to check a user's role without failing.
-    // WRITE access is still restricted to the user themselves.
     match /admins/{userId} {
       allow read: if isAuth();
-      allow write: if isAuth() && request.auth.uid == userId;
+      allow write: if isAdmin();
     }
-    match /businesses/{userId} {
+    match /businesses/{businessId} {
       allow read: if isAuth();
-      allow write: if isAuth() && request.auth.uid == userId;
+      allow update: if isAuth() && (request.auth.uid == businessId || isAdmin());
+      allow create: if isAuth() && request.auth.uid == businessId;
+      allow delete: if isAdmin();
     }
     match /taxi_drivers/{userId} {
       allow read: if isAuth();
-      allow write: if isAuth() && request.auth.uid == userId;
+      allow update: if isAuth() && (request.auth.uid == userId || isAdmin());
+      allow create: if isAuth() && request.auth.uid == userId;
+      allow delete: if isAdmin();
+    }
+    
+    // --- Subcollections ---
+    match /taxi_drivers/{userId}/transactions/{transactionId} {
+       allow read: if (isAuth() && request.auth.uid == userId) || isAdmin();
+       allow write: if (isAuth() && request.auth.uid == userId) || isAdmin();
+    }
+    match /taxi_drivers/{userId}/service_history/{historyId} {
+       allow read: if (isAuth() && request.auth.uid == userId) || isAdmin();
+       allow write: if (isAuth() && request.auth.uid == userId) || isAdmin();
+    }
+    match /businesses/{businessId}/earnings_history/{earningId} {
+       allow read: if (isAuth() && request.auth.uid == businessId) || isAdmin();
+       allow update: if (isAuth() && request.auth.uid == businessId) || isAdmin();
+       allow create: if isDriver() || isAdmin();
     }
 
-    // --- Admin-Only Full Access ---
-    // The most generic rule is last. If a user is an admin, they get full access
-    // to all other collections not specified above.
-    match /{document=**} {
-      allow read, write: if isAuth() && isAdmin();
+    // --- Taxi Requests ---
+    match /taxi_requests/{requestId} {
+      allow create: if isBusiness() || isAdmin();
+
+      allow update: if isAuth() && (
+        (isBusiness() && resource.data.businessId == request.auth.uid) ||
+        (isDriver() && (
+            (resource.data.status == 'pending' && request.resource.data.driverId == request.auth.uid) ||
+            (resource.data.driverId == request.auth.uid)
+        )) ||
+        isAdmin()
+      );
+      
+      allow read: if isAdmin() ||
+                   (isAuth() && resource.data.businessId == request.auth.uid) ||
+                   (isDriver() && resource.data.driverId == request.auth.uid) ||
+                   (isDriver() && resource.data.status == 'pending');
+    }
+    
+    // --- Chat Messages ---
+    match /taxi_requests/{requestId}/messages/{messageId} {
+       allow read, write: if isAuth() && (
+         get(/databases/$(database)/documents/taxi_requests/$(requestId)).data.businessId == request.auth.uid ||
+         get(/databases/$(database)/documents/taxi_requests/$(requestId)).data.driverId == request.auth.uid ||
+         isAdmin()
+       );
+    }
+    
+    // --- Payment Requests ---
+    match /payment_requests/{paymentRequestId} {
+      allow create: if isBusiness() && request.resource.data.businessId == request.auth.uid;
+      allow read: if (isBusiness() && resource.data.businessId == request.auth.uid) || isAdmin();
+      allow update: if isAdmin();
+    }
+
+    // --- Admin-Managed & Public Data ---
+    match /zones/{zoneId} {
+      allow read: if isAuth();
+      allow write: if isAdmin();
+    }
+    match /platform_settings/{settingsId} {
+      allow read: if isAuth();
+      allow write: if isAdmin();
+    }
+    match /notifications/{notificationId} {
+      allow read: if isAuth();
+      allow write: if isAdmin();
     }
   }
 }

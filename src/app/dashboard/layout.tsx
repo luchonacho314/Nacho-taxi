@@ -121,7 +121,7 @@ export default function DashboardLayout({
     });
   }, []);
 
-  if (isUserLoading || isLoadingDriver) {
+  if (isUserLoading) {
       return (
         <div className="flex h-screen w-full items-center justify-center">
             <Loader2 className="h-8 w-8 animate-spin" />
@@ -133,7 +133,7 @@ export default function DashboardLayout({
       redirect('/login');
   }
 
-  if (!driverData) {
+  if (!isLoadingDriver && !driverData) {
       redirect('/login');
   }
 
