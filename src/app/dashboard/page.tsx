@@ -4,7 +4,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { MapPin, Loader2 } from 'lucide-react';
+import { MapPin, Loader2, AlertTriangle } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 import { useFirebase, useUser, useFirestore, useDoc, useMemoFirebase, updateDocumentNonBlocking, useCollection, addDocumentNonBlocking } from '@/firebase';
 import { doc, collection, query, where, getDocs, onSnapshot, serverTimestamp, limit, getDoc } from 'firebase/firestore';
@@ -19,6 +19,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from '@/lib/utils';
 import { NewServiceOverlay } from '@/components/driver/new-service-overlay';
 
+// Esta es la clave que proporcionaste. Si el error persiste, asegúrate de que sea la
+// que aparece en "Certificados de inserción web" (Web Push Certificates) en la consola de Firebase.
 const VAPID_KEY = "FYnhKgX1CspSLmBrHd1haZlFfESq7s8ZHStu0nVyyoA";
 
 export default function DashboardPage() {
@@ -56,6 +58,7 @@ export default function DashboardPage() {
     const [hiddenCancelledServices, setHiddenCancelledServices] = useState<string[]>([]);
 
     const audioRef = useRef<HTMLAudioElement | null>(null);
+    const [isAudioUnlocked, setIsAudioUnlocked] = useState(false);
 
     // Realtime balance calculation
     const transactionsQuery = useMemoFirebase(() => 
@@ -68,78 +71,90 @@ export default function DashboardPage() {
     , [transactions]);
 
 
-    // Effect to initialize the single, persistent audio object and set up the "unlock" listener.
+    // Audio initialization and interaction unlock
     useEffect(() => {
         if (typeof window !== 'undefined' && !audioRef.current) {
             audioRef.current = new Audio('/ringtone.mp3');
             audioRef.current.loop = true;
 
             const unlockAudio = () => {
-                audioRef.current?.play()
-                    .then(() => {
-                        if (audioRef.current) {
-                           audioRef.current.pause();
-                           audioRef.current.currentTime = 0;
-                        }
-                    })
-                    .catch(() => {});
+                if (audioRef.current) {
+                    audioRef.current.play()
+                        .then(() => {
+                            audioRef.current?.pause();
+                            audioRef.current!.currentTime = 0;
+                            setIsAudioUnlocked(true);
+                            console.log("Audio desbloqueado correctamente.");
+                        })
+                        .catch(err => console.warn("Error al desbloquear audio:", err));
+                }
             };
             
-            document.addEventListener('click', unlockAudio, { once: true });
+            window.addEventListener('click', unlockAudio, { once: true });
+            window.addEventListener('touchstart', unlockAudio, { once: true });
 
             return () => {
-                document.removeEventListener('click', unlockAudio);
+                window.removeEventListener('click', unlockAudio);
+                window.removeEventListener('touchstart', unlockAudio);
             };
         }
     }, []);
 
 
-    // Effect to set up push notifications
+    // Push notifications setup with robust error handling
     useEffect(() => {
         if (typeof window !== 'undefined' && 'serviceWorker' in navigator && user && firebaseApp && driverDocRef) {
             const setupNotifications = async () => {
                 try {
+                    // Esperar a que el service worker esté listo
                     const registration = await navigator.serviceWorker.register('/firebase-messaging-sw.js');
-                    // Wait for service worker to be ready
                     await navigator.serviceWorker.ready;
                     
                     const messaging = getMessaging(firebaseApp);
                     const permission = await Notification.requestPermission();
 
                     if (permission === 'granted') {
-                        // Use hardcoded key as fallback to ensure it's never undefined
-                        const currentVapidKey = process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY || VAPID_KEY;
+                        // Limpiar la clave de posibles espacios
+                        const currentVapidKey = (process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY || VAPID_KEY).trim();
                         
-                        const currentToken = await getToken(messaging, { 
-                            vapidKey: currentVapidKey,
-                            serviceWorkerRegistration: registration 
-                        });
+                        try {
+                            const currentToken = await getToken(messaging, { 
+                                vapidKey: currentVapidKey,
+                                serviceWorkerRegistration: registration 
+                            });
 
-                        if (currentToken) {
-                            if (driverData?.fcmToken !== currentToken) {
-                                updateDocumentNonBlocking(driverDocRef, { fcmToken: currentToken });
+                            if (currentToken) {
+                                if (driverData?.fcmToken !== currentToken) {
+                                    updateDocumentNonBlocking(driverDocRef, { fcmToken: currentToken });
+                                }
+                            }
+                        } catch (tokenError: any) {
+                            console.error('Error al obtener token FCM:', tokenError);
+                            if (tokenError.message.includes('applicationServerKey')) {
+                                console.error('LA CLAVE VAPID ES INVÁLIDA. Por favor obtén el "Certificado de inserción web" en la consola de Firebase -> Cloud Messaging.');
                             }
                         }
                     }
                 } catch (err) {
-                    console.error('Error setting up FCM: ', err);
+                    console.error('Error general en configuración de notificaciones: ', err);
                 }
             };
             
             setupNotifications();
         }
-    }, [user, firebaseApp, driverDocRef, driverData, toast]);
+    }, [user, firebaseApp, driverDocRef, driverData]);
 
-    // Effect to listen for foreground messages
+    // Foreground message listener
     useEffect(() => {
-        if (typeof window !== 'undefined' && 'serviceWorker' in navigator && audioRef.current && firebaseApp) {
+        if (typeof window !== 'undefined' && audioRef.current && firebaseApp) {
           const messaging = getMessaging(firebaseApp);
           const audio = audioRef.current;
     
           const unsubscribe = onMessage(messaging, (payload) => {
+            console.log("Mensaje en primer plano recibido:", payload);
             if (audio && audio.paused) {
                 audio.currentTime = 0;
-                audio.play().catch(error => console.warn("Foreground audio playback failed:", error));
+                audio.play().catch(error => console.warn("Fallo al reproducir audio en primer plano:", error));
             }
           });
     
@@ -147,7 +162,7 @@ export default function DashboardPage() {
         }
     }, [audioRef, firebaseApp]);
 
-    // Effect to set initial state from driverData
+    // Initial state setup
     useEffect(() => {
         if (driverData) {
             setIsTurnoActive(driverData.available || false);
@@ -157,7 +172,7 @@ export default function DashboardPage() {
     
     const handleAcceptService = useCallback((service: any) => {
         if (!user || !firestore || !driverData || !driverDocRef) {
-          toast({ variant: 'destructive', title: 'Error', description: 'No se pudo aceptar el servicio. Falta información del conductor.' });
+          toast({ variant: 'destructive', title: 'Error', description: 'No se pudo aceptar el servicio.' });
           return;
         }
         const requestDocRef = doc(firestore, 'taxi_requests', service.id);
@@ -168,7 +183,6 @@ export default function DashboardPage() {
           driverVehiclePlate: driverData.licensePlate
         });
 
-        // Update driver state for turn restoration
         updateDocumentNonBlocking(driverDocRef, {
             available: false,
             originalOnlineSince: driverData.onlineSince,
@@ -181,35 +195,33 @@ export default function DashboardPage() {
         });
     }, [user, firestore, driverData, toast, driverDocRef]);
 
-    // Effect to handle accepting a service from a push notification click
     useEffect(() => {
         const action = searchParams.get('action');
         const serviceId = searchParams.get('serviceId');
 
         if (action === 'accept' && serviceId && user && firestore && driverData) {
-        const acceptFromNotification = async () => {
-            const requestDocRef = doc(firestore, 'taxi_requests', serviceId);
-            const serviceDoc = await getDoc(requestDocRef);
+            const acceptFromNotification = async () => {
+                const requestDocRef = doc(firestore, 'taxi_requests', serviceId);
+                const serviceDoc = await getDoc(requestDocRef);
 
-            if (serviceDoc.exists()) {
-            const service = { id: serviceDoc.id, ...serviceDoc.data() };
-            if (service.status === 'pending') {
-                handleAcceptService(service);
-            } else {
-                toast({
-                variant: 'destructive',
-                title: 'Servicio no disponible',
-                description: 'Otro conductor ya ha aceptado este servicio.',
-                });
-            }
-            }
-            router.replace('/dashboard', { scroll: false });
-        };
-        acceptFromNotification();
+                if (serviceDoc.exists()) {
+                    const service = { id: serviceDoc.id, ...serviceDoc.data() };
+                    if (service.status === 'pending') {
+                        handleAcceptService(service);
+                    } else {
+                        toast({
+                            variant: 'destructive',
+                            title: 'Servicio no disponible',
+                            description: 'Otro conductor ya ha aceptado este servicio.',
+                        });
+                    }
+                }
+                router.replace('/dashboard', { scroll: false });
+            };
+            acceptFromNotification();
         }
     }, [searchParams, user, firestore, driverData, router, toast, handleAcceptService]);
 
-    // Effect to listen for the driver's ACTIVE service
     useEffect(() => {
         if (!firestore || !user?.uid || !driverDocRef) {
             setActiveService(null);
@@ -272,13 +284,12 @@ export default function DashboardPage() {
             setActiveService(activeUiService);
     
         }, (error) => {
-            console.error("Error listening to active service: ", error);
+            console.error("Error al escuchar servicio activo: ", error);
         });
     
         return () => unsubscribe();
     }, [firestore, user, toast, hiddenCancelledServices, driverData, driverDocRef]);
 
-    // EFFECT 1: Fetch all pending services in the selected zone and store them
     useEffect(() => {
         if (!isTurnoActive || !!activeService || !selectedZone || !firestore) {
             setAllPendingServicesInZone([]);
@@ -305,14 +316,13 @@ export default function DashboardPage() {
             setAllPendingServicesInZone(services);
             setIsLoadingServices(false);
         }, (error) => {
-            console.error("Error listening to available services: ", error);
+            console.error("Error al escuchar servicios disponibles: ", error);
             setIsLoadingServices(false);
         });
 
         return () => unsubscribe();
     }, [firestore, isTurnoActive, selectedZone, activeService]);
 
-    // EFFECT 2: From the list of all services, determine which one to show to the driver if they are first in line
     useEffect(() => {
         if (queuePosition === 1) {
             const nextService = allPendingServicesInZone.find(service => !rejectedServiceIds.includes(service.id));
@@ -356,7 +366,7 @@ export default function DashboardPage() {
             setTotalInQueue(sortedDrivers.length);
     
         }, (error) => {
-            console.error("Error listening to queue:", error);
+            console.error("Error al escuchar cola:", error);
             setQueuePosition(0);
             setTotalInQueue(0);
         });
@@ -370,7 +380,7 @@ export default function DashboardPage() {
 
         if (checked) {
             if (!selectedZone) {
-                toast({ variant: "destructive", title: "Zona no seleccionada", description: "Por favor, elige una zona de trabajo antes de iniciar tu turno."});
+                toast({ variant: "destructive", title: "Zona no seleccionada", description: "Elige una zona de trabajo antes de iniciar tu turno."});
                 return;
             }
             if (!driverData.active) {
@@ -379,7 +389,7 @@ export default function DashboardPage() {
             }
 
             if (isLoadingTransactions || typeof balance === 'undefined') {
-                 toast({ variant: "default", title: "Verificando saldo...", description: "Por favor, espera un momento y vuelve a intentarlo."});
+                 toast({ variant: "default", title: "Verificando saldo...", description: "Espera un momento."});
                  return;
             }
 
@@ -405,7 +415,7 @@ export default function DashboardPage() {
             setIsTurnoActive(true);
             toast({
                 title: 'Turno Iniciado',
-                description: `Ahora estás visible en la zona ${selectedZone}.`,
+                description: `Estás visible en la zona ${selectedZone}.`,
             });
 
         } else {
@@ -430,7 +440,7 @@ export default function DashboardPage() {
             if (isTurnoActive) {
                 toast({
                     title: "Zona Actualizada",
-                    description: `Te has movido a la zona ${newZone} y te has unido al final de la cola.`
+                    description: `Te has movido a ${newZone}.`
                 });
             }
         }
@@ -438,13 +448,10 @@ export default function DashboardPage() {
     
     const handleRejectService = (serviceId: string) => {
         if (!driverDocRef) return;
-        
         setRejectedServiceIds(prev => [...prev, serviceId]);
-        
         updateDocumentNonBlocking(driverDocRef, {
             onlineSince: serverTimestamp()
         });
-
         toast({
             title: 'Servicio Rechazado',
             description: 'Has sido movido al final de la fila.'
@@ -458,7 +465,6 @@ export default function DashboardPage() {
         if (!service) return;
 
         const requestDocRef = doc(firestore, 'taxi_requests', serviceId);
-        
         const dataToUpdate: any = { status };
         if (status === 'arrived') {
             dataToUpdate.arrivedAt = serverTimestamp();
@@ -471,8 +477,8 @@ export default function DashboardPage() {
 
         let toastMessage = '';
         switch(status) {
-            case 'arrived': toastMessage = 'Has llegado. El pasajero ha sido notificado.'; break;
-            case 'started': toastMessage = '¡Buen viaje! El servicio ha comenzado.'; break;
+            case 'arrived': toastMessage = 'Has llegado.'; break;
+            case 'started': toastMessage = '¡Buen viaje!'; break;
             case 'completed': toastMessage = '¡Servicio Finalizado!'; break;
             case 'cancelled': toastMessage = 'Servicio Cancelado.'; break;
         }
@@ -532,18 +538,32 @@ export default function DashboardPage() {
                     <div className="inline-block rounded-full border-2 border-double border-foreground px-3 py-1">
                         <h1 className="text-lg font-semibold font-headline leading-none">{driverData?.licensePlate || '...'}</h1>
                     </div>
-                    <Button
-                        variant={isTurnoActive ? "ghost" : "outline"}
-                        size="sm"
-                        onClick={() => handleTurnoChange(!isTurnoActive)}
-                        className={cn(
-                            "font-semibold",
-                            isTurnoActive && "text-primary hover:text-primary hover:bg-primary/10"
+                    <div className="flex items-center gap-2">
+                        {!isAudioUnlocked && (
+                            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-amber-100 text-amber-600 animate-pulse">
+                                <AlertTriangle className="h-4 w-4" />
+                            </span>
                         )}
-                    >
-                        {isTurnoActive ? 'EN LÍNEA' : 'INACTIVO'}
-                    </Button>
+                        <Button
+                            variant={isTurnoActive ? "ghost" : "outline"}
+                            size="sm"
+                            onClick={() => handleTurnoChange(!isTurnoActive)}
+                            className={cn(
+                                "font-semibold",
+                                isTurnoActive && "text-primary hover:text-primary hover:bg-primary/10"
+                            )}
+                        >
+                            {isTurnoActive ? 'EN LÍNEA' : 'INACTIVO'}
+                        </Button>
+                    </div>
                 </div>
+
+                {!isAudioUnlocked && (
+                    <div className="bg-amber-50 border border-amber-200 p-3 rounded-lg text-xs text-amber-800 flex items-center gap-3">
+                        <AlertTriangle className="h-5 w-5 shrink-0" />
+                        <p>Pulsa en cualquier parte de la pantalla para activar el sonido de las alertas.</p>
+                    </div>
+                )}
 
                 {cancelledByUserService && (
                     <Card className="bg-destructive/10 border-destructive shadow-sm flex flex-col">
@@ -598,11 +618,6 @@ export default function DashboardPage() {
                                         {zone.name}
                                     </SelectItem>
                                 ))}
-                                {!isLoadingZones && zones?.length === 0 && (
-                                    <div className="p-2 text-center text-sm text-muted-foreground">
-                                        No hay zonas creadas.
-                                    </div>
-                                )}
                             </SelectContent>
                         </Select>
                         </div>
@@ -647,7 +662,7 @@ export default function DashboardPage() {
                     <AlertDialogHeader>
                         <AlertDialogTitle>Documento Vencido</AlertDialogTitle>
                         <AlertDialogDescription>
-                            Un documento ha vencido. Tu cuenta ha sido puesta inactiva. No podrás recibir servicios hasta que actualices tus documentos.
+                            Actualiza tus documentos para poder recibir servicios.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
