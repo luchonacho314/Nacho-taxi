@@ -51,6 +51,13 @@ export default function BusinessLayout({
     }
   }, []);
 
+  // Redirección segura si no es negocio
+  useEffect(() => {
+    if (!isUserLoading && !isLoadingBusiness && (!user || !businessData)) {
+      router.replace('/login');
+    }
+  }, [user, businessData, isUserLoading, isLoadingBusiness, router]);
+
   useEffect(() => {
     if (!user || !firestore || isUserLoading || !businessData) return;
 
@@ -110,7 +117,6 @@ export default function BusinessLayout({
   }
 
   if (!user || !businessData) {
-      router.replace('/login');
       return null;
   }
 

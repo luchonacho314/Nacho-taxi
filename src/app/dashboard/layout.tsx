@@ -2,8 +2,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useUser, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
-import { usePathname, redirect } from 'next/navigation';
+import { useUser, useFirestore, useDoc, useMemoFirebase, useAuth } from '@/firebase';
+import { usePathname, useRouter } from 'next/navigation';
 import { collection, query, where, onSnapshot, doc } from 'firebase/firestore';
 import { Car, CreditCard, Home, LogOut, Menu, Moon, Sun, User, Loader2, MessageSquare, History } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -31,8 +31,10 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   const { user, isUserLoading } = useUser();
   const firestore = useFirestore();
+  const auth = useAuth();
   const [hasUnread, setHasUnread] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const lastMessageTimestamps = useRef<Record<string, any>>({});
@@ -48,6 +50,13 @@ export default function DashboardLayout({
         audioRef.current.loop = false;
     }
   }, []);
+
+  // Redirección segura si no es conductor
+  useEffect(() => {
+    if (!isUserLoading && !isLoadingDriver && (!user || !driverData)) {
+      router.replace('/login');
+    }
+  }, [user, driverData, isUserLoading, isLoadingDriver, router]);
 
   useEffect(() => {
     if (!user || !firestore || isUserLoading || !driverData) return;
@@ -121,7 +130,7 @@ export default function DashboardLayout({
     });
   }, []);
 
-  if (isUserLoading) {
+  if (isUserLoading || isLoadingDriver) {
       return (
         <div className="flex h-screen w-full items-center justify-center">
             <Loader2 className="h-8 w-8 animate-spin" />
@@ -129,12 +138,8 @@ export default function DashboardLayout({
       )
   }
 
-  if (!user) {
-      redirect('/login');
-  }
-
-  if (!isLoadingDriver && !driverData) {
-      redirect('/login');
+  if (!user || !driverData) {
+      return null;
   }
 
   return (

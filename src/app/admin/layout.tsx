@@ -58,6 +58,13 @@ export default function AdminLayout({
     setIsDarkMode(isDark);
   }, []);
 
+  // Redirección segura si no es admin
+  useEffect(() => {
+    if (!isUserLoading && !isLoadingAdmin && (!user || !adminData)) {
+      router.replace('/login');
+    }
+  }, [user, adminData, isUserLoading, isLoadingAdmin, router]);
+
   // Proceso de escucha de mensajes SOLO si se confirma que es admin
   useEffect(() => {
     if (!user || !firestore || isUserLoading || !adminData) return;
@@ -117,9 +124,7 @@ export default function AdminLayout({
       )
   }
 
-  // Redirección si no es admin, pero solo después de que cargue todo
   if (!user || !adminData) {
-      router.replace('/login');
       return null;
   }
 
