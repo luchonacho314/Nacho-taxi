@@ -2,13 +2,13 @@
 'use client';
 
 import Link from 'next/link';
-import { useUser, useFirestore, useDoc, useMemoFirebase, useAuth } from '@/firebase';
+import { useUser, useFirestore, useAuth } from '@/firebase';
 import { usePathname, useRouter } from 'next/navigation';
-import { collection, query, where, onSnapshot, doc } from 'firebase/firestore';
-import { Car, CreditCard, Home, LogOut, Menu, Moon, Sun, User, Loader2, MessageSquare, History } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Car, CreditCard, Home, LogOut, Menu, User, Loader2, MessageSquare, History } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { useEffect, useState, useCallback, useRef } from 'react';
 import { cn } from '@/lib/utils';
+import { doc, getDoc } from 'firebase/firestore';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -25,101 +25,48 @@ const menuItems = [
   { href: '/dashboard/profile', label: 'Perfil', icon: User },
 ];
 
-export default function DashboardLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { user, isUserLoading } = useUser();
   const firestore = useFirestore();
   const auth = useAuth();
   
-  const [hasUnread, setHasUnread] = useState(false);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const lastMessageTimestamps = useRef<Record<string, any>>({});
+  const [isAuthorized, setIsAuthorized] = useState<boolean | null>(null);
 
-  const driverDocRef = useMemoFirebase(() => (user && firestore) ? doc(firestore, 'taxi_drivers', user.uid) : null, [firestore, user]);
-  const { data: driverData, isLoading: isDriverLoading } = useDoc(driverDocRef);
-
-  // Redirección segura mediante efecto para Conductor
   useEffect(() => {
-    if (!isUserLoading && !isDriverLoading) {
-      if (!user || !driverData) {
+    if (isUserLoading) return;
+    if (!user) {
+      router.replace('/login');
+      return;
+    }
+
+    async function checkRole() {
+      const docSnap = await getDoc(doc(firestore, 'taxi_drivers', user!.uid));
+      if (docSnap.exists()) {
+        setIsAuthorized(true);
+      } else {
         router.replace('/login');
       }
     }
-  }, [user, isUserLoading, driverData, isDriverLoading, router]);
+    checkRole();
+  }, [user, isUserLoading, router, firestore]);
 
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-        audioRef.current = new Audio('/ping.mp3');
-    }
-  }, []);
-
-  // Monitor de mensajes exclusivo para Conductor confirmado
-  useEffect(() => {
-    if (!user || !firestore || !driverData) return;
-
-    const q = query(
-      collection(firestore, 'taxi_requests'),
-      where('driverId', '==', user.uid),
-      where('status', 'in', ['accepted', 'arrived', 'started'])
-    );
-
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      snapshot.docChanges().forEach((change) => {
-        const service = change.doc.data();
-        const serviceId = change.doc.id;
-        
-        if (service.lastMessage && service.lastMessage.senderId !== user.uid) {
-            const lastTime = lastMessageTimestamps.current[serviceId];
-            const newTime = service.lastMessage.timestamp;
-            if (newTime && (!lastTime || newTime.toMillis() > lastTime.toMillis())) {
-                if (!pathname.includes('/dashboard/messages')) {
-                    setHasUnread(true);
-                    audioRef.current?.play().catch(() => {});
-                }
-            }
-            lastMessageTimestamps.current[serviceId] = newTime;
-        }
-      });
-    }, (error) => {
-        console.warn("Monitor de Conductor en espera de estabilidad.");
-    });
-
-    return () => unsubscribe();
-  }, [user, firestore, driverData, pathname]);
-
-  if (isUserLoading || isDriverLoading) {
+  if (isUserLoading || isAuthorized === null) {
     return (
       <div className="flex h-screen w-full items-center justify-center bg-background">
-        <div className="flex flex-col items-center gap-4">
-            <Loader2 className="h-10 w-10 animate-spin text-primary" />
-            <p className="text-sm font-medium animate-pulse">Iniciando Conductor...</p>
-        </div>
+        <Loader2 className="h-10 w-10 animate-spin text-primary" />
       </div>
     );
   }
 
-  if (!user || !driverData) return null;
-
   return (
      <>
         <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between border-b bg-background px-4 md:hidden">
-            <div className="flex items-center gap-3">
-                <div className="relative flex h-9 w-9 items-center justify-center rounded-full border-2 border-foreground bg-muted">
-                    <span className="font-logo text-[10px] font-bold leading-none text-center">Nacho<br/>taxi</span>
-                </div>
-                <h1 className="text-lg font-semibold font-headline">CONDUCTOR</h1>
-            </div>
+            <h1 className="text-lg font-bold font-headline uppercase tracking-tight">Conductor</h1>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon" className="relative">
-                    <Menu className="h-5 w-5" />
-                    {hasUnread && <span className="absolute top-1 right-1 flex h-2 w-2 rounded-full bg-primary animate-pulse" />}
-                  </Button>
+                  <Button variant="ghost" size="icon"><Menu className="h-5 w-5" /></Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                   {menuItems.map((item) => (
@@ -132,22 +79,14 @@ export default function DashboardLayout({
                   ))}
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onClick={() => auth?.signOut()}>
-                    <LogOut className="mr-2 h-4 w-4" />
                     <span>Salir</span>
                   </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
         </header>
         <div className="md:grid md:grid-cols-[256px_1fr] min-h-screen w-full">
-            <aside className="hidden md:flex w-64 flex-shrink-0 border-r bg-card flex flex-col">
-                <div className="flex h-16 items-center border-b px-6">
-                    <div className="flex items-center gap-3 font-semibold">
-                        <div className="relative flex h-9 w-9 items-center justify-center rounded-full border-2 border-foreground bg-muted">
-                            <span className="font-logo text-[10px] font-bold leading-none text-center">Nacho<br/>taxi</span>
-                        </div>
-                        <span>CONDUCTOR</span>
-                    </div>
-                </div>
+            <aside className="hidden md:flex flex-col border-r bg-card">
+                <div className="flex h-16 items-center border-b px-6 font-bold">CONDUCTOR</div>
                 <nav className="flex-1 space-y-1 p-4">
                     {menuItems.map((item) => (
                         <Link
@@ -164,13 +103,10 @@ export default function DashboardLayout({
                     ))}
                 </nav>
                 <div className="mt-auto border-t p-4">
-                    <Button onClick={() => auth?.signOut()} variant="ghost" className="w-full justify-start gap-3">
-                        <LogOut className="h-4 w-4" />
-                        <span>Cerrar Sesión</span>
-                    </Button>
+                    <Button onClick={() => auth?.signOut()} variant="ghost" className="w-full justify-start">Cerrar Sesión</Button>
                 </div>
             </aside>
-            <main className="flex-1 overflow-auto bg-muted/30 dark:bg-muted/10">{children}</main>
+            <main className="flex-1 overflow-auto bg-muted/30">{children}</main>
         </div>
      </>
   );

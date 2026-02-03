@@ -14,14 +14,13 @@ import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
 
 /**
- * Limpia los datos para Firestore eliminando valores 'undefined' de forma recursiva.
- * Es vital para evitar el error "Unsupported field value: undefined".
+ * Limpia profundamente los datos eliminando claves con valor 'undefined'.
+ * Esto corrige de raíz el error "Unsupported field value: undefined".
  */
 function sanitizeData(data: any): any {
   if (data === undefined) return undefined;
   if (data === null) return null;
   
-  // Respetar objetos especiales de Firebase (Timestamps / Fechas)
   if (data instanceof Date || (data && typeof data.toDate === 'function')) {
     return data;
   }
@@ -32,16 +31,14 @@ function sanitizeData(data: any): any {
   
   if (typeof data === 'object' && data !== null) {
     const sanitized: any = {};
-    let hasKeys = false;
     Object.keys(data).forEach(key => {
       const value = data[key];
       const cleaned = sanitizeData(value);
       if (cleaned !== undefined) {
         sanitized[key] = cleaned;
-        hasKeys = true;
       }
     });
-    return hasKeys ? sanitized : {};
+    return sanitized;
   }
   return data;
 }
@@ -70,7 +67,6 @@ export function addDocumentNonBlocking(colRef: CollectionReference, data: any) {
 
 export function updateDocumentNonBlocking(docRef: DocumentReference, data: any) {
   const cleanData = sanitizeData(data);
-  // Si después de limpiar no quedan datos útiles, cancelamos la operación
   if (!cleanData || Object.keys(cleanData).length === 0) return;
 
   updateDoc(docRef, cleanData).catch(error => {

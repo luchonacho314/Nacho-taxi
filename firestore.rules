@@ -2,7 +2,8 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // MODO DE EMERGENCIA: Acceso total para permitir el avance del desarrollo
+    // MODO DE EMERGENCIA TOTAL: Acceso libre para restaurar la operación del sistema
+    // Esto garantiza que el login y el descubrimiento de roles no tengan bloqueos de permisos.
     match /{document=**} {
       allow read, write: if true;
     }

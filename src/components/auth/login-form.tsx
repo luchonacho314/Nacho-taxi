@@ -6,7 +6,7 @@ import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
-import React from "react";
+import React, { useState } from "react";
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { useAuth, useFirestore } from '@/firebase';
@@ -35,7 +35,7 @@ export function LoginForm() {
   const { toast } = useToast();
   const auth = useAuth();
   const firestore = useFirestore();
-  const [isSubmitting, setIsSubmitting] = React.useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -47,42 +47,37 @@ export function LoginForm() {
     setIsSubmitting(true);
     
     try {
-      const emailFormatted = values.email.toLowerCase().trim();
-      const { user } = await signInWithEmailAndPassword(auth, emailFormatted, values.password);
+      const { user } = await signInWithEmailAndPassword(auth, values.email.toLowerCase().trim(), values.password);
 
-      // Verificación secuencial de roles garantizada
-      const adminSnap = await getDoc(doc(firestore, 'admins', user.uid));
-      if (adminSnap.exists()) {
+      // Verificación de Roles uno por uno
+      const adminDoc = await getDoc(doc(firestore, 'admins', user.uid));
+      if (adminDoc.exists()) {
         router.replace("/admin/dashboard");
         return;
       }
 
-      const businessSnap = await getDoc(doc(firestore, 'businesses', user.uid));
-      if (businessSnap.exists()) {
+      const businessDoc = await getDoc(doc(firestore, 'businesses', user.uid));
+      if (businessDoc.exists()) {
         router.replace("/business/dashboard");
         return;
       }
 
-      const driverSnap = await getDoc(doc(firestore, 'taxi_drivers', user.uid));
-      if (driverSnap.exists()) {
+      const driverDoc = await getDoc(doc(firestore, 'taxi_drivers', user.uid));
+      if (driverDoc.exists()) {
         router.replace("/dashboard");
         return;
       }
 
       toast({ 
         variant: "destructive", 
-        title: "Perfil incompleto", 
-        description: "Tu cuenta existe pero no tiene un rol asignado. Contacta al soporte." 
+        title: "Perfil no encontrado", 
+        description: "Tu cuenta no tiene un rol asignado en el sistema." 
       });
       
     } catch (error: any) {
-      console.error("Login Error:", error);
-      let message = "No se pudo iniciar sesión.";
-      if (error.code === 'auth/invalid-credential' || error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password') {
-        message = "El correo o la contraseña son incorrectos.";
-      } else if (error.code === 'permission-denied') {
-        message = "Error de permisos en la base de datos. Reintenta en un momento.";
-      }
+      console.error("Error de login:", error);
+      let message = "Credenciales incorrectas.";
+      if (error.code === 'auth/user-not-found') message = "Usuario no registrado.";
       toast({ variant: "destructive", title: "Error de Acceso", description: message });
     } finally {
       setIsSubmitting(false);
@@ -90,15 +85,15 @@ export function LoginForm() {
   }
 
   return (
-    <Card className="w-full max-w-sm shadow-xl border-4 border-black dark:border-zinc-800">
+    <Card className="w-full max-w-sm shadow-2xl border-4 border-black dark:border-zinc-800">
       <CardHeader className="text-center">
         <div className="relative mx-auto mb-4 flex h-20 w-20 items-center justify-center rounded-full border-4 border-foreground bg-muted">
             <span className="font-logo text-xl font-bold leading-none text-center">Nacho<br/>taxi</span>
         </div>
-        <CardTitle className="text-2xl font-bold font-headline">Iniciar Sesión</CardTitle>
-        <CardDescription>Accede a tu panel de control.</CardDescription>
+        <CardTitle className="text-2xl font-bold font-headline">Entrar al Sistema</CardTitle>
+        <CardDescription>Digita tus datos para acceder.</CardDescription>
       </CardHeader>
-      <CardContent className="space-y-6">
+      <CardContent>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
             <FormField
@@ -124,14 +119,13 @@ export function LoginForm() {
               )}
             />
             <Button type="submit" className="w-full text-lg font-bold py-6" disabled={isSubmitting}>
-              {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : 'ENTRAR'}
+              {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : 'INICIAR SESIÓN'}
             </Button>
           </form>
         </Form>
-
-        <div className="text-center pt-2">
+        <div className="text-center pt-6">
             <p className="text-sm text-muted-foreground">
-              ¿Eres nuevo? <Link href="/register" className="font-bold text-primary hover:underline">Crea tu cuenta aquí</Link>
+              ¿No tienes cuenta? <Link href="/register" className="font-bold text-primary hover:underline">Regístrate</Link>
             </p>
         </div>
       </CardContent>

@@ -2,13 +2,13 @@
 'use client';
 
 import Link from 'next/link';
-import { useUser, useFirestore, useDoc, useMemoFirebase, useAuth } from '@/firebase';
+import { useUser, useFirestore, useAuth } from '@/firebase';
 import { usePathname, useRouter } from 'next/navigation';
-import { collection, query, where, onSnapshot, doc } from 'firebase/firestore';
-import { Building, CreditCard, Home, LogOut, Menu, Moon, Sun, User, Loader2, MessageSquare, History } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Building, CreditCard, Home, LogOut, Menu, User, Loader2, MessageSquare, History } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { useEffect, useState, useCallback, useRef } from 'react';
 import { cn } from '@/lib/utils';
+import { doc, getDoc } from 'firebase/firestore';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -22,102 +22,51 @@ const menuItems = [
   { href: '/business/history', label: 'Historial', icon: History },
   { href: '/business/messages', label: 'Mensajes', icon: MessageSquare },
   { href: '/business/billetera', label: 'Billetera', icon: CreditCard },
-  { href: '/business/profile', label: 'Perfil de Negocio', icon: User },
+  { href: '/business/profile', label: 'Perfil', icon: User },
 ];
 
-export default function BusinessLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function BusinessLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { user, isUserLoading } = useUser();
   const firestore = useFirestore();
   const auth = useAuth();
   
-  const [hasUnread, setHasUnread] = useState(false);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const lastMessageTimestamps = useRef<Record<string, any>>({});
+  const [isAuthorized, setIsAuthorized] = useState<boolean | null>(null);
 
-  const businessDocRef = useMemoFirebase(() => (user && firestore) ? doc(firestore, 'businesses', user.uid) : null, [firestore, user]);
-  const { data: businessData, isLoading: isBusinessLoading } = useDoc(businessDocRef);
-
-  // Redirección segura mediante efecto para Portería
   useEffect(() => {
-    if (!isUserLoading && !isBusinessLoading) {
-      if (!user || !businessData) {
+    if (isUserLoading) return;
+    if (!user) {
+      router.replace('/login');
+      return;
+    }
+
+    async function checkRole() {
+      const docSnap = await getDoc(doc(firestore, 'businesses', user!.uid));
+      if (docSnap.exists()) {
+        setIsAuthorized(true);
+      } else {
         router.replace('/login');
       }
     }
-  }, [user, isUserLoading, businessData, isBusinessLoading, router]);
+    checkRole();
+  }, [user, isUserLoading, router, firestore]);
 
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-        audioRef.current = new Audio('/ping.mp3');
-    }
-  }, []);
-
-  // Monitor de mensajes exclusivo para Portería confirmada
-  useEffect(() => {
-    if (!firestore || !user || !businessData) return;
-
-    const q = query(
-      collection(firestore, 'taxi_requests'),
-      where('businessId', '==', user.uid),
-      where('status', 'in', ['pending', 'accepted', 'arrived', 'started'])
-    );
-
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      snapshot.docChanges().forEach((change) => {
-        const service = change.doc.data();
-        if (service.lastMessage && service.lastMessage.senderId !== user.uid) {
-            const lastTime = lastMessageTimestamps.current[change.doc.id];
-            const newTime = service.lastMessage.timestamp;
-            if (newTime && (!lastTime || newTime.toMillis() > lastTime.toMillis())) {
-                if (!pathname.includes('/business/messages')) {
-                    setHasUnread(true);
-                    audioRef.current?.play().catch(() => {});
-                }
-            }
-            lastMessageTimestamps.current[change.doc.id] = newTime;
-        }
-      });
-    }, (error) => {
-        console.warn("Monitor de Portería en espera de estabilidad.");
-    });
-
-    return () => unsubscribe();
-  }, [user, firestore, businessData, pathname]);
-
-  if (isUserLoading || isBusinessLoading) {
+  if (isUserLoading || isAuthorized === null) {
     return (
       <div className="flex h-screen w-full items-center justify-center bg-background">
-        <div className="flex flex-col items-center gap-4">
-            <Loader2 className="h-10 w-10 animate-spin text-primary" />
-            <p className="text-sm font-medium animate-pulse">Cargando Portería...</p>
-        </div>
+        <Loader2 className="h-10 w-10 animate-spin text-primary" />
       </div>
     );
   }
 
-  if (!user || !businessData) return null;
-
   return (
      <>
         <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between border-b bg-background px-4 md:hidden">
-            <div className="flex items-center gap-3">
-                <div className="relative flex h-9 w-9 items-center justify-center rounded-full border-2 border-foreground bg-muted">
-                    <span className="font-logo text-[10px] font-bold leading-none text-center">Nacho<br/>taxi</span>
-                </div>
-                <h1 className="text-lg font-semibold font-headline">PORTERÍA</h1>
-            </div>
+            <h1 className="text-lg font-bold font-headline uppercase tracking-tight">Portería</h1>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon" className="relative">
-                    <Menu className="h-5 w-5" />
-                    {hasUnread && <span className="absolute top-1 right-1 flex h-2 w-2 rounded-full bg-primary animate-pulse" />}
-                  </Button>
+                  <Button variant="ghost" size="icon"><Menu className="h-5 w-5" /></Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                   {menuItems.map((item) => (
@@ -130,22 +79,14 @@ export default function BusinessLayout({
                   ))}
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onClick={() => auth?.signOut()}>
-                    <LogOut className="mr-2 h-4 w-4" />
-                    <span>Salir</span>
+                    <span>Cerrar Sesión</span>
                   </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
         </header>
         <div className="md:grid md:grid-cols-[256px_1fr] min-h-screen w-full">
-            <aside className="hidden md:flex w-64 flex-shrink-0 border-r bg-card flex flex-col">
-                <div className="flex h-16 items-center border-b px-6">
-                    <div className="flex items-center gap-3 font-semibold">
-                        <div className="relative flex h-9 w-9 items-center justify-center rounded-full border-2 border-foreground bg-muted">
-                            <span className="font-logo text-[10px] font-bold leading-none text-center">Nacho<br/>taxi</span>
-                        </div>
-                        <span>PORTERÍA</span>
-                    </div>
-                </div>
+            <aside className="hidden md:flex flex-col border-r bg-card">
+                <div className="flex h-16 items-center border-b px-6 font-bold">PORTERÍA</div>
                 <nav className="flex-1 space-y-1 p-4">
                     {menuItems.map((item) => (
                         <Link
@@ -162,13 +103,10 @@ export default function BusinessLayout({
                     ))}
                 </nav>
                 <div className="mt-auto border-t p-4">
-                    <Button onClick={() => auth?.signOut()} variant="ghost" className="w-full justify-start gap-3">
-                        <LogOut className="h-4 w-4" />
-                        <span>Cerrar Sesión</span>
-                    </Button>
+                    <Button onClick={() => auth?.signOut()} variant="ghost" className="w-full justify-start">Cerrar Sesión</Button>
                 </div>
             </aside>
-            <main className="flex-1 overflow-auto bg-muted/30 dark:bg-muted/10">{children}</main>
+            <main className="flex-1 overflow-auto bg-muted/30">{children}</main>
         </div>
      </>
   );
