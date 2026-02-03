@@ -19,8 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from '@/lib/utils';
 import { NewServiceOverlay } from '@/components/driver/new-service-overlay';
 
-// Esta es la clave que proporcionaste. Si el error persiste, asegúrate de que sea la
-// que aparece en "Certificados de inserción web" (Web Push Certificates) en la consola de Firebase.
+// Clave proporcionada por el usuario
 const VAPID_KEY = "FYnhKgX1CspSLmBrHd1haZlFfESq7s8ZHStu0nVyyoA";
 
 export default function DashboardPage() {
@@ -101,12 +100,11 @@ export default function DashboardPage() {
     }, []);
 
 
-    // Push notifications setup with robust error handling
+    // Push notifications setup
     useEffect(() => {
         if (typeof window !== 'undefined' && 'serviceWorker' in navigator && user && firebaseApp && driverDocRef) {
             const setupNotifications = async () => {
                 try {
-                    // Esperar a que el service worker esté listo
                     const registration = await navigator.serviceWorker.register('/firebase-messaging-sw.js');
                     await navigator.serviceWorker.ready;
                     
@@ -114,8 +112,8 @@ export default function DashboardPage() {
                     const permission = await Notification.requestPermission();
 
                     if (permission === 'granted') {
-                        // Limpiar la clave de posibles espacios
                         const currentVapidKey = (process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY || VAPID_KEY).trim();
+                        console.log('Intentando suscripción FCM con clave:', currentVapidKey);
                         
                         try {
                             const currentToken = await getToken(messaging, { 
@@ -129,9 +127,10 @@ export default function DashboardPage() {
                                 }
                             }
                         } catch (tokenError: any) {
-                            console.error('Error al obtener token FCM:', tokenError);
+                            // Capturamos el error sin romper la ejecución
+                            console.error('Error al obtener token FCM:', tokenError.message);
                             if (tokenError.message.includes('applicationServerKey')) {
-                                console.error('LA CLAVE VAPID ES INVÁLIDA. Por favor obtén el "Certificado de inserción web" en la consola de Firebase -> Cloud Messaging.');
+                                console.warn('AVISO: La clave proporcionada no es válida para PushManager. Revisa que sea la "Clave pública" en Certificados de inserción web.');
                             }
                         }
                     }
