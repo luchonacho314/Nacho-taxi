@@ -7,7 +7,7 @@ import { collection, serverTimestamp, getDocs, query, orderBy, limit, doc, getDo
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { Loader2, Send, XCircle } from 'lucide-react';
+import { Loader2, Send, XCircle, MessageSquare, ArrowLeft } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
 
@@ -44,6 +44,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { DataTablePagination } from '@/components/ui/data-table-pagination';
+import { ChatWindow } from '@/components/chat/chat-window';
+import { Separator } from '@/components/ui/separator';
 
 
 const formSchema = z.object({
@@ -90,7 +92,7 @@ const getStatusText = (status: string) => {
   }
 };
 
-function RecentActivity() {
+function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) {
     const firestore = useFirestore();
     const { toast } = useToast();
     const requestsQuery = useMemoFirebase(() =>
@@ -176,17 +178,30 @@ function RecentActivity() {
                                     {req.requestTime ? formatDistanceToNow(req.requestTime.toDate(), { locale: es, addSuffix: false }) : '...'}
                                 </TableCell>
                                 <TableCell className="text-right">
-                                    {['pending', 'accepted', 'arrived', 'started'].includes(req.status) && (
-                                        <Button
-                                            variant="ghost"
-                                            size="icon"
-                                            onClick={() => setRequestToCancel(req)}
-                                            className="h-8 w-8"
-                                        >
-                                            <XCircle className="h-4 w-4 text-destructive" />
-                                            <span className="sr-only">Cancelar Servicio</span>
-                                        </Button>
-                                    )}
+                                    <div className="flex justify-end items-center gap-1">
+                                        {['accepted', 'arrived', 'started'].includes(req.status) && (
+                                            <Button
+                                                variant="ghost"
+                                                size="icon"
+                                                onClick={() => onOpenChat(req)}
+                                                className="h-8 w-8 text-primary"
+                                            >
+                                                <MessageSquare className="h-4 w-4" />
+                                                <span className="sr-only">Chat</span>
+                                            </Button>
+                                        )}
+                                        {['pending', 'accepted', 'arrived', 'started'].includes(req.status) && (
+                                            <Button
+                                                variant="ghost"
+                                                size="icon"
+                                                onClick={() => setRequestToCancel(req)}
+                                                className="h-8 w-8"
+                                            >
+                                                <XCircle className="h-4 w-4 text-destructive" />
+                                                <span className="sr-only">Cancelar Servicio</span>
+                                            </Button>
+                                        )}
+                                    </div>
                                 </TableCell>
                             </TableRow>
                         )) : (
@@ -238,6 +253,9 @@ export default function NuevoServicioPage() {
     const [isLoadingBusinesses, setIsLoadingBusinesses] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
     const [settings, setSettings] = useState({ platformCommission: 2000, gateFee: 900 });
+
+    const [chattingServiceId, setChattingServiceId] = useState<string | null>(null);
+    const [selectedService, setSelectedService] = useState<any | null>(null);
 
     const form = useForm<z.infer<typeof formSchema>>({
         resolver: zodResolver(formSchema),
@@ -359,131 +377,160 @@ export default function NuevoServicioPage() {
           });
     }
 
+    const openChat = (service: any) => {
+        setSelectedService(service);
+        setChattingServiceId(service.id);
+    };
+
     return (
-        <div className="p-4 h-full flex flex-col">
-            <div className="space-y-1 mb-4">
-                <h1 className="text-2xl font-bold font-headline tracking-tight">Despachar Nuevo Servicio</h1>
-                <p className="text-muted-foreground">Crea una solicitud de taxi y visualiza la actividad reciente.</p>
-            </div>
-            
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 flex-1">
-                 <Card>
-                    <CardHeader>
-                        <CardTitle>Solicitar Servicio</CardTitle>
-                        <CardDescription>Busca la portería por nombre, los datos se autocompletarán si hay una sola coincidencia.</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        <Form {...form}>
-                            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-                                 <FormField
-                                    control={form.control}
-                                    name="businessId"
-                                    render={({ field }) => (
-                                        <FormItem>
-                                            <FormLabel>Portería / Negocio</FormLabel>
-                                            <Input
-                                                placeholder="Buscar portería por nombre..."
-                                                onChange={(e) => {
-                                                    setSearchTerm(e.target.value);
-                                                    if(e.target.value === '') {
-                                                        field.onChange('');
-                                                        form.setValue('pickupLocation', '');
-                                                    }
-                                                }}
-                                                value={searchTerm}
-                                                className="mb-2"
-                                            />
-                                            <Select 
-                                                onValueChange={(value) => {
-                                                    field.onChange(value);
-                                                    const business = businesses.find(b => b.id === value);
-                                                    if (business) {
-                                                        setSearchTerm(business.name);
-                                                    }
-                                                }} 
-                                                value={field.value} 
-                                                disabled={isLoadingBusinesses}
-                                            >
+        <div className="relative h-full">
+            <div className="p-4 h-full flex flex-col">
+                <div className="space-y-1 mb-4">
+                    <h1 className="text-2xl font-bold font-headline tracking-tight">Despachar Nuevo Servicio</h1>
+                    <p className="text-muted-foreground">Crea una solicitud de taxi y visualiza la actividad reciente.</p>
+                </div>
+                
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 flex-1">
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Solicitar Servicio</CardTitle>
+                            <CardDescription>Busca la portería por nombre, los datos se autocompletarán si hay una sola coincidencia.</CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                            <Form {...form}>
+                                <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+                                    <FormField
+                                        control={form.control}
+                                        name="businessId"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormLabel>Portería / Negocio</FormLabel>
+                                                <Input
+                                                    placeholder="Buscar portería por nombre..."
+                                                    onChange={(e) => {
+                                                        setSearchTerm(e.target.value);
+                                                        if(e.target.value === '') {
+                                                            field.onChange('');
+                                                            form.setValue('pickupLocation', '');
+                                                        }
+                                                    }}
+                                                    value={searchTerm}
+                                                    className="mb-2"
+                                                />
+                                                <Select 
+                                                    onValueChange={(value) => {
+                                                        field.onChange(value);
+                                                        const business = businesses.find(b => b.id === value);
+                                                        if (business) {
+                                                            setSearchTerm(business.name);
+                                                        }
+                                                    }} 
+                                                    value={field.value} 
+                                                    disabled={isLoadingBusinesses}
+                                                >
+                                                    <FormControl>
+                                                        <SelectTrigger>
+                                                            <SelectValue placeholder={isLoadingBusinesses ? "Cargando porterías..." : "Selecciona una portería"} />
+                                                        </SelectTrigger>
+                                                    </FormControl>
+                                                    <SelectContent>
+                                                        {filteredBusinesses?.map(b => (
+                                                            <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
+                                                        ))}
+                                                        {filteredBusinesses.length === 0 && !isLoadingBusinesses && (
+                                                            <div className="p-2 text-center text-sm text-muted-foreground">
+                                                                No se encontraron porterías.
+                                                            </div>
+                                                        )}
+                                                    </SelectContent>
+                                                </Select>
+                                                <FormMessage />
+                                            </FormItem>
+                                        )}
+                                    />
+                                    
+                                    <FormField
+                                        control={form.control}
+                                        name="pickupLocation"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormLabel>Origen (Dirección de Recogida)</FormLabel>
                                                 <FormControl>
-                                                    <SelectTrigger>
-                                                        <SelectValue placeholder={isLoadingBusinesses ? "Cargando porterías..." : "Selecciona una portería"} />
-                                                    </SelectTrigger>
+                                                    <Input placeholder="La dirección de la portería se llenará aquí..." {...field} />
                                                 </FormControl>
-                                                <SelectContent>
-                                                    {filteredBusinesses?.map(b => (
-                                                        <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
-                                                    ))}
-                                                     {filteredBusinesses.length === 0 && !isLoadingBusinesses && (
-                                                        <div className="p-2 text-center text-sm text-muted-foreground">
-                                                            No se encontraron porterías.
-                                                        </div>
-                                                    )}
-                                                </SelectContent>
-                                            </Select>
-                                            <FormMessage />
-                                        </FormItem>
-                                    )}
-                                />
-                                
-                                <FormField
-                                    control={form.control}
-                                    name="pickupLocation"
-                                    render={({ field }) => (
-                                        <FormItem>
-                                            <FormLabel>Origen (Dirección de Recogida)</FormLabel>
-                                            <FormControl>
-                                                <Input placeholder="La dirección de la portería se llenará aquí..." {...field} />
-                                            </FormControl>
-                                            <FormMessage />
-                                        </FormItem>
-                                    )}
-                                />
+                                                <FormMessage />
+                                            </FormItem>
+                                        )}
+                                    />
 
-                                <FormField
-                                    control={form.control}
-                                    name="paymentMethod"
-                                    render={({ field }) => (
-                                        <FormItem>
-                                            <FormLabel>Método de Pago</FormLabel>
-                                            <Select onValueChange={field.onChange} value={field.value}>
-                                                <FormControl>
-                                                    <SelectTrigger>
-                                                        <SelectValue placeholder="Selecciona un método de pago" />
-                                                    </SelectTrigger>
-                                                </FormControl>
-                                                <SelectContent>
-                                                    <SelectItem value="Efectivo">Efectivo</SelectItem>
-                                                    <SelectItem value="Transferencia">Transferencia</SelectItem>
-                                                    <SelectItem value="Corporativo">Corporativo</SelectItem>
-                                                </SelectContent>
-                                            </Select>
-                                            <FormMessage />
-                                        </FormItem>
-                                    )}
-                                />
+                                    <FormField
+                                        control={form.control}
+                                        name="paymentMethod"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormLabel>Método de Pago</FormLabel>
+                                                <Select onValueChange={field.onChange} value={field.value}>
+                                                    <FormControl>
+                                                        <SelectTrigger>
+                                                            <SelectValue placeholder="Selecciona un método de pago" />
+                                                        </SelectTrigger>
+                                                    </FormControl>
+                                                    <SelectContent>
+                                                        <SelectItem value="Efectivo">Efectivo</SelectItem>
+                                                        <SelectItem value="Transferencia">Transferencia</SelectItem>
+                                                        <SelectItem value="Corporativo">Corporativo</SelectItem>
+                                                    </SelectContent>
+                                                </Select>
+                                                <FormMessage />
+                                            </FormItem>
+                                        )}
+                                    />
 
-                                <Button type="submit" className="w-full" disabled={isSending || !selectedBusinessId}>
-                                    {isSending ? (
-                                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                    ) : (
-                                        <Send className="mr-2 h-4 w-4" />
-                                    )}
-                                    Solicitar Servicio
-                                </Button>
-                            </form>
-                        </Form>
-                    </CardContent>
-                </Card>
-                <Card className="flex flex-col">
-                    <CardHeader>
-                        <CardTitle>Actividad Reciente</CardTitle>
-                        <CardDescription>Resumen de las últimas solicitudes de la plataforma.</CardDescription>
-                    </CardHeader>
-                    <CardContent className="flex-1 flex flex-col overflow-hidden">
-                        <RecentActivity />
-                    </CardContent>
-                </Card>
+                                    <Button type="submit" className="w-full" disabled={isSending || !selectedBusinessId}>
+                                        {isSending ? (
+                                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                        ) : (
+                                            <Send className="mr-2 h-4 w-4" />
+                                        )}
+                                        Solicitar Servicio
+                                    </Button>
+                                </form>
+                            </Form>
+                        </CardContent>
+                    </Card>
+                    <Card className="flex flex-col">
+                        <CardHeader>
+                            <CardTitle>Actividad Reciente</CardTitle>
+                            <CardDescription>Resumen de las últimas solicitudes de la plataforma.</CardDescription>
+                        </CardHeader>
+                        <CardContent className="flex-1 flex flex-col overflow-hidden">
+                            <RecentActivity onOpenChat={openChat} />
+                        </CardContent>
+                    </Card>
+                </div>
             </div>
+
+            {chattingServiceId && (
+                <div className="absolute inset-0 z-50 flex h-full w-full flex-col bg-background animate-in slide-in-from-right-full duration-300 border-l shadow-2xl">
+                    <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center border-b bg-card px-4">
+                        <Button variant="ghost" size="icon" onClick={() => setChattingServiceId(null)}>
+                            <ArrowLeft className="h-5 w-5" />
+                        </Button>
+                        <div className="flex-1 text-center">
+                            <h1 className="text-lg font-semibold">Chat Admin-Conductor</h1>
+                            {selectedService && (
+                                <p className="text-xs text-muted-foreground truncate">
+                                    Conductor: {selectedService.driverName} ({selectedService.driverVehiclePlate})
+                                </p>
+                            )}
+                        </div>
+                        <div className="w-9" /> {/* Spacer */}
+                    </header>
+                    <div className="flex-1 overflow-hidden">
+                        <ChatWindow taxiRequestId={chattingServiceId} currentUserType="admin" />
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
@@ -16,13 +17,13 @@ type ChatMessage = {
   id: string;
   text: string;
   senderId: string;
-  senderType: 'driver' | 'business';
+  senderType: 'driver' | 'business' | 'admin';
   timestamp: any; // Firestore Timestamp
 };
 
 interface ChatWindowProps {
   taxiRequestId: string;
-  currentUserType: 'driver' | 'business';
+  currentUserType: 'driver' | 'business' | 'admin';
 }
 
 export function ChatWindow({ taxiRequestId, currentUserType }: ChatWindowProps) {
@@ -77,8 +78,13 @@ export function ChatWindow({ taxiRequestId, currentUserType }: ChatWindowProps) 
     setNewMessage('');
   };
 
-  const getFallback = (senderType: 'driver' | 'business') => {
-    return senderType === 'driver' ? 'C' : 'P' // C for Conductor, P for Porteria
+  const getFallback = (senderType: 'driver' | 'business' | 'admin') => {
+    switch (senderType) {
+        case 'driver': return 'C';
+        case 'business': return 'P';
+        case 'admin': return 'A';
+        default: return '?';
+    }
   }
 
   if (isLoading) {
