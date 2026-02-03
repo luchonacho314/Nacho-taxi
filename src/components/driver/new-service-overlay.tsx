@@ -180,7 +180,6 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
             <CardContent className="space-y-4">
                 <div><p className="font-semibold">{service.pickupLocation}</p><p className="text-sm text-muted-foreground">{service.businessName}</p></div>
                 
-                {/* Solo mostrar navegación si el conductor está de camino (status === 'accepted') */}
                 {service.status === 'accepted' && (
                     <div className="pt-2 grid grid-cols-2 gap-2">
                         <Button variant="outline" onClick={() => openNavigation('waze')}>Waze</Button>
@@ -209,7 +208,7 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
                                     onClick={() => onUpdateStatus(service.id, 'cancelled')}
                                 >
                                     <XCircle className="mr-2 h-4 w-4" />
-                                    CANCELAR POR NO SHOW
+                                    CANCELAR
                                 </Button>
                             )}
                         </div>
