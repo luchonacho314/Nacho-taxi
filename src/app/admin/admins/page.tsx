@@ -1,7 +1,6 @@
-
 "use client";
 
-import { useFirestore, useAuth, setDocumentNonBlocking, useCollection, useMemoFirebase, deleteDocumentNonBlocking } from '@/firebase';
+import { useFirestore, useAuth, setDocumentNonBlocking, useCollection, useMemoFirebase, deleteDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase';
 import { collection, doc } from 'firebase/firestore';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { Loader2, Trash, UserPlus } from 'lucide-react';
@@ -17,6 +16,8 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { Badge } from "@/components/ui/badge";
 
 
 const createAdminSchema = z.object({
@@ -73,8 +74,6 @@ export default function AdminsPage() {
         setIsDeleting(true);
         const adminDocRef = doc(firestore, 'admins', adminToDelete.id);
         
-        // This only deletes the Firestore record, not the Firebase Auth user.
-        // A robust solution uses a Cloud Function to delete the auth user.
         deleteDocumentNonBlocking(adminDocRef);
 
         toast({
@@ -85,6 +84,26 @@ export default function AdminsPage() {
         setAdminToDelete(null);
         setIsDeleting(false);
     };
+
+    const handleStatusToggle = (admin: any, active: boolean) => {
+        if (!firestore) return;
+        if (admin.id === currentUser?.uid) {
+            toast({
+                variant: 'destructive',
+                title: 'Acción no permitida',
+                description: 'No puedes desactivar tu propia cuenta de administrador.',
+            });
+            return;
+        }
+
+        const adminDocRef = doc(firestore, 'admins', admin.id);
+        updateDocumentNonBlocking(adminDocRef, { active });
+
+        toast({
+            title: active ? "Administrador Activado" : "Administrador Desactivado",
+            description: `El acceso para ${admin.name} ha sido ${active ? 'habilitado' : 'restringido'}.`,
+        });
+    };
     
     const handleCreateAdmin = async (values: z.infer<typeof createAdminSchema>) => {
         if (!auth || !firestore) {
@@ -93,9 +112,6 @@ export default function AdminsPage() {
         }
         setIsCreating(true);
         try {
-            // IMPORTANT: Creating a user client-side may sign out the current admin.
-            // This is a limitation of the Firebase Web SDK.
-            // The proper way is using the Admin SDK in a Cloud Function.
             const userCredential = await createUserWithEmailAndPassword(auth, values.email, values.password);
             const user = userCredential.user;
     
@@ -104,6 +120,7 @@ export default function AdminsPage() {
               name: values.name,
               email: values.email.toLowerCase(),
               role: 'admin',
+              active: true,
             };
     
             const adminDocRef = doc(firestore, 'admins', user.uid);
@@ -153,6 +170,7 @@ export default function AdminsPage() {
                                     <TableRow>
                                         <TableHead>Nombre</TableHead>
                                         <TableHead>Email</TableHead>
+                                        <TableHead>Estado</TableHead>
                                         <TableHead className="text-right">Acciones</TableHead>
                                     </TableRow>
                                 </TableHeader>
@@ -161,6 +179,18 @@ export default function AdminsPage() {
                                         <TableRow key={admin.id}>
                                             <TableCell className="font-medium">{admin.name}</TableCell>
                                             <TableCell>{admin.email}</TableCell>
+                                            <TableCell>
+                                                <div className="flex items-center gap-2">
+                                                    <Switch 
+                                                        checked={admin.active !== false} 
+                                                        onCheckedChange={(checked) => handleStatusToggle(admin, checked)}
+                                                        disabled={admin.id === currentUser?.uid}
+                                                    />
+                                                    <Badge variant={admin.active !== false ? "secondary" : "destructive"}>
+                                                        {admin.active !== false ? "Activo" : "Inactivo"}
+                                                    </Badge>
+                                                </div>
+                                            </TableCell>
                                             <TableCell className="text-right">
                                                 <Button variant="ghost" size="icon" onClick={() => handleDeleteClick(admin)} disabled={admin.id === currentUser?.uid}>
                                                     <Trash className="h-4 w-4 text-destructive" />
@@ -249,5 +279,3 @@ export default function AdminsPage() {
         </div>
     );
 }
-
-    
