@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useFirestore, useAuth, setDocumentNonBlocking, useCollection, useMemoFirebase, deleteDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase';
@@ -128,7 +129,7 @@ export default function AdminsPage() {
     
             toast({
                 title: "Administrador Creado",
-                description: `El administrador "${values.name}" ha sido creado. Es posible que debas volver a iniciar sesión.`,
+                description: `El administrador "${values.name}" ha sido creado.`,
             });
     
             createForm.reset();
@@ -260,7 +261,7 @@ export default function AdminsPage() {
                     <AlertDialogHeader>
                         <AlertDialogTitle>¿Estás seguro?</AlertDialogTitle>
                         <AlertDialogDescription>
-                            Esta acción eliminará al usuario de la lista de administradores, pero no eliminará su cuenta de autenticación.
+                            Esta acción eliminará al usuario de la lista de administradores permanentemente.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>

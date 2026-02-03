@@ -50,7 +50,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     setIsDarkMode(isDark);
   }, []);
 
-  // Redirección segura fuera del renderizado para evitar errores de React
+  // Redirección segura fuera del renderizado
   useEffect(() => {
     if (!isUserLoading && !isLoadingAdmin) {
       if (!user || !adminData) {
@@ -59,7 +59,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     }
   }, [user, adminData, isUserLoading, isLoadingAdmin, router]);
 
-  // Consultas de tiempo real solo si el usuario está confirmado como admin
+  // Consultas de tiempo real solo después de confirmar que es Admin
   useEffect(() => {
     if (!user || !adminData || !firestore) return;
 
@@ -82,6 +82,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         }
       });
       setHasUnread(unreadFound);
+    }, (error) => {
+        console.warn("Consulta Admin silenciada por permisos:", error.message);
     });
 
     return () => unsubscribe();

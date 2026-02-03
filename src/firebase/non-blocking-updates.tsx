@@ -14,28 +14,23 @@ import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
 
 /**
- * Verifica si un valor es un objeto plano (no un Array, ni una fecha, ni un objeto de Firebase)
- */
-function isPlainObject(obj: any) {
-  return Object.prototype.toString.call(obj) === '[object Object]';
-}
-
-/**
  * Elimina recursivamente campos undefined de un objeto para evitar errores de Firestore.
- * Respeta objetos especiales de Firebase (como Timestamps) al verificar si son objetos planos.
+ * Respeta objetos especiales de Firebase (como Timestamps) comprobando si tienen toDate.
  */
 function sanitizeData(data: any): any {
+  if (data === undefined) return null;
   if (Array.isArray(data)) return data.map(sanitizeData);
-  if (!isPlainObject(data)) return data;
-  
-  const sanitized: any = {};
-  Object.keys(data).forEach(key => {
-    const value = data[key];
-    if (value !== undefined) {
-      sanitized[key] = sanitizeData(value);
-    }
-  });
-  return sanitized;
+  if (data !== null && typeof data === 'object' && !data.toDate) {
+    const sanitized: any = {};
+    Object.keys(data).forEach(key => {
+      const value = data[key];
+      if (value !== undefined) {
+        sanitized[key] = sanitizeData(value);
+      }
+    });
+    return sanitized;
+  }
+  return data;
 }
 
 export function setDocumentNonBlocking(docRef: DocumentReference, data: any, options: SetOptions = {}) {

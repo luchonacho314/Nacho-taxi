@@ -49,26 +49,31 @@ export function LoginForm() {
     try {
       const { user } = await signInWithEmailAndPassword(auth, values.email.toLowerCase().trim(), values.password);
 
-      // Verificación de Roles en Paralelo para máxima velocidad
-      const [adminDoc, businessDoc, driverDoc] = await Promise.all([
-        getDoc(doc(firestore, 'admins', user.uid)),
-        getDoc(doc(firestore, 'businesses', user.uid)),
-        getDoc(doc(firestore, 'taxi_drivers', user.uid))
-      ]);
-
+      // Verificación de Roles secuencial para evitar errores de permisos simultáneos
+      const adminDoc = await getDoc(doc(firestore, 'admins', user.uid));
       if (adminDoc.exists()) {
         toast({ title: "Acceso Admin", description: "Cargando panel de control..." });
         router.push("/admin/dashboard");
-      } else if (businessDoc.exists()) {
+        return;
+      }
+
+      const businessDoc = await getDoc(doc(firestore, 'businesses', user.uid));
+      if (businessDoc.exists()) {
         toast({ title: "Acceso Portería", description: "Cargando panel de servicios..." });
         router.push("/business/dashboard");
-      } else if (driverDoc.exists()) {
+        return;
+      }
+
+      const driverDoc = await getDoc(doc(firestore, 'taxi_drivers', user.uid));
+      if (driverDoc.exists()) {
         toast({ title: "Acceso Conductor", description: "Cargando turno..." });
         router.push("/dashboard");
-      } else {
-        toast({ variant: "destructive", title: "Perfil no encontrado", description: "Tu cuenta no tiene un rol asignado." });
-        await auth.signOut();
+        return;
       }
+
+      toast({ variant: "destructive", title: "Perfil no encontrado", description: "Tu cuenta no tiene un rol asignado." });
+      await auth.signOut();
+      
     } catch (error: any) {
       console.error("Login Error:", error);
       toast({ variant: "destructive", title: "Error de Acceso", description: "Credenciales incorrectas o problema de conexión." });
