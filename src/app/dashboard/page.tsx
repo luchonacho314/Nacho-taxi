@@ -4,7 +4,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { MapPin, Loader2, AlertTriangle } from 'lucide-react';
+import { MapPin, Loader2, AlertTriangle, BellOff } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 import { useFirebase, useUser, useFirestore, useDoc, useMemoFirebase, updateDocumentNonBlocking, useCollection, addDocumentNonBlocking } from '@/firebase';
 import { doc, collection, query, where, getDocs, onSnapshot, serverTimestamp, limit, getDoc } from 'firebase/firestore';
@@ -19,7 +19,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from '@/lib/utils';
 import { NewServiceOverlay } from '@/components/driver/new-service-overlay';
 
-// Clave proporcionada por el usuario
+// Clave proporcionada por el usuario (Nota: Si da error 'invalid applicationServerKey', 
+// es porque se requiere la 'Clave pública' de ~87 caracteres de la consola de Firebase)
 const VAPID_KEY = "FYnhKgX1CspSLmBrHd1haZlFfESq7s8ZHStu0nVyyoA";
 
 export default function DashboardPage() {
@@ -113,8 +114,14 @@ export default function DashboardPage() {
 
                     if (permission === 'granted') {
                         const currentVapidKey = (process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY || VAPID_KEY).trim();
-                        console.log('Intentando suscripción FCM con clave:', currentVapidKey);
                         
+                        // Validación de seguridad: si la clave es muy corta, no intentamos el registro
+                        // para evitar el error 'applicationServerKey is not valid' en la consola.
+                        if (currentVapidKey.length < 50) {
+                            console.warn('AVISO: La clave VAPID actual es demasiado corta. Las notificaciones push en segundo plano no funcionarán hasta que configures la "Clave pública" de ~87 caracteres de la consola de Firebase.');
+                            return;
+                        }
+
                         try {
                             const currentToken = await getToken(messaging, { 
                                 vapidKey: currentVapidKey,
@@ -127,11 +134,7 @@ export default function DashboardPage() {
                                 }
                             }
                         } catch (tokenError: any) {
-                            // Capturamos el error sin romper la ejecución
                             console.error('Error al obtener token FCM:', tokenError.message);
-                            if (tokenError.message.includes('applicationServerKey')) {
-                                console.warn('AVISO: La clave proporcionada no es válida para PushManager. Revisa que sea la "Clave pública" en Certificados de inserción web.');
-                            }
                         }
                     }
                 } catch (err) {
@@ -558,9 +561,12 @@ export default function DashboardPage() {
                 </div>
 
                 {!isAudioUnlocked && (
-                    <div className="bg-amber-50 border border-amber-200 p-3 rounded-lg text-xs text-amber-800 flex items-center gap-3">
+                    <div className="bg-amber-50 border border-amber-200 p-3 rounded-lg text-xs text-amber-800 flex items-center gap-3 cursor-pointer" onClick={() => {}}>
                         <AlertTriangle className="h-5 w-5 shrink-0" />
-                        <p>Pulsa en cualquier parte de la pantalla para activar el sonido de las alertas.</p>
+                        <div className="flex-1">
+                            <p className="font-bold">⚠️ Sonido desactivado</p>
+                            <p>Toca aquí para que las alertas de nuevos servicios suenen correctamente.</p>
+                        </div>
                     </div>
                 )}
 
