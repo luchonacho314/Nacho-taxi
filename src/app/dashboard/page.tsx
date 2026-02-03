@@ -19,7 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from '@/lib/utils';
 import { NewServiceOverlay } from '@/components/driver/new-service-overlay';
 
-// Nueva clave VAPID proporcionada por el usuario (Certificado de inserción web correcto)
+// Clave VAPID correcta (Certificado de inserción web P-256)
 const VAPID_KEY = "BOxgrYbtXaOOoNm6J4nGYr_QcrbleJ-qjzflOFYAYuLZu0WC-hzz3BkKK5hyYxegBUDy0GkG9gkb_j2GqNFeY6g";
 
 export default function DashboardPage() {
@@ -70,34 +70,41 @@ export default function DashboardPage() {
     , [transactions]);
 
 
-    // Audio initialization and interaction unlock
+    // Función para desbloquear audio mediante interacción del usuario
+    const handleUnlockAudio = useCallback(() => {
+        if (audioRef.current) {
+            audioRef.current.play()
+                .then(() => {
+                    audioRef.current?.pause();
+                    audioRef.current!.currentTime = 0;
+                    setIsAudioUnlocked(true);
+                    console.log("Audio desbloqueado por interacción del usuario.");
+                })
+                .catch(err => {
+                    console.warn("Fallo al intentar desbloquear audio:", err);
+                    // Si el navegador lanza un error, marcamos como intentado igualmente
+                    setIsAudioUnlocked(true);
+                });
+        }
+    }, []);
+
+
+    // Audio initialization
     useEffect(() => {
         if (typeof window !== 'undefined' && !audioRef.current) {
             audioRef.current = new Audio('/ringtone.mp3');
             audioRef.current.loop = true;
 
-            const unlockAudio = () => {
-                if (audioRef.current) {
-                    audioRef.current.play()
-                        .then(() => {
-                            audioRef.current?.pause();
-                            audioRef.current!.currentTime = 0;
-                            setIsAudioUnlocked(true);
-                            console.log("Audio desbloqueado correctamente.");
-                        })
-                        .catch(err => console.warn("Error al desbloquear audio:", err));
-                }
-            };
-            
-            window.addEventListener('click', unlockAudio, { once: true });
-            window.addEventListener('touchstart', unlockAudio, { once: true });
+            // Escuchar clics globales como respaldo
+            window.addEventListener('click', handleUnlockAudio, { once: true });
+            window.addEventListener('touchstart', handleUnlockAudio, { once: true });
 
             return () => {
-                window.removeEventListener('click', unlockAudio);
-                window.removeEventListener('touchstart', unlockAudio);
+                window.removeEventListener('click', handleUnlockAudio);
+                window.removeEventListener('touchstart', handleUnlockAudio);
             };
         }
-    }, []);
+    }, [handleUnlockAudio]);
 
 
     // Push notifications setup
@@ -112,11 +119,8 @@ export default function DashboardPage() {
                     const permission = await Notification.requestPermission();
 
                     if (permission === 'granted') {
-                        // Usamos la clave proporcionada directamente para mayor seguridad
                         const currentVapidKey = VAPID_KEY.trim();
                         
-                        console.log('Intentando registro FCM con clave:', currentVapidKey);
-
                         try {
                             const currentToken = await getToken(messaging, { 
                                 vapidKey: currentVapidKey,
@@ -128,13 +132,16 @@ export default function DashboardPage() {
                                 if (driverData?.fcmToken !== currentToken) {
                                     updateDocumentNonBlocking(driverDocRef, { fcmToken: currentToken });
                                 }
+                                // Solo mostramos el toast una vez si el token es nuevo o acaba de registrarse
+                                if (!driverData?.fcmToken) {
+                                    toast({
+                                        title: "Notificaciones activadas",
+                                        description: "Recibirás alertas de servicios incluso con la pantalla apagada.",
+                                    });
+                                }
                             }
                         } catch (tokenError: any) {
-                            // Capturamos el error sin romper la ejecución
                             console.error('Error al obtener token FCM:', tokenError.message);
-                            if (tokenError.message.includes('applicationServerKey')) {
-                                console.warn('AVISO: La clave proporcionada sigue siendo rechazada por el navegador. Revisa el formato en la consola de Firebase.');
-                            }
                         }
                     }
                 } catch (err) {
@@ -144,7 +151,7 @@ export default function DashboardPage() {
             
             setupNotifications();
         }
-    }, [user, firebaseApp, driverDocRef, driverData]);
+    }, [user, firebaseApp, driverDocRef, driverData, toast]);
 
     // Foreground message listener
     useEffect(() => {
@@ -153,16 +160,21 @@ export default function DashboardPage() {
           const audio = audioRef.current;
     
           const unsubscribe = onMessage(messaging, (payload) => {
-            console.log("Mensaje en primer plano recibido:", payload);
+            console.log("Notificación en primer plano:", payload);
             if (audio && audio.paused) {
                 audio.currentTime = 0;
-                audio.play().catch(error => console.warn("Fallo al reproducir audio en primer plano:", error));
+                audio.play().catch(error => console.warn("Fallo al reproducir audio:", error));
             }
+            
+            toast({
+                title: payload.notification?.title || "Nueva Notificación",
+                description: payload.notification?.body || "Tienes una actualización de servicio.",
+            });
           });
     
           return () => unsubscribe();
         }
-    }, [audioRef, firebaseApp]);
+    }, [audioRef, firebaseApp, toast]);
 
     // Initial state setup
     useEffect(() => {
@@ -541,11 +553,6 @@ export default function DashboardPage() {
                         <h1 className="text-lg font-semibold font-headline leading-none">{driverData?.licensePlate || '...'}</h1>
                     </div>
                     <div className="flex items-center gap-2">
-                        {!isAudioUnlocked && (
-                            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-amber-100 text-amber-600 animate-pulse">
-                                <AlertTriangle className="h-4 w-4" />
-                            </span>
-                        )}
                         <Button
                             variant={isTurnoActive ? "ghost" : "outline"}
                             size="sm"
@@ -561,8 +568,11 @@ export default function DashboardPage() {
                 </div>
 
                 {!isAudioUnlocked && (
-                    <div className="bg-amber-50 border border-amber-200 p-3 rounded-lg text-xs text-amber-800 flex items-center gap-3 cursor-pointer" onClick={() => {}}>
-                        <AlertTriangle className="h-5 w-5 shrink-0" />
+                    <div 
+                        className="bg-amber-50 border border-amber-200 p-3 rounded-lg text-xs text-amber-800 flex items-center gap-3 cursor-pointer hover:bg-amber-100 transition-colors shadow-sm" 
+                        onClick={handleUnlockAudio}
+                    >
+                        <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600" />
                         <div className="flex-1">
                             <p className="font-bold">⚠️ Sonido desactivado</p>
                             <p>Toca aquí para que las alertas de nuevos servicios suenen correctamente.</p>
