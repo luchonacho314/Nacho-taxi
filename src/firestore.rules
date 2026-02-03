@@ -18,7 +18,8 @@ service cloud.firestore {
     }
 
     // --- Profile/Role Collection Rules ---
-    // Permitimos lectura a cualquier autenticado para que el login pueda descubrir el rol
+    // IMPORTANTE: Permitimos lectura a cualquier autenticado para que el login y los layouts 
+    // puedan descubrir el rol del usuario sin disparar errores de permisos.
     match /admins/{userId} {
       allow read: if isAuth();
       allow write: if isAdmin();
@@ -64,7 +65,6 @@ service cloud.firestore {
         isAdmin()
       );
       
-      // Consultas filtradas por rol
       allow read: if isAdmin() ||
                    (isAuth() && resource.data.businessId == request.auth.uid) ||
                    (isDriver() && resource.data.driverId == request.auth.uid) ||

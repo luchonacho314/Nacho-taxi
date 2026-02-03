@@ -60,44 +60,44 @@ export function LoginForm() {
 
     try {
       // 1. Intentar inicio de sesión
-      const userCredential = await signInWithEmailAndPassword(auth, values.email.toLowerCase(), values.password);
+      const userCredential = await signInWithEmailAndPassword(auth, values.email.toLowerCase().trim(), values.password);
       const user = userCredential.user;
 
-      // 2. Comprobar roles secuencialmente
+      // 2. Comprobar roles secuencialmente para descubrir destino
       
-      // Comprobar Admin
+      // Admin
       const adminSnap = await getDoc(doc(firestore, 'admins', user.uid));
       if (adminSnap.exists()) {
           router.push("/admin/dashboard");
           return;
       }
 
-      // Comprobar Portería
+      // Portería
       const businessSnap = await getDoc(doc(firestore, 'businesses', user.uid));
       if (businessSnap.exists()) {
           router.push("/business/dashboard");
           return;
       }
       
-      // Comprobar Conductor
+      // Conductor
       const driverSnap = await getDoc(doc(firestore, 'taxi_drivers', user.uid));
       if (driverSnap.exists()) {
           router.push("/dashboard");
           return;
       }
 
-      // Si no hay perfil, error de asignación
+      // Si no hay perfil, error
       toast({
           variant: "destructive",
           title: "Acceso Denegado",
-          description: "Tu cuenta no tiene un rol asignado. Contacta a soporte.",
+          description: "Tu cuenta no tiene un rol asignado o no ha sido activada.",
       });
       await auth.signOut();
 
     } catch (error: any) {
       console.error("Login Error:", error);
       let errorMessage = "Credenciales inválidas o error de conexión.";
-      if (error.code === 'auth/invalid-credential') {
+      if (error.code === 'auth/invalid-credential' || error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password') {
           errorMessage = "Correo o contraseña incorrectos.";
       }
       toast({

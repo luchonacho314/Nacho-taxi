@@ -15,9 +15,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Button } from '@/components/ui/button';
-import { useUser, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
+import { useUser, useFirestore, useDoc, useMemoFirebase, useAuth } from '@/firebase';
 import { collection, query, where, onSnapshot, doc } from 'firebase/firestore';
-
 
 const menuItems = [
   { href: '/admin/dashboard', label: 'Panel', icon: Home },
@@ -41,6 +40,7 @@ export default function AdminLayout({
   const [isDarkMode, setIsDarkMode] = useState(false);
   const { user, isUserLoading } = useUser();
   const firestore = useFirestore();
+  const auth = useAuth();
   const [hasUnread, setHasUnread] = useState(false);
   const lastMessageTimestamps = useRef<Record<string, any>>({});
 
@@ -117,7 +117,7 @@ export default function AdminLayout({
       )
   }
 
-  // Si no hay sesión o no es admin, redirigir
+  // Redirección si no es admin, pero solo después de que cargue todo
   if (!user || !adminData) {
       router.replace('/login');
       return null;
@@ -159,7 +159,7 @@ export default function AdminLayout({
                                 <span>{isDarkMode ? 'Modo Claro' : 'Modo Oscuro'}</span>
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
-                            <DropdownMenuItem onClick={() => useAuth().signOut()}>
+                            <DropdownMenuItem onClick={() => auth.signOut()}>
                                 <LogOut className="mr-2 h-4 w-4" />
                                 <span>Cerrar Sesión</span>
                             </DropdownMenuItem>
@@ -204,7 +204,7 @@ export default function AdminLayout({
                         {isDarkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
                         <span>Modo {isDarkMode ? 'Claro' : 'Oscuro'}</span>
                     </Button>
-                    <Button onClick={() => useAuth().signOut()} variant="ghost" className="w-full justify-start gap-3">
+                    <Button onClick={() => auth.signOut()} variant="ghost" className="w-full justify-start gap-3">
                         <LogOut className="h-4 w-4" />
                         <span>Cerrar Sesión</span>
                     </Button>
