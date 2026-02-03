@@ -57,10 +57,17 @@ const getStatusText = (status: string) => {
 // Helper to safely convert Firestore Timestamp or other date formats to Date
 const safeToDate = (ts: any) => {
     if (!ts) return null;
-    if (typeof ts.toDate === 'function') return ts.toDate();
-    if (ts instanceof Date) return ts;
-    if (ts.seconds) return new Date(ts.seconds * 1000);
-    return new Date(ts);
+    let date: Date;
+    if (typeof ts.toDate === 'function') {
+        date = ts.toDate();
+    } else if (ts instanceof Date) {
+        date = ts;
+    } else if (ts && typeof ts.seconds === 'number') {
+        date = new Date(ts.seconds * 1000);
+    } else {
+        date = new Date(ts);
+    }
+    return isNaN(date.getTime()) ? null : date;
 };
 
 export default function HistorialPage() {
