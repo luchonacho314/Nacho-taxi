@@ -43,7 +43,7 @@ export default function BusinessLayout({
   const businessDocRef = useMemoFirebase(() => (user && firestore) ? doc(firestore, 'businesses', user.uid) : null, [firestore, user]);
   const { data: businessData, isLoading: isBusinessLoading } = useDoc(businessDocRef);
 
-  // Redirección segura
+  // Redirección segura mediante efecto para Portería
   useEffect(() => {
     if (!isUserLoading && !isBusinessLoading) {
       if (!user || !businessData) {
@@ -58,7 +58,7 @@ export default function BusinessLayout({
     }
   }, []);
 
-  // Notificaciones en tiempo real solo si hay usuario confirmado
+  // Monitor de mensajes exclusivo para Portería confirmada
   useEffect(() => {
     if (!firestore || !user || !businessData) return;
 
@@ -84,7 +84,7 @@ export default function BusinessLayout({
         }
       });
     }, (error) => {
-        console.warn("Monitor de mensajes Portería pausado.");
+        console.warn("Monitor de Portería en espera de estabilidad.");
     });
 
     return () => unsubscribe();
@@ -95,7 +95,7 @@ export default function BusinessLayout({
       <div className="flex h-screen w-full items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-4">
             <Loader2 className="h-10 w-10 animate-spin text-primary" />
-            <p className="text-sm font-medium animate-pulse">Verificando cuenta...</p>
+            <p className="text-sm font-medium animate-pulse">Cargando Portería...</p>
         </div>
       </div>
     );

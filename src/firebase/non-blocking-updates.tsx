@@ -14,15 +14,14 @@ import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
 
 /**
- * Limpia los datos para Firestore eliminando valores 'undefined'.
- * A diferencia de versiones anteriores, elimina la LLAVE completa si el valor es undefined,
- * lo cual es vital para updateDoc().
+ * Limpia los datos para Firestore eliminando valores 'undefined' de forma recursiva.
+ * Es vital para evitar el error "Unsupported field value: undefined".
  */
 function sanitizeData(data: any): any {
   if (data === undefined) return undefined;
   if (data === null) return null;
   
-  // Respetar objetos de Firebase (Timestamps / Fechas)
+  // Respetar objetos especiales de Firebase (Timestamps / Fechas)
   if (data instanceof Date || (data && typeof data.toDate === 'function')) {
     return data;
   }
@@ -71,8 +70,8 @@ export function addDocumentNonBlocking(colRef: CollectionReference, data: any) {
 
 export function updateDocumentNonBlocking(docRef: DocumentReference, data: any) {
   const cleanData = sanitizeData(data);
-  // Si después de limpiar no quedan datos, no intentamos actualizar
-  if (Object.keys(cleanData).length === 0) return;
+  // Si después de limpiar no quedan datos útiles, cancelamos la operación
+  if (!cleanData || Object.keys(cleanData).length === 0) return;
 
   updateDoc(docRef, cleanData).catch(error => {
     errorEmitter.emit('permission-error', new FirestorePermissionError({

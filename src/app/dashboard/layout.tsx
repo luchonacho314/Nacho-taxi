@@ -43,7 +43,7 @@ export default function DashboardLayout({
   const driverDocRef = useMemoFirebase(() => (user && firestore) ? doc(firestore, 'taxi_drivers', user.uid) : null, [firestore, user]);
   const { data: driverData, isLoading: isDriverLoading } = useDoc(driverDocRef);
 
-  // Redirección Segura mediante efecto
+  // Redirección segura mediante efecto para Conductor
   useEffect(() => {
     if (!isUserLoading && !isDriverLoading) {
       if (!user || !driverData) {
@@ -58,7 +58,7 @@ export default function DashboardLayout({
     }
   }, []);
 
-  // Monitor de Mensajes seguro
+  // Monitor de mensajes exclusivo para Conductor confirmado
   useEffect(() => {
     if (!user || !firestore || !driverData) return;
 
@@ -86,7 +86,7 @@ export default function DashboardLayout({
         }
       });
     }, (error) => {
-        console.warn("Monitor de mensajes Conductor pausado.");
+        console.warn("Monitor de Conductor en espera de estabilidad.");
     });
 
     return () => unsubscribe();
@@ -97,7 +97,7 @@ export default function DashboardLayout({
       <div className="flex h-screen w-full items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-4">
             <Loader2 className="h-10 w-10 animate-spin text-primary" />
-            <p className="text-sm font-medium animate-pulse">Iniciando sesión...</p>
+            <p className="text-sm font-medium animate-pulse">Iniciando Conductor...</p>
         </div>
       </div>
     );

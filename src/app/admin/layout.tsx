@@ -44,7 +44,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const adminDocRef = useMemoFirebase(() => (user && firestore) ? doc(firestore, 'admins', user.uid) : null, [firestore, user]);
   const { data: adminData, isLoading: isAdminLoading } = useDoc(adminDocRef);
 
-  // Redirección segura fuera del renderizado
+  // Redirección segura mediante efecto para evitar errores de renderizado
   useEffect(() => {
     if (!isUserLoading && !isAdminLoading) {
       if (!user || !adminData) {
@@ -59,7 +59,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     setIsDarkMode(isDark);
   }, []);
 
-  // Notificaciones en tiempo real solo si está confirmado como admin
+  // Notificaciones Admin solo tras confirmar identidad
   useEffect(() => {
     if (!firestore || !adminData || !user) return;
 
@@ -83,7 +83,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       });
       setHasUnread(unreadFound);
     }, (error) => {
-        console.warn("Monitor de mensajes Admin pausado.");
+        console.warn("Monitor Admin en espera de permisos estables.");
     });
 
     return () => unsubscribe();
@@ -103,13 +103,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       <div className="flex h-screen w-full items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-4">
             <Loader2 className="h-10 w-10 animate-spin text-primary" />
-            <p className="text-sm font-medium animate-pulse">Verificando credenciales...</p>
+            <p className="text-sm font-medium animate-pulse">Accediendo al Panel...</p>
         </div>
       </div>
     );
   }
 
-  // No renderizar si no hay datos para evitar parpadeos
+  // Prevenir renderizado de contenido protegido si no hay sesión confirmada
   if (!user || !adminData) return null;
 
   return (

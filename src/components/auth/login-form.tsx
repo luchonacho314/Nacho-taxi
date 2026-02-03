@@ -50,8 +50,7 @@ export function LoginForm() {
       const emailFormatted = values.email.toLowerCase().trim();
       const { user } = await signInWithEmailAndPassword(auth, emailFormatted, values.password);
 
-      // Verificación secuencial de roles para evitar fallos de Promise.all
-      // Intentamos encontrar al usuario en las 3 categorías
+      // Verificación secuencial de roles garantizada
       const adminSnap = await getDoc(doc(firestore, 'admins', user.uid));
       if (adminSnap.exists()) {
         router.replace("/admin/dashboard");
@@ -72,15 +71,17 @@ export function LoginForm() {
 
       toast({ 
         variant: "destructive", 
-        title: "Perfil no encontrado", 
-        description: "Tu cuenta existe pero no tiene un rol asignado. Contacta al administrador." 
+        title: "Perfil incompleto", 
+        description: "Tu cuenta existe pero no tiene un rol asignado. Contacta al soporte." 
       });
       
     } catch (error: any) {
       console.error("Login Error:", error);
-      let message = "Credenciales incorrectas.";
+      let message = "No se pudo iniciar sesión.";
       if (error.code === 'auth/invalid-credential' || error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password') {
         message = "El correo o la contraseña son incorrectos.";
+      } else if (error.code === 'permission-denied') {
+        message = "Error de permisos en la base de datos. Reintenta en un momento.";
       }
       toast({ variant: "destructive", title: "Error de Acceso", description: message });
     } finally {
@@ -95,7 +96,7 @@ export function LoginForm() {
             <span className="font-logo text-xl font-bold leading-none text-center">Nacho<br/>taxi</span>
         </div>
         <CardTitle className="text-2xl font-bold font-headline">Iniciar Sesión</CardTitle>
-        <CardDescription>Ingresa para gestionar tus servicios.</CardDescription>
+        <CardDescription>Accede a tu panel de control.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
         <Form {...form}>
@@ -106,7 +107,7 @@ export function LoginForm() {
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Correo electrónico</FormLabel>
-                  <FormControl><Input placeholder="usuario@ejemplo.com" {...field} /></FormControl>
+                  <FormControl><Input placeholder="tu@correo.com" {...field} /></FormControl>
                   <FormMessage />
                 </FormItem>
               )}
@@ -130,7 +131,7 @@ export function LoginForm() {
 
         <div className="text-center pt-2">
             <p className="text-sm text-muted-foreground">
-              ¿No tienes cuenta? <Link href="/register" className="font-bold text-primary hover:underline">Regístrate aquí</Link>
+              ¿Eres nuevo? <Link href="/register" className="font-bold text-primary hover:underline">Crea tu cuenta aquí</Link>
             </p>
         </div>
       </CardContent>
