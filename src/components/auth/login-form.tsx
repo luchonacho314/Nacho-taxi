@@ -52,68 +52,57 @@ export function LoginForm() {
         toast({
             variant: "destructive",
             title: "Error de inicialización",
-            description: "Los servicios de autenticación no están listos. Por favor, recarga la página e intenta de nuevo.",
+            description: "Los servicios de Firebase no están listos. Recarga e intenta de nuevo.",
         });
         setIsSubmitting(false);
         return;
     }
 
-    const email = values.email.toLowerCase();
-    const password = values.password;
-
     try {
-      // 1. Sign in the user
-      const userCredential = await signInWithEmailAndPassword(auth, email, password);
+      // 1. Intentar inicio de sesión
+      const userCredential = await signInWithEmailAndPassword(auth, values.email.toLowerCase(), values.password);
       const user = userCredential.user;
 
-      // 2. IMPORT: Force refresh the token to ensure Firestore rules see the latest auth state.
-      await user.getIdToken(true);
-
-      // 3. Check for roles sequentially after confirming auth state.
+      // 2. Comprobar roles secuencialmente
       
-      // Check for Admin
-      const adminRef = doc(firestore, 'admins', user.uid);
-      const adminSnap = await getDoc(adminRef);
+      // Comprobar Admin
+      const adminSnap = await getDoc(doc(firestore, 'admins', user.uid));
       if (adminSnap.exists()) {
-          router.push("/admin");
+          router.push("/admin/dashboard");
           return;
       }
 
-      // Check for Business
-      const businessRef = doc(firestore, 'businesses', user.uid);
-      const businessSnap = await getDoc(businessRef);
+      // Comprobar Portería
+      const businessSnap = await getDoc(doc(firestore, 'businesses', user.uid));
       if (businessSnap.exists()) {
-          router.push("/business");
+          router.push("/business/dashboard");
           return;
       }
       
-      // Check for Driver
-      const driverRef = doc(firestore, 'taxi_drivers', user.uid);
-      const driverSnap = await getDoc(driverRef);
+      // Comprobar Conductor
+      const driverSnap = await getDoc(doc(firestore, 'taxi_drivers', user.uid));
       if (driverSnap.exists()) {
           router.push("/dashboard");
           return;
       }
 
-      // If no role document is found, it's an error.
+      // Si no hay perfil, error de asignación
       toast({
           variant: "destructive",
-          title: "Error de Rol",
-          description: "No se ha asignado un rol a tu cuenta. Contacta a soporte.",
+          title: "Acceso Denegado",
+          description: "Tu cuenta no tiene un rol asignado. Contacta a soporte.",
       });
       await auth.signOut();
 
     } catch (error: any) {
-      let errorMessage = "Ocurrió un error inesperado. Por favor, inténtalo de nuevo.";
-      if (error.code === 'auth/invalid-credential' || error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password') {
-          errorMessage = "Las credenciales son inválidas. Revisa tu correo y contraseña.";
-      } else {
-          console.error("Login Error:", error);
+      console.error("Login Error:", error);
+      let errorMessage = "Credenciales inválidas o error de conexión.";
+      if (error.code === 'auth/invalid-credential') {
+          errorMessage = "Correo o contraseña incorrectos.";
       }
-      
       toast({
         variant: "destructive",
-        title: "Error de inicio de sesión",
+        title: "Error",
         description: errorMessage,
       });
     } finally {
@@ -128,7 +117,7 @@ export function LoginForm() {
             <span className="font-logo text-2xl font-bold leading-none text-center">Nacho<br/>taxi</span>
         </div>
         <CardTitle className="text-2xl font-bold font-headline">Iniciar Sesión</CardTitle>
-        <CardDescription>Usa tu correo para acceder a tu panel.</CardDescription>
+        <CardDescription>Accede a tu panel de control.</CardDescription>
       </CardHeader>
       <CardContent>
         <Form {...form}>
@@ -160,14 +149,14 @@ export function LoginForm() {
               )}
             />
             <Button type="submit" className="w-full !mt-8 text-lg font-semibold py-6" disabled={isSubmitting}>
-              {isSubmitting ? <Loader2 className="mr-2 h-6 w-6 animate-spin" /> : 'Iniciar Sesión'}
+              {isSubmitting ? <Loader2 className="mr-2 h-6 w-6 animate-spin" /> : 'Entrar'}
             </Button>
           </form>
         </Form>
         <p className="mt-6 text-center text-sm text-muted-foreground">
-          ¿No tienes una cuenta?{' '}
+          ¿No tienes cuenta?{' '}
           <Link href="/register" className="font-semibold text-primary hover:underline">
-            Crear cuenta
+            Regístrate aquí
           </Link>
         </p>
       </CardContent>

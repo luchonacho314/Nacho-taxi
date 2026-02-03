@@ -2,8 +2,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useUser, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
-import { usePathname, redirect } from 'next/navigation';
+import { useUser, useFirestore, useDoc, useMemoFirebase, useAuth } from '@/firebase';
+import { usePathname, useRouter } from 'next/navigation';
 import { collection, query, where, onSnapshot, doc } from 'firebase/firestore';
 import { Building, CreditCard, Home, LogOut, Menu, Moon, Sun, User, Loader2, MessageSquare, History } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -31,8 +31,10 @@ export default function BusinessLayout({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   const { user, isUserLoading } = useUser();
   const firestore = useFirestore();
+  const auth = useAuth();
   const [hasUnread, setHasUnread] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const lastMessageTimestamps = useRef<Record<string, any>>({});
@@ -46,7 +48,6 @@ export default function BusinessLayout({
   useEffect(() => {
     if (typeof window !== 'undefined') {
         audioRef.current = new Audio('/ping.mp3');
-        audioRef.current.loop = false;
     }
   }, []);
 
@@ -64,78 +65,43 @@ export default function BusinessLayout({
       const previousServices = servicesRef.current;
 
       if (previousServices && previousServices.length > 0) {
-          const newlyAcceptedService = currentServices.find(current => {
-              const previous = previousServices.find(p => p.id === current.id);
-              return previous && previous.status === 'pending' && current.status === 'accepted';
+          const newlyAccepted = currentServices.find(curr => {
+              const prev = previousServices.find(p => p.id === curr.id);
+              return prev && prev.status === 'pending' && curr.status === 'accepted';
           });
-
-          if (newlyAcceptedService) {
-              if (!pathname.includes('/business/messages')) {
-                 setHasUnread(true);
-                 audioRef.current?.play().catch(e => console.warn("Alert sound failed", e));
-              }
+          if (newlyAccepted && !pathname.includes('/business/messages')) {
+              setHasUnread(true);
+              audioRef.current?.play().catch(() => {});
           }
       }
       
       snapshot.docChanges().forEach((change) => {
-        if (change.type === 'added' || change.type === 'modified') {
-          const service = change.doc.data();
-          const serviceId = change.doc.id;
-
-          if (service.lastMessage && service.lastMessage.senderId !== user.uid) {
-            const lastKnownTimestamp = lastMessageTimestamps.current[serviceId];
-            const newTimestamp = service.lastMessage.timestamp;
-
-            if (newTimestamp && (!lastKnownTimestamp || newTimestamp.toMillis() > lastKnownTimestamp.toMillis())) {
-              if (!pathname.includes('/business/messages')) {
-                 setHasUnread(true);
-                 audioRef.current?.play().catch(e => console.warn("Chat sound failed", e));
-              }
+        const service = change.doc.data();
+        if (service.lastMessage && service.lastMessage.senderId !== user.uid) {
+            const lastTime = lastMessageTimestamps.current[change.doc.id];
+            const newTime = service.lastMessage.timestamp;
+            if (newTime && (!lastTime || newTime.toMillis() > lastTime.toMillis())) {
+                if (!pathname.includes('/business/messages')) {
+                    setHasUnread(true);
+                    audioRef.current?.play().catch(() => {});
+                }
             }
-          }
-          if (service.lastMessage?.timestamp) {
-            lastMessageTimestamps.current[serviceId] = service.lastMessage.timestamp;
-          }
+            lastMessageTimestamps.current[change.doc.id] = newTime;
         }
       });
-      
       servicesRef.current = currentServices;
-    }, (error) => {
-        console.warn("Restricted read on taxi_requests for business:", error.message);
-    });
+    }, (e) => console.warn(e.message));
 
     return () => unsubscribe();
   }, [user, firestore, isUserLoading, pathname, businessData]);
 
   useEffect(() => {
-      if (pathname.includes('/business/messages')) {
-          setHasUnread(false);
-      }
-  }, [pathname]);
-
-  useEffect(() => {
     const isDark = localStorage.getItem('darkMode') === 'true';
-    if (isDark) {
-        document.documentElement.classList.add('dark');
-    }
+    if (isDark) document.documentElement.classList.add('dark');
     setIsDarkMode(isDark);
   }, []);
 
-  const toggleDarkMode = useCallback(() => {
-    setIsDarkMode(prev => {
-        const newIsDark = !prev;
-        if (newIsDark) {
-            document.documentElement.classList.add('dark');
-            localStorage.setItem('darkMode', 'true');
-        } else {
-            document.documentElement.classList.remove('dark');
-            localStorage.setItem('darkMode', 'false');
-        }
-        return newIsDark;
-    });
-  }, []);
-
-  if (isUserLoading) {
+  if (isUserLoading || isLoadingBusiness) {
       return (
         <div className="flex h-screen w-full items-center justify-center">
             <Loader2 className="h-8 w-8 animate-spin" />
@@ -143,67 +109,53 @@ export default function BusinessLayout({
       )
   }
 
-  if (!user) {
-      redirect('/login');
-  }
-
-  if (!isLoadingBusiness && !businessData) {
-      redirect('/login');
+  if (!user || !businessData) {
+      router.replace('/login');
+      return null;
   }
 
   return (
      <>
-        <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between border-b bg-background px-4 sm:px-6 md:hidden">
+        <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between border-b bg-background px-4 md:hidden">
             <div className="flex items-center gap-3">
-                <Link href="/business/dashboard" className="flex items-center gap-3 font-semibold">
-                    <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-foreground bg-muted">
-                        <span className="font-logo text-[10px] font-bold leading-none text-center">Nacho<br/>taxi</span>
-                    </div>
-                    <h1 className="text-lg font-semibold font-headline">PORTERÍA</h1>
-                </Link>
+                <div className="relative flex h-9 w-9 items-center justify-center rounded-full border-2 border-foreground bg-muted">
+                    <span className="font-logo text-[10px] font-bold leading-none text-center">Nacho<br/>taxi</span>
+                </div>
+                <h1 className="text-lg font-semibold font-headline">PORTERÍA</h1>
             </div>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                   <Button variant="ghost" size="icon" className="relative">
-                  <Menu className="h-5 w-5" />
-                  {hasUnread && <span className="absolute top-1 right-1 flex h-2 w-2 rounded-full bg-primary animate-pulse" />}
-                  <span className="sr-only">Abrir menú</span>
+                    <Menu className="h-5 w-5" />
+                    {hasUnread && <span className="absolute top-1 right-1 flex h-2 w-2 rounded-full bg-primary animate-pulse" />}
                   </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                   {menuItems.map((item) => (
-                      <DropdownMenuItem key={item.href} asChild className={cn(pathname === item.href && "bg-accent")}>
+                      <DropdownMenuItem key={item.href} asChild>
                           <Link href={item.href} className="flex items-center">
-                              <item.icon className={cn("mr-2 h-4 w-4", (item.label === 'Mensajes' && hasUnread) && "text-primary animate-pulse")} />
+                              <item.icon className="mr-2 h-4 w-4" />
                               <span>{item.label}</span>
-                              {item.label === 'Mensajes' && hasUnread && <span className="ml-auto flex h-2 w-2 rounded-full bg-primary animate-pulse" />}
                           </Link>
                       </DropdownMenuItem>
                   ))}
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={toggleDarkMode}>
-                  {isDarkMode ? <Sun className="mr-2 h-4 w-4" /> : <Moon className="mr-2 h-4 w-4" />}
-                  <span>{isDarkMode ? 'Modo Claro' : 'Modo Oscuro'}</span>
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem asChild>
-                  <Link href="/login">
-                      <LogOut className="mr-2 h-4 w-4" />
-                      <span>Cerrar Sesión</span>
-                  </Link>
+                  <DropdownMenuItem onClick={() => auth.signOut()}>
+                    <LogOut className="mr-2 h-4 w-4" />
+                    <span>Salir</span>
                   </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
         </header>
         <div className="md:grid md:grid-cols-[256px_1fr] min-h-screen w-full">
-            <aside className="hidden md:flex w-64 flex-shrink-0 border-r bg-card  flex-col">
+            <aside className="hidden md:flex w-64 flex-shrink-0 border-r bg-card flex-col">
                 <div className="flex h-16 items-center border-b px-6">
-                    <Link href="/business/dashboard" className="flex items-center gap-3 font-semibold">
-                        <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-foreground bg-muted">
+                    <div className="flex items-center gap-3 font-semibold">
+                        <div className="relative flex h-9 w-9 items-center justify-center rounded-full border-2 border-foreground bg-muted">
                             <span className="font-logo text-[10px] font-bold leading-none text-center">Nacho<br/>taxi</span>
                         </div>
                         <span>PORTERÍA</span>
-                    </Link>
+                    </div>
                 </div>
                 <nav className="flex-1 space-y-1 p-4">
                     {menuItems.map((item) => (
@@ -212,28 +164,19 @@ export default function BusinessLayout({
                             href={item.href}
                             className={cn(
                                 "flex items-center gap-3 rounded-lg px-3 py-2 text-muted-foreground transition-all hover:text-primary",
-                                pathname === item.href && "bg-muted text-primary",
-                                (item.label === 'Mensajes' && hasUnread) && "text-primary font-bold"
+                                pathname === item.href && "bg-muted text-primary"
                             )}
                         >
-                            <item.icon className={cn("h-4 w-4", (item.label === 'Mensajes' && hasUnread) && "animate-pulse")} />
+                            <item.icon className="h-4 w-4" />
                             {item.label}
                         </Link>
                     ))}
                 </nav>
                 <div className="mt-auto border-t p-4">
-                    <div className="flex flex-col space-y-1">
-                    <Button onClick={toggleDarkMode} variant="ghost" className="w-full justify-start gap-3">
-                        {isDarkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-                        <span>{isDarkMode ? 'Modo Claro' : 'Modo Oscuro'}</span>
+                    <Button onClick={() => auth.signOut()} variant="ghost" className="w-full justify-start gap-3">
+                        <LogOut className="h-4 w-4" />
+                        <span>Cerrar Sesión</span>
                     </Button>
-                    <Button asChild variant="ghost" className="w-full justify-start gap-3">
-                        <Link href="/login">
-                            <LogOut className="h-4 w-4" />
-                            <span>Cerrar Sesión</span>
-                        </Link>
-                    </Button>
-                    </div>
                 </div>
             </aside>
             <main className="flex-1 overflow-auto bg-muted/30 dark:bg-muted/10">

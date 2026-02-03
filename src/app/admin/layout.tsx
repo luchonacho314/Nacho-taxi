@@ -2,7 +2,7 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname, redirect } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { Building, Car, CreditCard, Home, MessageSquare, Menu, Sun, Moon, LogOut, Settings, Send, Loader2, History, Users } from 'lucide-react';
 import { MobileFrame } from '@/components/ui/mobile-frame';
@@ -37,6 +37,7 @@ export default function AdminLayout({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [isDarkMode, setIsDarkMode] = useState(false);
   const { user, isUserLoading } = useUser();
   const firestore = useFirestore();
@@ -57,11 +58,10 @@ export default function AdminLayout({
     setIsDarkMode(isDark);
   }, []);
 
-  // Real-time listener for unread messages in any active service (Admin only)
+  // Proceso de escucha de mensajes SOLO si se confirma que es admin
   useEffect(() => {
     if (!user || !firestore || isUserLoading || !adminData) return;
 
-    // Solo un admin puede realizar esta consulta global en taxi_requests
     const q = query(
       collection(firestore, 'taxi_requests'),
       where('status', 'in', ['accepted', 'arrived', 'started'])
@@ -79,19 +79,17 @@ export default function AdminLayout({
           if (msgTime && (!lastSeen || msgTime.toMillis() > lastSeen.toMillis())) {
             unreadFound = true;
           }
-          // Update internal track
           lastMessageTimestamps.current[serviceId] = msgTime;
         }
       });
 
-      // Clear alert if we are on the dispatch page where chats are visible
       if (pathname === '/admin/nuevo-servicio') {
         setHasUnread(false);
       } else {
         setHasUnread(unreadFound);
       }
     }, (error) => {
-        console.warn("Permission restricted for messages check:", error.message);
+        console.warn("Consulta restringida:", error.message);
     });
 
     return () => unsubscribe();
@@ -111,7 +109,7 @@ export default function AdminLayout({
     });
   }, []);
   
-  if (isUserLoading) {
+  if (isUserLoading || isLoadingAdmin) {
       return (
         <div className="flex h-screen w-full items-center justify-center">
             <Loader2 className="h-8 w-8 animate-spin" />
@@ -119,13 +117,10 @@ export default function AdminLayout({
       )
   }
 
-  if (!user) {
-      redirect('/login');
-  }
-
-  // Si ya cargó y no hay adminData, redirigir. Pero damos un margen de espera.
-  if (!isLoadingAdmin && !adminData) {
-      redirect('/login');
+  // Si no hay sesión o no es admin, redirigir
+  if (!user || !adminData) {
+      router.replace('/login');
+      return null;
   }
 
   return (
@@ -139,23 +134,22 @@ export default function AdminLayout({
                         <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-foreground bg-muted">
                             <span className="font-logo text-[10px] font-bold leading-none text-center">Nacho<br/>taxi</span>
                         </div>
-                        <h1 className="text-lg font-semibold font-headline">ADMINISTRACION</h1>
+                        <h1 className="text-lg font-semibold font-headline">ADMIN</h1>
                     </div>
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                             <Button variant="ghost" size="icon" className="relative">
                                 <Menu className="h-6 w-6" />
                                 {hasUnread && <span className="absolute top-1 right-1 flex h-2 w-2 rounded-full bg-primary animate-pulse" />}
-                                <span className="sr-only">Abrir menú</span>
+                                <span className="sr-only">Menú</span>
                             </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                             {menuItems.map((item) => (
                                 <DropdownMenuItem key={item.href} asChild className={cn(pathname === item.href && "bg-accent")}>
                                     <Link href={item.href} className="flex items-center">
-                                        <item.icon className={cn("mr-2 h-4 w-4", (item.href === '/admin/nuevo-servicio' && hasUnread) && "text-primary animate-pulse")} />
+                                        <item.icon className="mr-2 h-4 w-4" />
                                         <span>{item.label}</span>
-                                        {(item.href === '/admin/nuevo-servicio' && hasUnread) && <span className="ml-auto flex h-2 w-2 rounded-full bg-primary animate-pulse" />}
                                     </Link>
                                 </DropdownMenuItem>
                             ))}
@@ -165,11 +159,9 @@ export default function AdminLayout({
                                 <span>{isDarkMode ? 'Modo Claro' : 'Modo Oscuro'}</span>
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
-                            <DropdownMenuItem asChild>
-                                <Link href="/login">
-                                    <LogOut className="mr-2 h-4 w-4" />
-                                    <span>Cerrar Sesión</span>
-                                </Link>
+                            <DropdownMenuItem onClick={() => useAuth().signOut()}>
+                                <LogOut className="mr-2 h-4 w-4" />
+                                <span>Cerrar Sesión</span>
                             </DropdownMenuItem>
                         </DropdownMenuContent>
                     </DropdownMenu>
@@ -185,12 +177,12 @@ export default function AdminLayout({
         <div className="hidden md:flex min-h-screen w-full">
             <aside className="w-64 flex-shrink-0 border-r bg-card flex flex-col">
                 <div className="flex h-16 items-center border-b px-6">
-                    <Link href="/admin/dashboard" className="flex items-center gap-3 font-semibold">
+                    <div className="flex items-center gap-3 font-semibold">
                         <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-foreground bg-muted">
                             <span className="font-logo text-[10px] font-bold leading-none text-center">Nacho<br/>taxi</span>
                         </div>
-                        <span>ADMINISTRACION</span>
-                    </Link>
+                        <span>ADMINISTRACIÓN</span>
+                    </div>
                 </div>
                 <nav className="flex-1 space-y-1 p-4">
                     {menuItems.map((item) => (
@@ -199,28 +191,23 @@ export default function AdminLayout({
                             href={item.href}
                             className={cn(
                                 "flex items-center gap-3 rounded-lg px-3 py-2 text-muted-foreground transition-all hover:text-primary",
-                                pathname === item.href && "bg-muted text-primary",
-                                (item.href === '/admin/nuevo-servicio' && hasUnread) && "text-primary font-bold"
+                                pathname === item.href && "bg-muted text-primary"
                             )}
                         >
-                            <item.icon className={cn("h-4 w-4", (item.href === '/admin/nuevo-servicio' && hasUnread) && "animate-pulse")} />
+                            <item.icon className="h-4 w-4" />
                             {item.label}
                         </Link>
                     ))}
                 </nav>
                 <div className="mt-auto border-t p-4">
-                    <div className="flex flex-col space-y-1">
-                    <Button onClick={toggleDarkMode} variant="ghost" className="w-full justify-start gap-3">
+                    <Button onClick={toggleDarkMode} variant="ghost" className="w-full justify-start gap-3 mb-1">
                         {isDarkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-                        <span>{isDarkMode ? 'Modo Claro' : 'Modo Oscuro'}</span>
+                        <span>Modo {isDarkMode ? 'Claro' : 'Oscuro'}</span>
                     </Button>
-                    <Button asChild variant="ghost" className="w-full justify-start gap-3">
-                        <Link href="/login">
-                            <LogOut className="h-4 w-4" />
-                            <span>Cerrar Sesión</span>
-                        </Link>
+                    <Button onClick={() => useAuth().signOut()} variant="ghost" className="w-full justify-start gap-3">
+                        <LogOut className="h-4 w-4" />
+                        <span>Cerrar Sesión</span>
                     </Button>
-                    </div>
                 </div>
             </aside>
             <main className="flex-1 p-6 overflow-auto bg-muted/30 dark:bg-muted/10">
