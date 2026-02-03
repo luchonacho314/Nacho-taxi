@@ -58,10 +58,12 @@ export default function AdminLayout({
     setIsDarkMode(isDark);
   }, []);
 
-  // Redirección segura si no es admin
+  // Redirección segura si no es admin, solo tras cargar datos
   useEffect(() => {
-    if (!isUserLoading && !isLoadingAdmin && (!user || !adminData)) {
-      router.replace('/login');
+    if (!isUserLoading && !isLoadingAdmin) {
+      if (!user || !adminData) {
+        router.replace('/login');
+      }
     }
   }, [user, adminData, isUserLoading, isLoadingAdmin, router]);
 
