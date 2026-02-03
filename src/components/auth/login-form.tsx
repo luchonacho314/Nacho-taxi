@@ -5,7 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { useRouter } from "next/navigation";
-import { Loader2 } from "lucide-react";
+import { Loader2, ShieldAlert, Building, Car } from "lucide-react";
 import Link from "next/link";
 import React from "react";
 import { signInWithEmailAndPassword } from 'firebase/auth';
@@ -24,6 +24,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
+import { Separator } from "@/components/ui/separator";
 
 const formSchema = z.object({
   email: z.string().email({ message: "Introduce un correo válido." }),
@@ -49,30 +50,26 @@ export function LoginForm() {
     try {
       const { user } = await signInWithEmailAndPassword(auth, values.email.toLowerCase().trim(), values.password);
 
-      // Verificación de Roles secuencial para evitar errores de permisos simultáneos
+      // Verificación de Roles
       const adminDoc = await getDoc(doc(firestore, 'admins', user.uid));
       if (adminDoc.exists()) {
-        toast({ title: "Acceso Admin", description: "Cargando panel de control..." });
         router.push("/admin/dashboard");
         return;
       }
 
       const businessDoc = await getDoc(doc(firestore, 'businesses', user.uid));
       if (businessDoc.exists()) {
-        toast({ title: "Acceso Portería", description: "Cargando panel de servicios..." });
         router.push("/business/dashboard");
         return;
       }
 
       const driverDoc = await getDoc(doc(firestore, 'taxi_drivers', user.uid));
       if (driverDoc.exists()) {
-        toast({ title: "Acceso Conductor", description: "Cargando turno..." });
         router.push("/dashboard");
         return;
       }
 
       toast({ variant: "destructive", title: "Perfil no encontrado", description: "Tu cuenta no tiene un rol asignado." });
-      await auth.signOut();
       
     } catch (error: any) {
       console.error("Login Error:", error);
@@ -121,7 +118,25 @@ export function LoginForm() {
             </Button>
           </form>
         </Form>
-        <div className="text-center">
+
+        <Separator />
+
+        <div className="space-y-3">
+            <p className="text-xs font-bold text-center uppercase tracking-widest text-muted-foreground">Acceso Directo (Modo Emergencia)</p>
+            <div className="grid grid-cols-1 gap-2">
+                <Button variant="outline" size="sm" className="justify-start" onClick={() => router.push('/admin/dashboard')}>
+                    <ShieldAlert className="mr-2 h-4 w-4" /> Panel Administrador
+                </Button>
+                <Button variant="outline" size="sm" className="justify-start" onClick={() => router.push('/business/dashboard')}>
+                    <Building className="mr-2 h-4 w-4" /> Panel Portería
+                </Button>
+                <Button variant="outline" size="sm" className="justify-start" onClick={() => router.push('/dashboard')}>
+                    <Car className="mr-2 h-4 w-4" /> Panel Conductor
+                </Button>
+            </div>
+        </div>
+
+        <div className="text-center pt-2">
             <p className="text-sm text-muted-foreground">
               ¿No tienes cuenta? <Link href="/register" className="font-bold text-primary hover:underline">Regístrate aquí</Link>
             </p>

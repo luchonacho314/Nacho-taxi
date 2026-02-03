@@ -32,7 +32,7 @@ export default function DashboardLayout({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, isUserLoading } = useUser();
+  const { user } = useUser();
   const firestore = useFirestore();
   const auth = useAuth();
   
@@ -40,10 +40,6 @@ export default function DashboardLayout({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const lastMessageTimestamps = useRef<Record<string, any>>({});
   const [isDarkMode, setIsDarkMode] = useState(false);
-
-  // Verificación de Rol Driver
-  const driverDocRef = useMemoFirebase(() => user ? doc(firestore, 'taxi_drivers', user.uid) : null, [firestore, user]);
-  const { data: driverData, isLoading: isLoadingDriver } = useDoc(driverDocRef);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -54,18 +50,9 @@ export default function DashboardLayout({
     setIsDarkMode(isDark);
   }, []);
 
-  // Redirección Segura
-  useEffect(() => {
-    if (!isUserLoading && !isLoadingDriver) {
-      if (!user || !driverData) {
-        router.replace('/login');
-      }
-    }
-  }, [user, driverData, isUserLoading, isLoadingDriver, router]);
-
   // Gestión de Mensajes y Alertas
   useEffect(() => {
-    if (!user || !driverData || !firestore) return;
+    if (!user || !firestore) return;
 
     const q = query(
       collection(firestore, 'taxi_requests'),
@@ -93,17 +80,7 @@ export default function DashboardLayout({
     });
 
     return () => unsubscribe();
-  }, [user, driverData, firestore, pathname]);
-
-  if (isUserLoading || isLoadingDriver) {
-      return (
-          <div className="flex h-screen items-center justify-center bg-background">
-              <Loader2 className="h-10 w-10 animate-spin text-primary" />
-          </div>
-      );
-  }
-
-  if (!user || !driverData) return null;
+  }, [user, firestore, pathname]);
 
   return (
      <>

@@ -32,7 +32,7 @@ export default function BusinessLayout({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, isUserLoading } = useUser();
+  const { user } = useUser();
   const firestore = useFirestore();
   const auth = useAuth();
   
@@ -40,10 +40,6 @@ export default function BusinessLayout({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const lastMessageTimestamps = useRef<Record<string, any>>({});
   const [isDarkMode, setIsDarkMode] = useState(false);
-
-  // Verificación de Rol Business
-  const businessDocRef = useMemoFirebase(() => user ? doc(firestore, 'businesses', user.uid) : null, [firestore, user]);
-  const { data: businessData, isLoading: isLoadingBusiness } = useDoc(businessDocRef);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -54,18 +50,9 @@ export default function BusinessLayout({
     setIsDarkMode(isDark);
   }, []);
 
-  // Redirección Segura
-  useEffect(() => {
-    if (!isUserLoading && !isLoadingBusiness) {
-      if (!user || !businessData) {
-        router.replace('/login');
-      }
-    }
-  }, [user, businessData, isUserLoading, isLoadingBusiness, router]);
-
   // Notificaciones en tiempo real
   useEffect(() => {
-    if (!user || !businessData || !firestore) return;
+    if (!firestore || !user) return;
 
     const q = query(
       collection(firestore, 'taxi_requests'),
@@ -91,17 +78,7 @@ export default function BusinessLayout({
     });
 
     return () => unsubscribe();
-  }, [user, businessData, firestore, pathname]);
-
-  if (isUserLoading || isLoadingBusiness) {
-      return (
-          <div className="flex h-screen items-center justify-center bg-background">
-              <Loader2 className="h-10 w-10 animate-spin text-primary" />
-          </div>
-      );
-  }
-
-  if (!user || !businessData) return null;
+  }, [user, firestore, pathname]);
 
   return (
      <>

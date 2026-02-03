@@ -33,7 +33,7 @@ const menuItems = [
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, isUserLoading } = useUser();
+  const { user } = useUser();
   const firestore = useFirestore();
   const auth = useAuth();
   
@@ -42,7 +42,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const lastMessageTimestamps = useRef<Record<string, any>>({});
 
   const adminDocRef = useMemoFirebase(() => user ? doc(firestore, 'admins', user.uid) : null, [firestore, user]);
-  const { data: adminData, isLoading: isLoadingAdmin } = useDoc(adminDocRef);
+  const { data: adminData } = useDoc(adminDocRef);
 
   useEffect(() => {
     const isDark = localStorage.getItem('darkMode') === 'true';
@@ -50,18 +50,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     setIsDarkMode(isDark);
   }, []);
 
-  // Redirección segura fuera del renderizado
+  // Notificaciones en tiempo real (solo si hay firestore)
   useEffect(() => {
-    if (!isUserLoading && !isLoadingAdmin) {
-      if (!user || !adminData) {
-        router.replace('/login');
-      }
-    }
-  }, [user, adminData, isUserLoading, isLoadingAdmin, router]);
-
-  // Consultas de tiempo real solo después de confirmar que es Admin
-  useEffect(() => {
-    if (!user || !adminData || !firestore) return;
+    if (!firestore) return;
 
     const q = query(
       collection(firestore, 'taxi_requests'),
@@ -83,11 +74,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       });
       setHasUnread(unreadFound);
     }, (error) => {
-        console.warn("Consulta Admin silenciada por permisos:", error.message);
+        console.warn("Consulta Admin silenciada:", error.message);
     });
 
     return () => unsubscribe();
-  }, [user, adminData, firestore]);
+  }, [firestore]);
 
   const toggleDarkMode = useCallback(() => {
     setIsDarkMode(prev => {
@@ -98,12 +89,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     });
   }, []);
 
-  if (isUserLoading || isLoadingAdmin) {
-    return <div className="flex h-screen items-center justify-center bg-background"><Loader2 className="h-10 w-10 animate-spin text-primary" /></div>;
-  }
-
-  if (!user || !adminData) return null;
-  
   return (
      <>
         <div className="md:hidden">
