@@ -115,8 +115,8 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
     const [pageSize, setPageSize] = useState(5);
 
     /**
-     * Lógica de ordenamiento LIFO (Last In, First Out)
-     * Prioriza servicios recién creados (con marcas de tiempo pendientes) poniéndolos arriba.
+     * Lógica de ordenamiento LIFO (Last In, First Out) robusta.
+     * Los servicios con requestTime null (recién creados localmente) SIEMPRE van de primero.
      */
     const paginatedRequests = useMemo(() => {
         if (!requests) return [];
@@ -125,10 +125,12 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
             const dateA = safeToDate(a.requestTime);
             const dateB = safeToDate(b.requestTime);
             
-            // Si una fecha no existe (marca de tiempo pendiente), va primero
+            // Si una fecha no existe (marca de tiempo pendiente), tiene prioridad absoluta (va arriba)
+            if (!dateA && !dateB) return 0;
             if (!dateA) return -1;
             if (!dateB) return 1;
             
+            // Orden descendente normal para fechas existentes
             return dateB.getTime() - dateA.getTime();
         });
 

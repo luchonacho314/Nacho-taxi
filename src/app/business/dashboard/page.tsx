@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect, useMemo, useRef } from 'react';
@@ -73,20 +74,26 @@ const getStatusText = (status: string) => {
   }
 };
 
-// Helper to safely convert Firestore Timestamp or other date formats to Date
-const safeToDate = (ts: any) => {
+/**
+ * Valida y convierte de forma segura cualquier formato de fecha de Firestore a Date.
+ */
+const safeToDate = (ts: any): Date | null => {
     if (!ts) return null;
     let date: Date;
-    if (typeof ts.toDate === 'function') {
-        date = ts.toDate();
-    } else if (ts instanceof Date) {
-        date = ts;
-    } else if (ts && typeof ts.seconds === 'number') {
-        date = new Date(ts.seconds * 1000);
-    } else {
-        date = new Date(ts);
+    try {
+        if (typeof ts.toDate === 'function') {
+            date = ts.toDate();
+        } else if (ts instanceof Date) {
+            date = ts;
+        } else if (ts && typeof ts.seconds === 'number') {
+            date = new Date(ts.seconds * 1000 + (ts.nanoseconds ? ts.nanoseconds / 1000000 : 0));
+        } else {
+            date = new Date(ts);
+        }
+        return isNaN(date.getTime()) ? null : date;
+    } catch (e) {
+        return null;
     }
-    return isNaN(date.getTime()) ? null : date;
 };
 
 export default function BusinessDashboardPage() {
@@ -149,8 +156,14 @@ export default function BusinessDashboardPage() {
     const unsubscribe = onSnapshot(q, (querySnapshot) => {
        const allServices = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }))
         .sort((a, b) => {
-            const dateA = safeToDate(a.requestTime) || new Date();
-            const dateB = safeToDate(b.requestTime) || new Date();
+            const dateA = safeToDate(a.requestTime);
+            const dateB = safeToDate(b.requestTime);
+            
+            // Prioridad absoluta a servicios nuevos (sin fecha confirmada)
+            if (!dateA && !dateB) return 0;
+            if (!dateA) return -1;
+            if (!dateB) return 1;
+            
             return dateB.getTime() - dateA.getTime();
         });
 
