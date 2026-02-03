@@ -4,7 +4,7 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { MessageSquare, Zap } from 'lucide-react';
+import { MessageSquare, Zap, Clock } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import Link from 'next/link';
 import { formatDistanceToNow } from 'date-fns';
@@ -21,13 +21,54 @@ interface ServiceOverlayProps {
 }
 
 const SERVICE_TIMEOUT = 30000;
+const PASSENGER_WAIT_TIME_MS = 5 * 60 * 1000; // 5 minutos
+
+function WaitingTimer({ arrivedAt }: { arrivedAt: any }) {
+  const [timeLeft, setTimeLeft] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!arrivedAt) {
+        // Fallback inmediato si el timestamp del servidor aún no llega
+        setTimeLeft(300); 
+        return;
+    }
+    
+    const arrivalDate = arrivedAt.toDate ? arrivedAt.toDate() : new Date(arrivedAt);
+    const endTime = arrivalDate.getTime() + PASSENGER_WAIT_TIME_MS;
+
+    const interval = setInterval(() => {
+      const now = new Date().getTime();
+      const diff = Math.max(0, Math.floor((endTime - now) / 1000));
+      setTimeLeft(diff);
+      if (diff <= 0) clearInterval(interval);
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [arrivedAt]);
+
+  if (timeLeft === null) return <div className="text-center py-2"><Clock className="animate-spin h-4 w-4 mx-auto text-primary" /></div>;
+
+  const minutes = Math.floor(timeLeft / 60);
+  const seconds = timeLeft % 60;
+
+  return (
+    <div className="bg-primary/10 rounded-lg p-3 text-center border-2 border-primary/30 mb-2 animate-in zoom-in-95 duration-300">
+      <p className="text-[10px] text-muted-foreground uppercase font-black tracking-widest">Esperando al usuario</p>
+      <p className={cn(
+        "text-3xl font-mono font-black tabular-nums", 
+        timeLeft === 0 ? "text-destructive animate-pulse" : "text-primary"
+      )}>
+        {String(minutes).padStart(2, '0')}:{String(seconds).padStart(2, '0')}
+      </p>
+    </div>
+  );
+}
 
 export function NewServiceOverlay({ service, driverData, onAccept, onReject, onUpdateStatus, audioRef }: ServiceOverlayProps) {
   const { toast } = useToast();
   const [progress, setProgress] = useState(100);
   const [now, setNow] = useState(new Date());
 
-  // Generador de sonido sintético de emergencia/respaldo
   const playSyntheticBeep = useCallback(() => {
     try {
         const AudioContext = window.AudioContext || (window as any).webkitAudioContext;
@@ -60,12 +101,10 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
     let timer: NodeJS.Timeout;
     let beepInterval: NodeJS.Timeout;
 
-    // Solo sonar si el servicio está explícitamente en estado 'pending'
     if (service?.status === 'pending') {
       if (audio) {
         audio.currentTime = 0;
         audio.play().catch(() => {
-            // Si el MP3 falla o no está desbloqueado, usar beep sintético
             playSyntheticBeep();
             beepInterval = setInterval(playSyntheticBeep, 2000);
         });
@@ -84,7 +123,6 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
       
       timer = setTimeout(() => onReject(service.id), SERVICE_TIMEOUT);
     } else {
-      // Si el estado NO es pending, nos aseguramos de que TODO esté apagado
       if (audio) {
         audio.pause();
         audio.currentTime = 0;
@@ -94,7 +132,6 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
     }
     
     return () => {
-      // Limpiar todo al desmontar o cambiar de estado
       if (audio) {
         audio.pause();
         audio.currentTime = 0;
@@ -158,14 +195,33 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
                     <Button variant="outline" onClick={() => openNavigation('waze')}>Waze</Button>
                     <Button variant="outline" onClick={() => openNavigation('google')}>Google Maps</Button>
                 </div>
-                <div className="flex gap-2 justify-center pt-2">
-                    {service.status === 'accepted' && <Button className="flex-1 h-14" onClick={() => onUpdateStatus(service.id, 'arrived')}>HE LLEGADO</Button>}
-                    {service.status === 'arrived' && <Button className="flex-1 h-14" onClick={() => onUpdateStatus(service.id, 'started')}>INICIAR VIAJE</Button>}
-                    {service.status === 'started' && <Button className="flex-1 h-14 bg-green-600 hover:bg-green-700" onClick={() => onUpdateStatus(service.id, 'completed')}>FINALIZAR</Button>}
+                
+                <div className="flex flex-col gap-2 pt-2">
+                    {service.status === 'accepted' && (
+                        <Button className="w-full h-16 text-lg font-bold" onClick={() => onUpdateStatus(service.id, 'arrived')}>
+                            HE LLEGADO
+                        </Button>
+                    )}
+                    
+                    {service.status === 'arrived' && (
+                        <div className="space-y-2">
+                            <WaitingTimer arrivedAt={service.arrivedAt} />
+                            <Button className="w-full h-16 text-lg font-bold" onClick={() => onUpdateStatus(service.id, 'started')}>
+                                INICIAR VIAJE
+                            </Button>
+                        </div>
+                    )}
+                    
+                    {service.status === 'started' && (
+                        <Button className="w-full h-16 text-lg font-bold bg-green-600 hover:bg-green-700" onClick={() => onUpdateStatus(service.id, 'completed')}>
+                            FINALIZAR
+                        </Button>
+                    )}
                 </div>
+
                 <div className="flex gap-2">
-                    <Button asChild variant="outline" className={cn("flex-1", isUnread && "border-primary text-primary animate-pulse")}>
-                        <Link href="/dashboard/messages"><MessageSquare className="mr-2 h-4 w-4" /> Chat</Link>
+                    <Button asChild variant="outline" className={cn("flex-1 h-12", isUnread && "border-primary text-primary animate-pulse")}>
+                        <Link href="/dashboard/messages"><MessageSquare className="mr-2 h-4 w-4" /> Chat Portería</Link>
                     </Button>
                 </div>
             </CardContent>
