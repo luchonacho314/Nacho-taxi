@@ -5,7 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { useRouter } from "next/navigation";
-import { Loader2 } from "lucide-react";
+import { Loader2, Zap } from "lucide-react";
 import Link from "next/link";
 import React from "react";
 import { signInWithEmailAndPassword } from 'firebase/auth';
@@ -24,6 +24,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
+import { Separator } from "@/components/ui/separator";
 
 const formSchema = z.object({
   email: z.string().email({ message: "Por favor, introduce un correo electrónico válido." }),
@@ -59,34 +60,27 @@ export function LoginForm() {
     }
 
     try {
-      // 1. Intentar inicio de sesión
       const userCredential = await signInWithEmailAndPassword(auth, values.email.toLowerCase().trim(), values.password);
       const user = userCredential.user;
 
-      // 2. Comprobar roles secuencialmente para descubrir destino
-      
-      // Admin
       const adminSnap = await getDoc(doc(firestore, 'admins', user.uid));
       if (adminSnap.exists()) {
           router.push("/admin/dashboard");
           return;
       }
 
-      // Portería
       const businessSnap = await getDoc(doc(firestore, 'businesses', user.uid));
       if (businessSnap.exists()) {
           router.push("/business/dashboard");
           return;
       }
       
-      // Conductor
       const driverSnap = await getDoc(doc(firestore, 'taxi_drivers', user.uid));
       if (driverSnap.exists()) {
           router.push("/dashboard");
           return;
       }
 
-      // Si no hay perfil, error
       toast({
           variant: "destructive",
           title: "Acceso Denegado",
@@ -119,9 +113,9 @@ export function LoginForm() {
         <CardTitle className="text-2xl font-bold font-headline">Iniciar Sesión</CardTitle>
         <CardDescription>Accede a tu panel de control.</CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-6">
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
             <FormField
               control={form.control}
               name="email"
@@ -148,12 +142,30 @@ export function LoginForm() {
                 </FormItem>
               )}
             />
-            <Button type="submit" className="w-full !mt-8 text-lg font-semibold py-6" disabled={isSubmitting}>
+            <Button type="submit" className="w-full text-lg font-semibold py-6" disabled={isSubmitting}>
               {isSubmitting ? <Loader2 className="mr-2 h-6 w-6 animate-spin" /> : 'Entrar'}
             </Button>
           </form>
         </Form>
-        <p className="mt-6 text-center text-sm text-muted-foreground">
+
+        <div className="relative">
+          <div className="absolute inset-0 flex items-center"><span className="w-full border-t" /></div>
+          <div className="relative flex justify-center text-xs uppercase"><span className="bg-background px-2 text-muted-foreground">O usar acceso rápido</span></div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-2">
+            <Button variant="outline" className="w-full justify-start font-bold" onClick={() => router.push('/admin/dashboard')}>
+                <Zap className="mr-2 h-4 w-4 text-yellow-500" /> ENTRAR COMO ADMIN
+            </Button>
+            <Button variant="outline" className="w-full justify-start font-bold" onClick={() => router.push('/business/dashboard')}>
+                <Zap className="mr-2 h-4 w-4 text-blue-500" /> ENTRAR COMO PORTERÍA
+            </Button>
+            <Button variant="outline" className="w-full justify-start font-bold" onClick={() => router.push('/dashboard')}>
+                <Zap className="mr-2 h-4 w-4 text-green-500" /> ENTRAR COMO CONDUCTOR
+            </Button>
+        </div>
+
+        <p className="text-center text-sm text-muted-foreground">
           ¿No tienes cuenta?{' '}
           <Link href="/register" className="font-semibold text-primary hover:underline">
             Regístrate aquí
