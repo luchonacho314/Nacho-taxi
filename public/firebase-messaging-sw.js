@@ -1,92 +1,50 @@
-// Scripts for Firebase
-// Using a known stable version for compatibility.
-importScripts('https://www.gstatic.com/firebasejs/9.15.0/firebase-app-compat.js');
-importScripts('https://www.gstatic.com/firebasejs/9.15.0/firebase-messaging-compat.js');
 
-// This Firebase config object is copied from the app's configuration
-// and needs to be present for the service worker to initialize Firebase.
-const firebaseConfig = {
-  "projectId": "studio-1405548484-fd117",
-  "appId": "1:210784855157:web:ca9d70368a18f92de4043c",
-  "apiKey": "AIzaSyDPhfZgXG3IYIGKNQY04JquF76iAKP2yPM",
-  "authDomain": "studio-1405548484-fd117.firebaseapp.com",
-  "storageBucket": "studio-1405548484-fd117.appspot.com",
-  "measurementId": "",
-  "messagingSenderId": "210784855157"
-};
+importScripts('https://www.gstatic.com/firebasejs/9.0.0/firebase-app-compat.js');
+importScripts('https://www.gstatic.com/firebasejs/9.0.0/firebase-messaging-compat.js');
 
-// Initialize Firebase
-if (!firebase.apps.length) {
-  firebase.initializeApp(firebaseConfig);
-}
+// Los valores a continuación se obtienen de tu configuración de Firebase
+firebase.initializeApp({
+  apiKey: "AIzaSyDPhfZgXG3IYIGKNQY04JquF76iAKP2yPM",
+  authDomain: "studio-1405548484-fd117.firebaseapp.com",
+  projectId: "studio-1405548484-fd117",
+  storageBucket: "studio-1405548484-fd117.appspot.com",
+  messagingSenderId: "210784855157",
+  appId: "1:210784855157:web:ca9d70368a18f92de4043c"
+});
 
 const messaging = firebase.messaging();
 
-// This handler is triggered when a push notification is received while the app is in the background or terminated.
-messaging.onBackgroundMessage(function(payload) {
-  console.log('[firebase-messaging-sw.js] Received background message: ', payload);
-
-  if (!payload.data) {
-    console.log("No data payload in message, skipping notification.");
-    return;
-  }
-
-  const notificationTitle = payload.data.title || 'Nuevo Servicio Disponible';
-  const businessName = payload.data.businessName || 'Desconocido';
-  const pickupLocation = payload.data.pickupLocation || 'Dirección no especificada';
-
+// Manejador de mensajes en segundo plano
+messaging.onBackgroundMessage((payload) => {
+  console.log('[firebase-messaging-sw.js] Mensaje recibido en segundo plano: ', payload);
+  
+  const notificationTitle = payload.notification.title || 'Nacho Taxi';
   const notificationOptions = {
-    body: `Origen: ${businessName}\nDirección: ${pickupLocation}`,
-    sound: '/ringtone.mp3', // Custom sound file
-    vibrate: [500, 200, 500, 200, 500], // Vibration pattern for emphasis
-    tag: 'new-service', // Ensures only one new service notification is shown at a time
-    requireInteraction: true, // Notification stays until user interacts
-    actions: [
-      { action: 'accept-service', title: 'Aceptar' },
-      { action: 'reject-service', title: 'Rechazar' }
-    ],
-    // Pass data to the notificationclick event
-    data: {
-      serviceId: payload.data.serviceId,
-    }
+    body: payload.notification.body || 'Tienes una nueva actualización.',
+    icon: '/logo.png', // Asegúrate de tener un icono en public/logo.png o cambia esta ruta
+    data: payload.data, // Datos extra para manejar clics
   };
 
-  return self.registration.showNotification(notificationTitle, notificationOptions);
+  self.registration.showNotification(notificationTitle, notificationOptions);
 });
 
-// This handler is triggered when a user clicks on the notification or one of its action buttons.
-self.addEventListener('notificationclick', function(event) {
-  const serviceId = event.notification.data.serviceId;
+// Manejar el clic en la notificación
+self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-
-  let urlToOpen = new URL('/dashboard', self.location.origin).href;
-
-  if (event.action === 'accept-service') {
-    urlToOpen = new URL(`/dashboard?action=accept&serviceId=${serviceId}`, self.location.origin).href;
-  } else if (event.action === 'reject-service') {
-    // For 'reject', we just close the notification and do nothing else.
-    // The driver can wait for the next service notification.
-    return;
-  } else {
-    // User clicked the notification body
-    urlToOpen = new URL(`/dashboard?serviceId=${serviceId}`, self.location.origin).href;
-  }
   
-  // This looks for an existing window and focuses it if it exists.
-  // If not, it opens a new one with the correct URL.
+  // Extraer la URL de los datos o ir al dashboard por defecto
+  const urlToOpen = event.notification.data?.click_action || '/dashboard';
+
   event.waitUntil(
-    clients.matchAll({
-      type: "window",
-      includeUncontrolled: true
-    }).then(function(clientList) {
-      for (var i = 0; i < clientList.length; i++) {
-        var client = clientList[i];
-        if (client.url.startsWith(self.location.origin) && 'focus' in client) {
-          // If a window is found, focus it and navigate it to the correct URL
-          return client.focus().then(client => client.navigate(urlToOpen));
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+      // Si ya hay una ventana abierta, enfocarla
+      for (var i = 0; i < windowClients.length; i++) {
+        var client = windowClients[i];
+        if (client.url === urlToOpen && 'focus' in client) {
+          return client.focus();
         }
       }
-      // If no window is found, open a new one
+      // Si no, abrir una nueva
       if (clients.openWindow) {
         return clients.openWindow(urlToOpen);
       }
