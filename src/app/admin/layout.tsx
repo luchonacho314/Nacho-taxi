@@ -50,7 +50,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     setIsDarkMode(isDark);
   }, []);
 
-  // Redirección segura fuera del renderizado
+  // Redirección segura fuera del renderizado para evitar errores de React
   useEffect(() => {
     if (!isUserLoading && !isLoadingAdmin) {
       if (!user || !adminData) {
@@ -59,6 +59,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     }
   }, [user, adminData, isUserLoading, isLoadingAdmin, router]);
 
+  // Consultas de tiempo real solo si el usuario está confirmado como admin
   useEffect(() => {
     if (!user || !adminData || !firestore) return;
 
