@@ -69,9 +69,7 @@ export default function DashboardPage() {
 
     // Función de desbloqueo SILENCIOSO
     const handleUnlockAudio = useCallback(() => {
-        console.log("Desbloqueando audio por interacción...");
         if (audioRef.current) {
-            // Muteamos temporalmente para desbloquear sin que suene
             audioRef.current.muted = true;
             audioRef.current.play()
                 .then(() => {
@@ -137,8 +135,6 @@ export default function DashboardPage() {
         if (typeof window !== 'undefined' && audioRef.current && firebaseApp) {
           const messaging = getMessaging(firebaseApp);
           const unsubscribe = onMessage(messaging, (payload) => {
-            // Solo mostramos el toast, no disparamos el ringtone aquí para evitar bucles accidentales
-            // El NewServiceOverlay se encargará de sonar si hay un servicio real en el estado
             toast({
                 title: payload.notification?.title || "Notificación",
                 description: payload.notification?.body || "Tienes un nuevo mensaje.",
@@ -171,6 +167,16 @@ export default function DashboardPage() {
         });
         toast({ title: '¡Servicio Aceptado!', description: `Dirígete a ${service.pickupLocation}.` });
     }, [user, firestore, driverData, toast, driverDocRef]);
+
+    const handleRejectService = useCallback((serviceId: string) => {
+        if (!driverDocRef) return;
+        // FIFO: El que rechaza va al final de la cola
+        updateDocumentNonBlocking(driverDocRef, {
+            onlineSince: serverTimestamp(),
+        });
+        setRejectedServiceIds(prev => [...prev, serviceId]);
+        toast({ title: "Servicio ignorado", description: "Has sido movido al final de la cola." });
+    }, [driverDocRef, toast]);
 
     useEffect(() => {
         const action = searchParams.get('action');
@@ -227,7 +233,12 @@ export default function DashboardPage() {
         );
         const unsubscribe = onSnapshot(q, (snapshot) => {
             const services = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            services.sort((a, b) => (a.requestTime?.toDate()?.getTime() || 0) - (b.requestTime?.toDate()?.getTime() || 0));
+            // Ordenar por tiempo de solicitud (más antiguos primero)
+            services.sort((a, b) => {
+                const timeA = a.requestTime?.toMillis?.() || a.requestTime?.seconds * 1000 || 0;
+                const timeB = b.requestTime?.toMillis?.() || b.requestTime?.seconds * 1000 || 0;
+                return timeA - timeB;
+            });
             setAllPendingServicesInZone(services);
             setIsLoadingServices(false);
         });
@@ -235,9 +246,14 @@ export default function DashboardPage() {
     }, [firestore, isTurnoActive, selectedZone, activeService]);
 
     useEffect(() => {
-        if (queuePosition === 1) {
-            const nextService = allPendingServicesInZone.find(service => !rejectedServiceIds.includes(service.id));
-            setPendingService(nextService || null);
+        // Lógica FIFO: El conductor en la posición P ve el servicio P
+        if (queuePosition > 0 && allPendingServicesInZone.length >= queuePosition) {
+            const assignedService = allPendingServicesInZone[queuePosition - 1];
+            if (!rejectedServiceIds.includes(assignedService.id)) {
+                setPendingService(assignedService);
+            } else {
+                setPendingService(null);
+            }
         } else {
             setPendingService(null);
         }
@@ -250,8 +266,16 @@ export default function DashboardPage() {
         }
         const q = query(collection(firestore, 'taxi_drivers'), where('available', '==', true), where('zone', '==', selectedZone));
         const unsubscribe = onSnapshot(q, (snapshot) => {
-             const driversInZone = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            const sortedDrivers = driversInZone.filter(driver => driver.onlineSince?.toDate).sort((a, b) => (a.onlineSince?.toDate()?.getTime() ?? Infinity) - (b.onlineSince?.toDate()?.getTime() ?? Infinity));
+            const driversInZone = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            // Ordenar por antigüedad en turno
+            const sortedDrivers = driversInZone
+                .filter(d => d.onlineSince)
+                .sort((a, b) => {
+                    const timeA = a.onlineSince?.toMillis?.() || a.onlineSince?.seconds * 1000 || 0;
+                    const timeB = b.onlineSince?.toMillis?.() || b.onlineSince?.seconds * 1000 || 0;
+                    return timeA - timeB;
+                });
+            
             const myIndex = sortedDrivers.findIndex(d => d.id === user.uid);
             setQueuePosition(myIndex !== -1 ? myIndex + 1 : 0);
             setTotalInQueue(sortedDrivers.length);
@@ -348,7 +372,7 @@ export default function DashboardPage() {
                 service={activeService || pendingService}
                 driverData={driverData}
                 onAccept={handleAcceptService}
-                onReject={(id) => setRejectedServiceIds(p => [...p, id])}
+                onReject={handleRejectService}
                 onUpdateStatus={updateStatus}
                 audioRef={audioRef}
               />
@@ -356,7 +380,7 @@ export default function DashboardPage() {
 
             <AlertDialog open={showInsufficientBalanceDialog} onOpenChange={setShowInsufficientBalanceDialog}>
                 <AlertDialogContent>
-                    <AlertDialogHeader><AlertDialogTitle>Saldo Insuficiente</AlertDialogTitle><AlertDialogDescription>Debes recargar tu billetera.</AlertDialogDescription></AlertDialogHeader>
+                    <AlertDialogHeader><AlertDialogTitle>Saldo Insuficiente</AlertDialogTitle><AlertDialogDescription>Debes recargar tu billetera para poder entrar en turno.</AlertDialogDescription></AlertDialogHeader>
                     <AlertDialogFooter><AlertDialogCancel>Cerrar</AlertDialogCancel><Button asChild><Link href="/dashboard/wallet">Ir a Billetera</Link></Button></AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
