@@ -126,10 +126,18 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
 
     const paginatedRequests = useMemo(() => {
         if (!requests) return [];
-        if (pageSize === -1) return requests;
+        
+        // Client-side sort to ensure newest requests (even those with pending server timestamps) are at the top
+        const sorted = [...requests].sort((a, b) => {
+            const dateA = safeToDate(a.requestTime) || new Date();
+            const dateB = safeToDate(b.requestTime) || new Date();
+            return dateB.getTime() - dateA.getTime();
+        });
+
+        if (pageSize === -1) return sorted;
         const start = pageIndex * pageSize;
         const end = start + pageSize;
-        return requests.slice(start, end);
+        return sorted.slice(start, end);
     }, [requests, pageIndex, pageSize]);
 
     const pageCount = useMemo(() => {

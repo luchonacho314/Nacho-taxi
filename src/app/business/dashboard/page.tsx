@@ -73,6 +73,22 @@ const getStatusText = (status: string) => {
   }
 };
 
+// Helper to safely convert Firestore Timestamp or other date formats to Date
+const safeToDate = (ts: any) => {
+    if (!ts) return null;
+    let date: Date;
+    if (typeof ts.toDate === 'function') {
+        date = ts.toDate();
+    } else if (ts instanceof Date) {
+        date = ts;
+    } else if (ts && typeof ts.seconds === 'number') {
+        date = new Date(ts.seconds * 1000);
+    } else {
+        date = new Date(ts);
+    }
+    return isNaN(date.getTime()) ? null : date;
+};
+
 export default function BusinessDashboardPage() {
   const { user } = useUser();
   const firestore = useFirestore();
@@ -133,9 +149,9 @@ export default function BusinessDashboardPage() {
     const unsubscribe = onSnapshot(q, (querySnapshot) => {
        const allServices = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }))
         .sort((a, b) => {
-            const timeA = a.requestTime?.toDate()?.getTime() || 0;
-            const timeB = b.requestTime?.toDate()?.getTime() || 0;
-            return timeB - timeA;
+            const dateA = safeToDate(a.requestTime) || new Date();
+            const dateB = safeToDate(b.requestTime) || new Date();
+            return dateB.getTime() - dateA.getTime();
         });
 
       allServices.forEach(service => {
@@ -326,7 +342,7 @@ export default function BusinessDashboardPage() {
 
           {visibleServices &&
             visibleServices.map((service) => {
-              const requestTime = service.requestTime?.toDate();
+              const requestTime = safeToDate(service.requestTime);
               const timeElapsedMs = requestTime ? now.getTime() - requestTime.getTime() : 0;
               const isTimedOut = service.status === 'pending' && timeElapsedMs > 120000; // 2 minutes
               const isUnread = service.lastMessage && service.lastMessage.senderId !== user?.uid;
