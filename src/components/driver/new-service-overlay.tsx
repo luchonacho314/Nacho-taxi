@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
@@ -140,6 +139,7 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
     };
   }, [stopAllAudio, clearLogicTimeout]);
 
+  // Lógica de alerta y tiempo límite de 12 segundos
   useEffect(() => {
     if (!service || service.status !== 'pending') {
       stopAllAudio();
@@ -189,6 +189,7 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
 
   if (!service) return null;
 
+  // Pantalla gigante de cancelación
   if (service.status === 'cancelled') {
     return (
         <div className="fixed inset-0 z-[100] bg-black/90 flex items-center justify-center p-4 animate-in fade-in duration-500">
@@ -217,6 +218,7 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
   const isUnread = service.lastMessage && service.lastMessage.senderId !== driverData?.id;
   const rTime = safeToDate(service.requestTime);
 
+  // Pantalla de Nuevo Servicio con barra de 12 segundos fluida
   if (service.status === 'pending') {
     return (
         <div className="fixed inset-0 z-[100] bg-black/80 flex items-center justify-center p-4 animate-in fade-in duration-300">
@@ -238,6 +240,7 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
                         <Button size="lg" variant="destructive" className="w-full" onClick={() => onReject(service.id)}>RECHAZAR</Button>
                     </div>
                     
+                    {/* Barra de progreso fluida */}
                     <div className="relative h-3 w-full overflow-hidden rounded-full bg-secondary mt-4">
                         <div 
                           key={animationKey}

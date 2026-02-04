@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useEffect, useMemo, useRef } from 'react';
@@ -162,6 +161,7 @@ export default function BusinessDashboardPage() {
     return () => unsubscribe();
   }, [user, firestore, toast, hiddenServices]);
 
+  // Lógica LIFO: El servicio más reciente siempre arriba
   const sortedTaxiRequests = useMemo(() => {
       return [...taxiRequests].sort((a, b) => {
           const dateA = safeToDate(a.createdAt || a.requestTime) || (a.clientCreatedAt ? new Date(a.clientCreatedAt) : new Date(0));
@@ -281,9 +281,9 @@ export default function BusinessDashboardPage() {
                     </FormItem>
                   )}
                 />
-                <Button type="submit" className="w-full !mt-6" size="lg" disabled={!businessData}>
-                  <Plus className="mr-2 h-5 w-5" />
-                  Pedir Taxi
+                <Button type="submit" className="w-full !mt-6 h-14 text-xl font-bold" size="lg" disabled={!businessData}>
+                  <Plus className="mr-2 h-6 w-6" />
+                  PEDIR TAXI
                 </Button>
               </form>
             </Form>
@@ -316,8 +316,9 @@ export default function BusinessDashboardPage() {
                         </div>
                       )}
                     </CardContent>
-                     <div className="p-3 border-t bg-muted/20 flex justify-start">
-                        <div className="border-4 border-black dark:border-zinc-700 rounded-xl p-1 bg-white dark:bg-black">
+                     {/* Margen negra de seguridad en comando cancelar */}
+                     <div className="p-3 border-t bg-black flex justify-start">
+                        <div className="rounded-xl p-1 bg-white">
                             <Button 
                               variant="ghost" 
                               size="icon" 
@@ -338,16 +339,19 @@ export default function BusinessDashboardPage() {
               return (
                 <Card key={service.id} className="shadow-sm border-4 border-black dark:border-zinc-800 flex flex-col overflow-hidden">
                   <CardContent className="flex-grow flex items-center gap-3 p-3">
+                    {/* Margen negra de seguridad en comando cancelar */}
                     {canCancel && (
-                      <div className="border-4 border-black dark:border-zinc-700 rounded-xl p-1 shrink-0 bg-white dark:bg-black">
-                        <Button 
-                          variant="ghost" 
-                          size="icon" 
-                          className="h-12 w-12 text-destructive hover:bg-destructive/10" 
-                          onClick={() => handleCancelRequest(service)}
-                        >
-                          <X className="h-8 w-8" />
-                        </Button>
+                      <div className="bg-black rounded-xl p-1 shrink-0">
+                        <div className="bg-white rounded-lg p-0.5">
+                            <Button 
+                              variant="ghost" 
+                              size="icon" 
+                              className="h-12 w-12 text-destructive hover:bg-destructive/10" 
+                              onClick={() => handleCancelRequest(service)}
+                            >
+                              <X className="h-8 w-8" />
+                            </Button>
+                        </div>
                       </div>
                     )}
                     

@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -152,6 +151,7 @@ export default function DashboardPage() {
         });
         updateDocumentNonBlocking(driverDocRef, {
             available: false,
+            // Blindaje de turno: Guardar el tiempo original
             originalOnlineSince: driverData.onlineSince,
             onlineSince: null,
         });
@@ -161,6 +161,7 @@ export default function DashboardPage() {
     const handleRejectService = useCallback((serviceId: string) => {
         if (!driverDocRef) return;
         setNotifiedId(null);
+        // Penalización: Ir al final de la cola
         updateDocumentNonBlocking(driverDocRef, {
             onlineSince: serverTimestamp(),
         });
@@ -180,6 +181,7 @@ export default function DashboardPage() {
             
             snapshot.docChanges().forEach(change => {
                 const svc = { id: change.doc.id, ...change.doc.data() };
+                // Recuperar turno si el usuario cancela
                 if (change.type === 'modified' && svc.status === 'cancelled' && !hiddenCancelledServices.includes(svc.id)) {
                     if (svc.cancelledBy === 'business' || svc.cancelledBy === 'admin') {
                         setCancelledByUserService(svc);
@@ -187,6 +189,7 @@ export default function DashboardPage() {
                             const latestData = driverDataRef.current;
                             updateDocumentNonBlocking(driverDocRef, {
                                 available: true,
+                                // Restaurar el tiempo original para volver al Turno 1
                                 onlineSince: latestData?.originalOnlineSince || serverTimestamp(),
                                 originalOnlineSince: null
                             });
