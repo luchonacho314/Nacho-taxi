@@ -113,7 +113,6 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
     useEffect(() => {
         if (!firestore) return;
         
-        // Sin orderBy para evitar error de índice
         const q = query(collection(firestore, 'taxi_requests'), limit(100));
         
         const unsubscribe = onSnapshot(q, (snapshot) => {
@@ -147,7 +146,7 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
         return () => unsubscribe();
     }, [firestore, toast]);
 
-    // REFUERZO LIFO LOCAL: El más reciente siempre arriba
+    // Client-side LIFO sorting
     const sortedRequests = useMemo(() => {
         return [...requests].sort((a, b) => {
             const dateA = safeToDate(a.createdAt || a.requestTime) || (a.clientCreatedAt ? new Date(a.clientCreatedAt) : null);

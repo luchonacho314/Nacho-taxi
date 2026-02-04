@@ -110,7 +110,6 @@ export default function BusinessDashboardPage() {
     if (!user || !firestore) return;
   
     setIsLoadingRequests(true);
-    // Quitamos orderBy para evitar error de índice. Ordenamos en el cliente.
     const q = query(
       collection(firestore, 'taxi_requests'),
       where('businessId', '==', user.uid)
@@ -163,7 +162,7 @@ export default function BusinessDashboardPage() {
     return () => unsubscribe();
   }, [user, firestore, toast, hiddenServices]);
 
-  // REGLA LIFO CLIENTE: El más reciente siempre arriba
+  // Client-side LIFO sorting
   const sortedTaxiRequests = useMemo(() => {
       return [...taxiRequests].sort((a, b) => {
           const dateA = safeToDate(a.createdAt || a.requestTime) || (a.clientCreatedAt ? new Date(a.clientCreatedAt) : null);

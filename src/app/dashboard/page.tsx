@@ -4,7 +4,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { MapPin, Loader2, Signal, Menu, ChevronRight, BellRing } from 'lucide-react';
+import { MapPin, Loader2, Signal, Menu, ChevronRight, BellRing, AlertCircle } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 import { useFirebase, useUser, useFirestore, useDoc, useMemoFirebase, updateDocumentNonBlocking, useCollection } from '@/firebase';
 import { doc, collection, query, where, onSnapshot, serverTimestamp } from 'firebase/firestore';
@@ -154,6 +154,7 @@ export default function DashboardPage() {
     const handleRejectService = useCallback((serviceId: string) => {
         if (!driverDocRef) return;
         setNotifiedId(null);
+        // Move to the back of the queue
         updateDocumentNonBlocking(driverDocRef, {
             onlineSince: serverTimestamp(),
         });
@@ -165,8 +166,7 @@ export default function DashboardPage() {
         if (!firestore || !user?.uid || !driverDocRef) return;
         const q = query(
             collection(firestore, 'taxi_requests'),
-            where('driverId', '==', user.uid),
-            where('status', 'in', ['accepted', 'arrived', 'started', 'cancelled'])
+            where('driverId', '==', user.uid)
         );
         const unsubscribe = onSnapshot(q, (snapshot) => {
             let activeUiService = null;
@@ -202,7 +202,6 @@ export default function DashboardPage() {
         
         let isFirstSnapshot = true;
 
-        // Quitamos orderBy para evitar el error de índice de Firestore
         const q = query(
             collection(firestore, 'taxi_requests'),
             where('status', '==', 'pending'),
@@ -224,7 +223,7 @@ export default function DashboardPage() {
 
             isFirstSnapshot = false;
 
-            // Ordenamos localmente por fecha de creación (LIFO)
+            // Client-side LIFO sorting
             services.sort((a, b) => {
                 const dateA = safeToDate(a.createdAt || a.requestTime) || (a.clientCreatedAt ? new Date(a.clientCreatedAt) : null);
                 const dateB = safeToDate(b.createdAt || b.requestTime) || (b.clientCreatedAt ? new Date(b.clientCreatedAt) : null);

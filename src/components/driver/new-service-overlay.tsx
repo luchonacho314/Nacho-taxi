@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
@@ -99,7 +100,7 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
         const playTone = (freq: number, start: number) => {
             const osc = ctx.createOscillator();
             const gain = ctx.createGain();
-            osc.type = 'sawtooth'; // Onda tipo sierra para mayor intensidad
+            osc.type = 'sawtooth'; 
             osc.frequency.setValueAtTime(freq, ctx.currentTime + start);
             gain.gain.setValueAtTime(0.8, ctx.currentTime + start);
             gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + start + 0.4);
