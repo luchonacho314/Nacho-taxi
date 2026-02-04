@@ -162,13 +162,9 @@ export default function BusinessDashboardPage() {
     return () => unsubscribe();
   }, [user, firestore, toast, hiddenServices]);
 
-  // Lógica LIFO robusta para Portería
+  // Robust LIFO sorting for Business Dashboard
   const sortedTaxiRequests = useMemo(() => {
       return [...taxiRequests].sort((a, b) => {
-          // Prioridad absoluta a servicios sin fecha de servidor (recién creados)
-          if (!a.createdAt && b.createdAt) return -1;
-          if (a.createdAt && !b.createdAt) return 1;
-
           const dateA = safeToDate(a.createdAt || a.requestTime) || (a.clientCreatedAt ? new Date(a.clientCreatedAt) : new Date(0));
           const dateB = safeToDate(b.createdAt || b.requestTime) || (b.clientCreatedAt ? new Date(b.clientCreatedAt) : new Date(0));
           

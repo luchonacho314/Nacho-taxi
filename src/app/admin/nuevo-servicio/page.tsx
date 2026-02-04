@@ -3,7 +3,7 @@
 
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useFirestore, addDocumentNonBlocking, useCollection, useMemoFirebase, updateDocumentNonBlocking } from '@/firebase';
-import { collection, serverTimestamp, getDocs, query, doc, getDoc, onSnapshot, limit } from 'firebase/firestore';
+import { collection, serverTimestamp, getDocs, query, doc, getDoc, onSnapshot, limit, orderBy } from 'firebase/firestore';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -113,7 +113,12 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
     useEffect(() => {
         if (!firestore) return;
         
-        const q = query(collection(firestore, 'taxi_requests'), limit(100));
+        // CRITICAL FIX: explicit orderBy('createdAt', 'desc') to ensure LIFO on server side
+        const q = query(
+            collection(firestore, 'taxi_requests'), 
+            orderBy('createdAt', 'desc'),
+            limit(100)
+        );
         
         const unsubscribe = onSnapshot(q, (snapshot) => {
             const data = snapshot.docs.map(doc => ({ 
@@ -146,18 +151,14 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
         return () => unsubscribe();
     }, [firestore, toast]);
 
-    // Client-side LIFO sorting
+    // Client-side robust LIFO sorting as a second layer of defense
     const sortedRequests = useMemo(() => {
         return [...requests].sort((a, b) => {
-            const dateA = safeToDate(a.createdAt || a.requestTime) || (a.clientCreatedAt ? new Date(a.clientCreatedAt) : null);
-            const dateB = safeToDate(b.createdAt || b.requestTime) || (b.clientCreatedAt ? new Date(b.clientCreatedAt) : null);
+            const dateA = safeToDate(a.createdAt || a.requestTime) || (a.clientCreatedAt ? new Date(a.clientCreatedAt) : new Date(0));
+            const dateB = safeToDate(b.createdAt || b.requestTime) || (b.clientCreatedAt ? new Date(b.clientCreatedAt) : new Date(0));
             
-            if (!dateA && dateB) return 1;
-            if (dateA && !dateB) return -1;
-            if (!dateA && !dateB) return b.id.localeCompare(a.id);
-            
-            if (dateB!.getTime() !== dateA!.getTime()) {
-                return dateB!.getTime() - dateA!.getTime();
+            if (dateB.getTime() !== dateA.getTime()) {
+                return dateB.getTime() - dateA.getTime();
             }
             
             return b.id.localeCompare(a.id);
@@ -176,8 +177,11 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
         return Math.ceil(requests.length / pageSize);
     }, [requests, pageSize]);
 
+    // Reset pagination when new services arrive to show them at top
     useEffect(() => {
-        setPageIndex(0);
+        if (!isInitialLoadRef.current) {
+            setPageIndex(0);
+        }
     }, [requests.length]);
 
     const handleConfirmCancel = () => {
