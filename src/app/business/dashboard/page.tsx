@@ -110,6 +110,8 @@ export default function BusinessDashboardPage() {
     if (!user || !firestore) return;
   
     setIsLoadingRequests(true);
+    // Blindaje de producción: Eliminamos orderBy de la consulta para evitar error de índice.
+    // El ordenamiento se hace en el cliente (useMemo) para máxima estabilidad LIFO.
     const q = query(
       collection(firestore, 'taxi_requests'),
       where('businessId', '==', user.uid)
@@ -162,9 +164,13 @@ export default function BusinessDashboardPage() {
     return () => unsubscribe();
   }, [user, firestore, toast, hiddenServices]);
 
-  // Robust LIFO sorting for Business Dashboard
+  // Lógica LIFO robusta: El más reciente siempre en la posición #1
   const sortedTaxiRequests = useMemo(() => {
       return [...taxiRequests].sort((a, b) => {
+          // Prioridad para servicios nuevos sin marca de tiempo de servidor (optimizados localmente)
+          if (!a.createdAt && b.createdAt) return -1;
+          if (a.createdAt && !b.createdAt) return 1;
+
           const dateA = safeToDate(a.createdAt || a.requestTime) || (a.clientCreatedAt ? new Date(a.clientCreatedAt) : new Date(0));
           const dateB = safeToDate(b.createdAt || b.requestTime) || (b.clientCreatedAt ? new Date(b.clientCreatedAt) : new Date(0));
           
@@ -326,9 +332,15 @@ export default function BusinessDashboardPage() {
                         </div>
                       )}
                     </CardContent>
-                     <div className="p-2 flex justify-center border-t">
-                        <Button variant="ghost" size="icon" onClick={() => handleCancelRequest(service)}>
-                          <X className="h-5 w-5 text-black dark:text-white" />
+                     {/* Botón de cancelar desplazado a la izquierda */}
+                     <div className="p-2 flex justify-start px-4 border-t bg-muted/20">
+                        <Button 
+                          variant="ghost" 
+                          size="icon" 
+                          className="text-destructive hover:bg-destructive/10" 
+                          onClick={() => handleCancelRequest(service)}
+                        >
+                          <X className="h-6 w-6" />
                         </Button>
                     </div>
                   </Card>
@@ -340,17 +352,35 @@ export default function BusinessDashboardPage() {
               
               return (
                 <Card key={service.id} className="shadow-sm border-4 border-black dark:border-zinc-800 flex flex-col">
-                  <CardContent className="flex-grow flex items-center justify-between p-3">
-                    <div className="flex-1 pr-4">
+                  <CardContent className="flex-grow flex items-center gap-2 p-3">
+                    {/* Botón de cancelar prioritario en la izquierda para evitar errores */}
+                    {canCancel && (
+                      <Button 
+                        variant="ghost" 
+                        size="icon" 
+                        className="h-10 w-10 shrink-0 text-destructive hover:bg-destructive/10" 
+                        onClick={() => handleCancelRequest(service)}
+                      >
+                        <X className="h-6 w-6" />
+                      </Button>
+                    )}
+                    
+                    <div className="flex-1 pr-2 min-w-0">
                       <p className="truncate text-sm font-medium">Pago: {service.paymentMethod}</p>
                       {isActive && <p className="flex items-center pt-1 text-xs text-muted-foreground font-bold"><Clock className="mr-1.5 h-3 w-3" /> 5 - 7 . Mts.</p>}
                       {service.driverName && <p className="flex items-center pt-1 text-base font-medium text-black dark:text-white"><CarTaxiFront className="mr-1.5 h-3 w-3" /><span>{service.driverName} &bull; {service.driverVehiclePlate}</span></p>}
                     </div>
-                    <div className="flex flex-col items-end gap-2">
+
+                    <div className="flex flex-col items-end gap-2 shrink-0">
                       <div className="flex items-center">
-                          {canCancel && <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleCancelRequest(service)}><X className="h-5 w-5 text-black dark:text-white" /></Button>}
-                          {canCancel && <Separator orientation="vertical" className="h-6 mx-1 bg-border" />}
-                          <Button variant="ghost" size="icon" className={cn("h-8 w-8", isUnread && "text-primary animate-pulse")} onClick={() => openChat(service)}><MessageSquare className="h-4 w-4" /></Button>
+                          <Button 
+                            variant="ghost" 
+                            size="icon" 
+                            className={cn("h-10 w-10", isUnread && "text-primary animate-pulse")} 
+                            onClick={() => openChat(service)}
+                          >
+                            <MessageSquare className="h-5 w-5" />
+                          </Button>
                       </div>
                       <Badge variant={getStatusVariant(service.status)} className="whitespace-nowrap"><div className="flex items-center gap-2">{isActive && <span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-current opacity-75"></span><span className="relative inline-flex h-2 w-2 rounded-full bg-current"></span></span>}<span>{getStatusText(service.status)}</span></div></Badge>
                     </div>
@@ -363,7 +393,7 @@ export default function BusinessDashboardPage() {
         <AlertDialog open={showCancelDialog} onOpenChange={setShowCancelDialog}>
           <AlertDialogContent>
             <AlertDialogHeader><AlertDialogTitle>¿Estás seguro?</AlertDialogTitle><AlertDialogDescription>Esta acción cancelará la solicitud de taxi permanentemente.</AlertDialogDescription></AlertDialogHeader>
-            <AlertDialogFooter><AlertDialogCancel onClick={() => setRequestToCancel(null)}>Volver</AlertDialogCancel><AlertDialogAction onClick={confirmCancelRequest}>Si, Cancelar</AlertDialogAction></AlertDialogFooter>
+            <AlertDialogFooter><AlertDialogCancel onClick={() => setRequestToCancel(null)}>Volver</AlertDialogCancel><AlertDialogAction onClick={confirmCancelRequest} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Si, Cancelar</AlertDialogAction></AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
       </div>

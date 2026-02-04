@@ -114,7 +114,6 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
         if (!firestore) return;
         
         // Blindaje de producción: Eliminamos orderBy de la consulta para evitar error de índice.
-        // El ordenamiento se hace en el cliente (useMemo) para máxima estabilidad.
         const q = query(
             collection(firestore, 'taxi_requests'),
             limit(150)
@@ -151,9 +150,12 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
         return () => unsubscribe();
     }, [firestore, toast]);
 
-    // Ordenamiento LIFO robusto en cliente para evitar dependencia de índices de Firestore
+    // Ordenamiento LIFO robusto en cliente: el más reciente siempre arriba
     const sortedRequests = useMemo(() => {
         return [...requests].sort((a, b) => {
+            if (!a.createdAt && b.createdAt) return -1;
+            if (a.createdAt && !b.createdAt) return 1;
+
             const dateA = safeToDate(a.createdAt || a.requestTime) || (a.clientCreatedAt ? new Date(a.clientCreatedAt) : new Date(0));
             const dateB = safeToDate(b.createdAt || b.requestTime) || (b.clientCreatedAt ? new Date(b.clientCreatedAt) : new Date(0));
             
