@@ -1,8 +1,7 @@
-
 {
   "name": "Nacho Taxi",
   "short_name": "NachoTaxi",
-  "description": "Sistema de gestión de turnos para taxistas.",
+  "description": "Gestión profesional de taxis para porterías y conductores.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#000000",
