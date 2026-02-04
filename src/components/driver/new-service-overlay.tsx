@@ -86,6 +86,7 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
   const alertIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const progressIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const startTimeRef = useRef<number | null>(null);
 
   useEffect(() => {
     const timer = setInterval(() => setNowForCancel(new Date()), 1000);
@@ -135,20 +136,33 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
     return (nowForCancel.getTime() - arrivalDate.getTime()) >= PASSENGER_WAIT_TIME_MS;
   }, [service, nowForCancel]);
 
+  const clearTimers = useCallback(() => {
+    if (progressIntervalRef.current) {
+      clearInterval(progressIntervalRef.current);
+      progressIntervalRef.current = null;
+    }
+    if (timeoutRef.current) {
+      clearTimeout(timeoutRef.current);
+      timeoutRef.current = null;
+    }
+    startTimeRef.current = null;
+  }, []);
+
   useEffect(() => {
     return () => {
       stopAllAudio();
-      if (progressIntervalRef.current) clearInterval(progressIntervalRef.current);
-      if (timeoutRef.current) clearTimeout(timeoutRef.current);
+      clearTimers();
     };
-  }, [stopAllAudio]);
+  }, [stopAllAudio, clearTimers]);
 
   useEffect(() => {
     const isNewNotification = service?.status === 'pending' && service?.id === notifiedId;
 
     if (isNewNotification) {
+      // Iniciar o reiniciar si el ID del servicio cambió
       if (lastPlayedIdRef.current !== service.id) {
           stopAllAudio();
+          clearTimers();
           
           let audioStarted = false;
           if (audioRef.current) {
@@ -175,37 +189,32 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
             navigator.vibrate([1000, 500, 1000]);
           }
           
+          // Lógica de la barra de progreso fluida
+          setProgress(100);
+          startTimeRef.current = Date.now();
+          progressIntervalRef.current = setInterval(() => {
+            if (startTimeRef.current) {
+              const elapsed = Date.now() - startTimeRef.current;
+              const remaining = Math.max(0, 100 - (elapsed / SERVICE_TIMEOUT * 100));
+              setProgress(remaining);
+              
+              if (remaining <= 0) {
+                clearTimers();
+                onReject(service.id);
+                lastPlayedIdRef.current = null;
+              }
+            }
+          }, 50); // Actualización suave cada 50ms
+
           lastPlayedIdRef.current = service.id;
       }
-
-      if (!progressIntervalRef.current) {
-        setProgress(100);
-        progressIntervalRef.current = setInterval(() => {
-          setProgress(prev => Math.max(0, prev - (100 / (SERVICE_TIMEOUT / 100))));
-        }, 100);
-      }
-      
-      if (!timeoutRef.current) {
-        timeoutRef.current = setTimeout(() => {
-            onReject(service.id);
-            lastPlayedIdRef.current = null;
-        }, SERVICE_TIMEOUT);
-      }
-
     } else {
       stopAllAudio();
-      if (progressIntervalRef.current) {
-        clearInterval(progressIntervalRef.current);
-        progressIntervalRef.current = null;
-      }
-      if (timeoutRef.current) {
-        clearTimeout(timeoutRef.current);
-        timeoutRef.current = null;
-      }
+      clearTimers();
       setProgress(100);
       lastPlayedIdRef.current = null;
     }
-  }, [service?.status, service?.id, notifiedId, onReject, stopAllAudio, playHighIntensityAlert]);
+  }, [service?.status, service?.id, notifiedId, onReject, stopAllAudio, playHighIntensityAlert, clearTimers]);
 
   const openNavigation = (map: 'google' | 'waze') => {
     const address = encodeURIComponent(service.pickupLocation);
@@ -238,8 +247,12 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
                         <Button size="lg" className="w-full h-16 text-xl font-bold" onClick={() => onAccept(service)}>ACEPTAR</Button>
                         <Button size="lg" variant="destructive" className="w-full" onClick={() => onReject(service.id)}>RECHAZAR</Button>
                     </div>
+                    {/* Barra de progreso fluida */}
                     <div className="relative h-3 w-full overflow-hidden rounded-full bg-secondary mt-4">
-                        <div className="h-full bg-primary transition-all duration-100 ease-linear" style={{ width: `${progress}%` }} />
+                        <div 
+                          className="h-full bg-primary transition-all duration-75 ease-linear" 
+                          style={{ width: `${progress}%` }} 
+                        />
                     </div>
                 </CardContent>
             </Card>
