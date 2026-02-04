@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect, useMemo, useRef } from 'react';
@@ -169,8 +170,8 @@ export default function BusinessDashboardPage() {
           const dateA = safeToDate(a.createdAt || a.requestTime) || (a.clientCreatedAt ? new Date(a.clientCreatedAt) : null);
           const dateB = safeToDate(b.createdAt || b.requestTime) || (b.clientCreatedAt ? new Date(b.clientCreatedAt) : null);
           
-          if (!dateA && dateB) return -1;
-          if (dateA && !dateB) return 1;
+          if (!dateA && dateB) return 1;
+          if (dateA && !dateB) return -1;
           if (!dateA && !dateB) return b.id.localeCompare(a.id);
           
           if (dateB!.getTime() !== dateA!.getTime()) {

@@ -1,12 +1,13 @@
+
 "use client";
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { MapPin, Loader2, Signal, Menu, ChevronRight, BellRing } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 import { useFirebase, useUser, useFirestore, useDoc, useMemoFirebase, updateDocumentNonBlocking, useCollection } from '@/firebase';
-import { doc, collection, query, where, onSnapshot, serverTimestamp, getDoc, orderBy } from 'firebase/firestore';
+import { doc, collection, query, where, onSnapshot, serverTimestamp, orderBy } from 'firebase/firestore';
 
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
@@ -240,7 +241,7 @@ export default function DashboardPage() {
                 toast({
                     variant: "destructive",
                     title: "Error de Índice",
-                    description: "Esta consulta requiere un índice de Firestore. Por favor, créalo en la consola de Firebase.",
+                    description: "Falta un índice en Firestore para el sistema de turnos. Por favor, revísalo en la consola de Firebase.",
                 });
             }
         });
