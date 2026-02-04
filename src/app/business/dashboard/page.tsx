@@ -5,7 +5,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import * as z from 'zod';
-import { collection, query, where, serverTimestamp, getDocs, doc, getDoc, onSnapshot, orderBy } from 'firebase/firestore';
+import { collection, query, where, serverTimestamp, getDocs, doc, getDoc, onSnapshot } from 'firebase/firestore';
 import { Clock, CarTaxiFront, Plus, Loader2, MessageSquare, X, ArrowLeft, AlertCircle } from 'lucide-react';
 
 import { useUser, useFirestore, addDocumentNonBlocking, updateDocumentNonBlocking, useDoc } from '@/firebase';
@@ -110,11 +110,10 @@ export default function BusinessDashboardPage() {
     if (!user || !firestore) return;
   
     setIsLoadingRequests(true);
-    // REGLA LIFO: Ordenar por createdAt desc para que el más reciente aparezca arriba
+    // Quitamos orderBy para evitar error de índice. Ordenamos en el cliente.
     const q = query(
       collection(firestore, 'taxi_requests'),
-      where('businessId', '==', user.uid),
-      orderBy('createdAt', 'desc')
+      where('businessId', '==', user.uid)
     );
   
     const unsubscribe = onSnapshot(q, (snapshot) => {
@@ -164,7 +163,7 @@ export default function BusinessDashboardPage() {
     return () => unsubscribe();
   }, [user, firestore, toast, hiddenServices]);
 
-  // REFUERZO LIFO LOCAL: El más reciente siempre en posición #1
+  // REGLA LIFO CLIENTE: El más reciente siempre arriba
   const sortedTaxiRequests = useMemo(() => {
       return [...taxiRequests].sort((a, b) => {
           const dateA = safeToDate(a.createdAt || a.requestTime) || (a.clientCreatedAt ? new Date(a.clientCreatedAt) : null);

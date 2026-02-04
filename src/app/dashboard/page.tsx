@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
 import { MapPin, Loader2, Signal, Menu, ChevronRight, BellRing } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 import { useFirebase, useUser, useFirestore, useDoc, useMemoFirebase, updateDocumentNonBlocking, useCollection } from '@/firebase';
-import { doc, collection, query, where, onSnapshot, serverTimestamp, orderBy } from 'firebase/firestore';
+import { doc, collection, query, where, onSnapshot, serverTimestamp } from 'firebase/firestore';
 
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
@@ -202,12 +202,11 @@ export default function DashboardPage() {
         
         let isFirstSnapshot = true;
 
-        // REGLA LIFO: Ordenar por createdAt desc para el sistema de alertas
+        // Quitamos orderBy para evitar el error de índice de Firestore
         const q = query(
             collection(firestore, 'taxi_requests'),
             where('status', '==', 'pending'),
-            where('zone', '==', selectedZone),
-            orderBy('createdAt', 'desc')
+            where('zone', '==', selectedZone)
         );
 
         const unsubscribe = onSnapshot(q, (snapshot) => {
@@ -225,25 +224,24 @@ export default function DashboardPage() {
 
             isFirstSnapshot = false;
 
+            // Ordenamos localmente por fecha de creación (LIFO)
             services.sort((a, b) => {
-                const dateA = safeToDate(a.createdAt || a.requestTime);
-                const dateB = safeToDate(b.createdAt || b.requestTime);
-                if (!dateA && dateB) return -1;
-                if (dateA && !dateB) return 1;
-                if (dateA && dateB) return dateB.getTime() - dateA.getTime();
+                const dateA = safeToDate(a.createdAt || a.requestTime) || (a.clientCreatedAt ? new Date(a.clientCreatedAt) : null);
+                const dateB = safeToDate(b.createdAt || b.requestTime) || (b.clientCreatedAt ? new Date(b.clientCreatedAt) : null);
+                
+                if (!dateA && dateB) return 1;
+                if (dateA && !dateB) return -1;
+                if (!dateA && !dateB) return b.id.localeCompare(a.id);
+                
+                if (dateB!.getTime() !== dateA!.getTime()) {
+                    return dateB!.getTime() - dateA!.getTime();
+                }
                 return b.id.localeCompare(a.id);
             });
             
             setAllPendingServicesInZone(services);
         }, (err: any) => {
             console.error("Error en escucha de servicios:", err);
-            if (err.code === 'failed-precondition') {
-                toast({
-                    variant: "destructive",
-                    title: "Error de Índice",
-                    description: "Falta un índice en Firestore para el sistema de turnos. Por favor, revísalo en la consola de Firebase.",
-                });
-            }
         });
 
         return () => unsubscribe();

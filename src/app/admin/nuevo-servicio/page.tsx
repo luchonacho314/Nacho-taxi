@@ -3,7 +3,7 @@
 
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useFirestore, addDocumentNonBlocking, useCollection, useMemoFirebase, updateDocumentNonBlocking } from '@/firebase';
-import { collection, serverTimestamp, getDocs, query, orderBy, doc, getDoc, onSnapshot, limit } from 'firebase/firestore';
+import { collection, serverTimestamp, getDocs, query, doc, getDoc, onSnapshot, limit } from 'firebase/firestore';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -113,8 +113,8 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
     useEffect(() => {
         if (!firestore) return;
         
-        // REGLA LIFO: Ordenar por createdAt desc
-        const q = query(collection(firestore, 'taxi_requests'), orderBy('createdAt', 'desc'), limit(100));
+        // Sin orderBy para evitar error de índice
+        const q = query(collection(firestore, 'taxi_requests'), limit(100));
         
         const unsubscribe = onSnapshot(q, (snapshot) => {
             const data = snapshot.docs.map(doc => ({ 
@@ -147,7 +147,7 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
         return () => unsubscribe();
     }, [firestore, toast]);
 
-    // REFUERZO LIFO LOCAL: El más reciente siempre en posición #1
+    // REFUERZO LIFO LOCAL: El más reciente siempre arriba
     const sortedRequests = useMemo(() => {
         return [...requests].sort((a, b) => {
             const dateA = safeToDate(a.createdAt || a.requestTime) || (a.clientCreatedAt ? new Date(a.clientCreatedAt) : null);
