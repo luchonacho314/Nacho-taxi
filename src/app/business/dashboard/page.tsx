@@ -109,7 +109,7 @@ export default function BusinessDashboardPage() {
     if (!user || !firestore) return;
   
     setIsLoadingRequests(true);
-    // Ordenamiento LIFO garantizado por la consulta de Firestore
+    // Ordenamos por requestTime desc directamente en Firestore
     const q = query(
       collection(firestore, 'taxi_requests'),
       where('businessId', '==', user.uid),
@@ -133,7 +133,6 @@ export default function BusinessDashboardPage() {
               notifiedIdsRef.current.add(svc.id);
           }
 
-          // Los servicios completados o cancelados se ocultan después de un tiempo
           if (svc.status === 'completed' && !hiddenServices.includes(svc.id)) {
             setTimeout(() => setHiddenServices(prev => [...prev, svc.id]), 10000);
           }
@@ -164,18 +163,16 @@ export default function BusinessDashboardPage() {
     return () => unsubscribe();
   }, [user, firestore, toast, hiddenServices]);
 
-  // Refuerzo de ordenamiento LIFO local para manejar el estado 'estimate'
+  // REFUERZO LIFO LOCAL: El más reciente siempre en posición #1
   const sortedTaxiRequests = useMemo(() => {
       return [...taxiRequests].sort((a, b) => {
-          const dateA = safeToDate(a.requestTime);
-          const dateB = safeToDate(b.requestTime);
+          const dateA = safeToDate(a.createdAt || a.requestTime) || (a.clientCreatedAt ? new Date(a.clientCreatedAt) : null);
+          const dateB = safeToDate(b.createdAt || b.requestTime) || (b.clientCreatedAt ? new Date(b.clientCreatedAt) : null);
           
-          // PRIORIDAD MÁXIMA: Si no hay fecha (nuevo servicio local), va de primero
           if (!dateA && dateB) return -1;
           if (dateA && !dateB) return 1;
           if (!dateA && !dateB) return b.id.localeCompare(a.id);
           
-          // ORDEN DESCENDENTE: Más reciente solicitado primero
           if (dateB!.getTime() !== dateA!.getTime()) {
               return dateB!.getTime() - dateA!.getTime();
           }
@@ -230,6 +227,7 @@ export default function BusinessDashboardPage() {
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
     if (!user || !businessData || !firestore) return;
+    const now = new Date();
     const newRequest = {
       businessId: user.uid,
       businessName: businessData.name,
@@ -237,7 +235,9 @@ export default function BusinessDashboardPage() {
       zone: businessData.zone,
       paymentMethod: values.paymentMethod,
       status: 'pending',
-      requestTime: serverTimestamp(), // Campo crítico para el orden LIFO
+      requestTime: serverTimestamp(),
+      createdAt: serverTimestamp(), // Campo solicitado
+      clientCreatedAt: now.toISOString(), // Instantáneo local
       driverId: null, driverName: null, driverVehiclePlate: null,
       platformCommission: settings.platformCommission,
       gateFee: businessData.gateFee ?? settings.gateFee,
@@ -306,7 +306,7 @@ export default function BusinessDashboardPage() {
           )}
 
           {visibleServices && visibleServices.map((service) => {
-              const requestTime = safeToDate(service.requestTime);
+              const requestTime = safeToDate(service.createdAt || service.requestTime) || (service.clientCreatedAt ? new Date(service.clientCreatedAt) : null);
               const timeElapsedMs = requestTime ? now.getTime() - requestTime.getTime() : 0;
               const isTimedOut = service.status === 'pending' && timeElapsedMs > 120000;
               const isUnread = service.lastMessage && service.lastMessage.senderId !== user?.uid;

@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useFirestore, addDocumentNonBlocking, useCollection, useMemoFirebase, updateDocumentNonBlocking } from '@/firebase';
-import { collection, serverTimestamp, getDocs, query, orderBy, doc, getDoc, onSnapshot } from 'firebase/firestore';
+import { collection, serverTimestamp, getDocs, query, orderBy, doc, getDoc, onSnapshot, limit } from 'firebase/firestore';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -112,8 +112,8 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
     useEffect(() => {
         if (!firestore) return;
         
-        // El ordenamiento principal se hace en el query, pero también lo reforzamos en el cliente para el estado local
-        const q = query(collection(firestore, 'taxi_requests'), orderBy('requestTime', 'desc'));
+        // Consultamos con limit para rendimiento, pero ordenando por requestTime desc
+        const q = query(collection(firestore, 'taxi_requests'), orderBy('requestTime', 'desc'), limit(100));
         
         const unsubscribe = onSnapshot(q, (snapshot) => {
             const data = snapshot.docs.map(doc => ({ 
@@ -143,28 +143,23 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
         return () => unsubscribe();
     }, [firestore, toast]);
 
-    // Resetear a página 1 cuando cambie el número de servicios para ver el nuevo servicio en el tope
-    useEffect(() => {
-        setPageIndex(0);
-    }, [requests.length]);
-
-    // Refuerzo de ordenamiento LIFO en el cliente para manejar latencia y serverTimestamps estimadas
+    // LÓGICA LIFO ABSOLUTA: El más reciente siempre en posición #1
     const sortedRequests = useMemo(() => {
         return [...requests].sort((a, b) => {
-            const dateA = safeToDate(a.requestTime);
-            const dateB = safeToDate(b.requestTime);
+            // Usamos createdAt como primario, requestTime como secundario y clientCreatedAt como fallback local
+            const dateA = safeToDate(a.createdAt || a.requestTime) || (a.clientCreatedAt ? new Date(a.clientCreatedAt) : null);
+            const dateB = safeToDate(b.createdAt || b.requestTime) || (b.clientCreatedAt ? new Date(b.clientCreatedAt) : null);
             
-            // PRIORIDAD MÁXIMA: Si no hay fecha (nuevo servicio local pendiente de sync), va de primero (Posición #1)
+            // Si A no tiene fecha pero B sí, A es más reciente (pendiente local)
             if (!dateA && dateB) return -1;
             if (dateA && !dateB) return 1;
             if (!dateA && !dateB) return b.id.localeCompare(a.id);
             
-            // ORDEN DESCENDENTE: El más reciente solicitado primero
+            // Orden descendente por tiempo
             if (dateB!.getTime() !== dateA!.getTime()) {
                 return dateB!.getTime() - dateA!.getTime();
             }
             
-            // DESEMPATE: Por ID descendente
             return b.id.localeCompare(a.id);
         });
     }, [requests]);
@@ -180,6 +175,11 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
         if (pageSize === -1) return 1;
         return Math.ceil(requests.length / pageSize);
     }, [requests, pageSize]);
+
+    // Resetear a página 1 cuando entra un nuevo servicio para verlo de primero
+    useEffect(() => {
+        setPageIndex(0);
+    }, [requests.length]);
 
     const handleConfirmCancel = () => {
         if (!firestore || !requestToCancel) return;
@@ -199,7 +199,7 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
                     <TableBody>
                         {paginatedRequests.length > 0 ? paginatedRequests.map(req => {
                             const isUnread = req.lastMessage && req.lastMessage.senderType !== 'admin';
-                            const rTime = safeToDate(req.requestTime);
+                            const rTime = safeToDate(req.createdAt || req.requestTime);
                             return (
                                 <TableRow key={req.id}>
                                     <TableCell><div className="font-medium">{req.businessName}</div>{req.driverName && <div className="text-xs text-muted-foreground">{req.driverName} &bull; {req.driverVehiclePlate}</div>}</TableCell>
@@ -288,6 +288,7 @@ export default function NuevoServicioPage() {
     async function onSubmit(values: z.infer<typeof formSchema>) {
         if (!firestore || !selectedBusiness) return;
         setIsSending(true);
+        const now = new Date();
         const newRequest = {
             businessId: selectedBusiness.id,
             businessName: selectedBusiness.name,
@@ -295,7 +296,9 @@ export default function NuevoServicioPage() {
             zone: selectedBusiness.zone,
             paymentMethod: values.paymentMethod,
             status: 'pending',
-            requestTime: serverTimestamp(), // Campo clave para el ordenamiento cronológico
+            requestTime: serverTimestamp(),
+            createdAt: serverTimestamp(), // Campo obligatorio solicitado
+            clientCreatedAt: now.toISOString(), // Respaldo local para ordenamiento instantáneo
             driverId: null, driverName: null, driverVehiclePlate: null,
             platformCommission: settings.platformCommission,
             gateFee: selectedBusiness.gateFee ?? settings.gateFee,
