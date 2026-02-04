@@ -62,7 +62,6 @@ export default function DashboardPage() {
     const [pendingService, setPendingService] = useState<any | null>(null);
     const [rejectedServiceIds, setRejectedServiceIds] = useState<string[]>([]);
     
-    // --- Lógica de Notificación Anti-Repetición ---
     const [notifiedId, setNotifiedId] = useState<string | null>(null);
     const notifiedIdsRef = useRef<Set<string>>(new Set());
     
@@ -84,13 +83,14 @@ export default function DashboardPage() {
     const handleUnlockAudio = useCallback(() => {
         if (audioRef.current) {
             audioRef.current.muted = true;
+            audioRef.current.volume = 1.0; // Forzar volumen máximo al desbloquear
             audioRef.current.play()
                 .then(() => {
                     audioRef.current?.pause();
                     audioRef.current!.currentTime = 0;
                     audioRef.current!.muted = false;
                     setIsAudioUnlocked(true);
-                    toast({ title: "Audio activado", description: "Las alertas sonarán correctamente." });
+                    toast({ title: "Audio activado", description: "Las alertas sonarán al volumen máximo." });
                 })
                 .catch(() => setIsAudioUnlocked(true));
         } else {
@@ -102,6 +102,7 @@ export default function DashboardPage() {
         if (typeof window !== 'undefined' && !audioRef.current) {
             audioRef.current = new Audio('/ringtone.mp3');
             audioRef.current.loop = true;
+            audioRef.current.volume = 1.0; // Volumen máximo por defecto
         }
     }, []);
 
@@ -114,7 +115,7 @@ export default function DashboardPage() {
 
     const handleAcceptService = useCallback((service: any) => {
         if (!user || !firestore || !driverData || !driverDocRef) return;
-        setNotifiedId(null); // Limpiar notificación al aceptar
+        setNotifiedId(null); 
         const requestDocRef = doc(firestore, 'taxi_requests', service.id);
         updateDocumentNonBlocking(requestDocRef, {
           status: 'accepted',
@@ -132,7 +133,7 @@ export default function DashboardPage() {
 
     const handleRejectService = useCallback((serviceId: string) => {
         if (!driverDocRef) return;
-        setNotifiedId(null); // Limpiar notificación al rechazar
+        setNotifiedId(null);
         updateDocumentNonBlocking(driverDocRef, {
             onlineSince: serverTimestamp(),
         });
@@ -179,7 +180,7 @@ export default function DashboardPage() {
             return;
         }
         
-        let isFirstSnapshot = true; // LOCAL a este efecto: ignora carga inicial de CADA reconexión
+        let isFirstSnapshot = true;
 
         const q = query(
             collection(firestore, 'taxi_requests'),
@@ -190,11 +191,8 @@ export default function DashboardPage() {
         const unsubscribe = onSnapshot(q, (snapshot) => {
             const services = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data({ serverTimestamps: 'estimate' }) }));
             
-            // --- LOGICA DE RINGTONE ANTI-REPETICION MEJORADA ---
             snapshot.docChanges().forEach((change) => {
                 const svcId = change.doc.id;
-                
-                // SOLO sonar si es una ADICION real después de la carga inicial
                 if (change.type === 'added' && !isFirstSnapshot) {
                     if (!notifiedIdsRef.current.has(svcId)) {
                         setNotifiedId(svcId);

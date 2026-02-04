@@ -21,7 +21,7 @@ interface ServiceOverlayProps {
 }
 
 const SERVICE_TIMEOUT = 30000;
-const PASSENGER_WAIT_TIME_MS = 5 * 60 * 1000; // 5 minutos
+const PASSENGER_WAIT_TIME_MS = 5 * 60 * 1000;
 
 const safeToDate = (ts: any): Date | null => {
     if (!ts) return null;
@@ -81,7 +81,6 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
   const [progress, setProgress] = useState(100);
   const [nowForCancel, setNowForCancel] = useState(new Date());
   
-  // Guardia para evitar reiniciar el audio si ya está sonando para el mismo servicio
   const lastPlayedIdRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -89,24 +88,32 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
     return () => clearInterval(timer);
   }, []);
 
-  const playSyntheticBeep = useCallback(() => {
+  // Beep sintético MUCHO más fuerte y penetrante
+  const playHighIntensityAlert = useCallback(() => {
     try {
         const AudioContext = (window as any).AudioContext || (window as any).webkitAudioContext;
         if (!AudioContext) return;
         const ctx = new AudioContext();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(440, ctx.currentTime);
-        osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.1);
-        gain.gain.setValueAtTime(0.1, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.5);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.5);
+        
+        // Crear sirena dual
+        const playTone = (freq: number, start: number) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sawtooth'; // Onda tipo sierra: mucho más ruidosa y cortante
+            osc.frequency.setValueAtTime(freq, ctx.currentTime + start);
+            gain.gain.setValueAtTime(0.8, ctx.currentTime + start); // Volumen casi al máximo (0.8)
+            gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + start + 0.4);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(ctx.currentTime + start);
+            osc.stop(ctx.currentTime + start + 0.5);
+        };
+
+        playTone(880, 0); // Tono agudo 1
+        playTone(1100, 0.2); // Tono agudo 2 (discordante para llamar la atención)
+        
     } catch (e) {
-        console.warn("Error beep", e);
+        console.warn("Error audio alert", e);
     }
   }, []);
 
@@ -117,31 +124,28 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
     return (nowForCancel.getTime() - arrivalDate.getTime()) >= PASSENGER_WAIT_TIME_MS;
   }, [service, nowForCancel]);
 
-  // --- LOGICA DE SONIDO MEJORADA (Anti-repetición Estricta) ---
   useEffect(() => {
     const audio = audioRef.current;
     let interval: NodeJS.Timeout;
     let timer: NodeJS.Timeout;
-    let beepInterval: NodeJS.Timeout;
+    let alertInterval: NodeJS.Timeout;
 
-    // Solo sonar si el servicio es PENDIENTE y coincide con el último NOTIFICADO (evento nuevo)
     if (service?.status === 'pending' && service?.id === notifiedId) {
-      
-      // BLOQUEO: Solo iniciar si no estamos ya sonando para este ID
       if (lastPlayedIdRef.current !== service.id) {
           if (audio) {
+            audio.volume = 1.0; // Forzar volumen al máximo
             audio.currentTime = 0;
             audio.play().catch(() => {
-                playSyntheticBeep();
-                beepInterval = setInterval(playSyntheticBeep, 2000);
+                playHighIntensityAlert();
+                alertInterval = setInterval(playHighIntensityAlert, 1500);
             });
           } else {
-            playSyntheticBeep();
-            beepInterval = setInterval(playSyntheticBeep, 2000);
+            playHighIntensityAlert();
+            alertInterval = setInterval(playHighIntensityAlert, 1500);
           }
 
           if ('vibrate' in navigator) {
-            navigator.vibrate([1000, 500, 1000]);
+            navigator.vibrate([1000, 500, 1000, 500, 1000]); // Vibración más larga
           }
           
           lastPlayedIdRef.current = service.id;
@@ -157,12 +161,12 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
       }, SERVICE_TIMEOUT);
 
     } else {
-      // Detener audio inmediatamente si ya no es una notificación válida
       if (audio) {
         audio.pause();
         audio.currentTime = 0;
       }
       if ('vibrate' in navigator) navigator.vibrate(0);
+      if (alertInterval) clearInterval(alertInterval);
       setProgress(100);
       lastPlayedIdRef.current = null;
     }
@@ -172,12 +176,12 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
         audio.pause();
         audio.currentTime = 0;
       }
-      if (beepInterval) clearInterval(beepInterval);
+      if (alertInterval) clearInterval(alertInterval);
       if (interval) clearInterval(interval);
       if (timer) clearTimeout(timer);
       if ('vibrate' in navigator) navigator.vibrate(0);
     }
-  }, [service?.status, service?.id, notifiedId, onReject, audioRef, playSyntheticBeep]);
+  }, [service?.status, service?.id, notifiedId, onReject, audioRef, playHighIntensityAlert]);
 
   const openNavigation = (map: 'google' | 'waze') => {
     const address = encodeURIComponent(service.pickupLocation);
