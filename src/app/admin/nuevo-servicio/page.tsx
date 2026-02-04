@@ -112,6 +112,7 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
     useEffect(() => {
         if (!firestore) return;
         
+        // Consultamos sin orderBy estricto para que Firestore nos devuelva los locales inmediatamente
         const q = query(collection(firestore, 'taxi_requests'), orderBy('requestTime', 'desc'));
         
         const unsubscribe = onSnapshot(q, (snapshot) => {
@@ -142,37 +143,36 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
         return () => unsubscribe();
     }, [firestore, toast]);
 
-    // Resetear a página 1 cuando el total de solicitudes cambie (nuevo servicio)
+    // Resetear a página 1 cuando cambie el número de servicios (nueva solicitud)
     useEffect(() => {
         setPageIndex(0);
     }, [requests.length]);
 
-    const paginatedRequests = useMemo(() => {
-        if (!requests) return [];
-        
-        // Ordenamiento LIFO Robusto (Más reciente arriba)
-        const sorted = [...requests].sort((a, b) => {
+    const sortedRequests = useMemo(() => {
+        return [...requests].sort((a, b) => {
             const dateA = safeToDate(a.requestTime);
             const dateB = safeToDate(b.requestTime);
             
-            // Si uno es nulo (pendiente de sincronizar), va de primero
-            if (!dateA && !dateB) return 0;
-            if (!dateA) return -1;
-            if (!dateB) return 1;
+            // PRIORIDAD MÁXIMA: Si no hay fecha (nuevo servicio local pendiente de sync), va de primero
+            if (!dateA && dateB) return -1;
+            if (dateA && !dateB) return 1;
+            if (!dateA && !dateB) return b.id.localeCompare(a.id);
             
-            // Ordenar descendente (más nuevo primero)
-            if (dateB.getTime() !== dateA.getTime()) {
-                return dateB.getTime() - dateA.getTime();
+            // ORDEN DESCENDENTE: El más reciente primero
+            if (dateB!.getTime() !== dateA!.getTime()) {
+                return dateB!.getTime() - dateA!.getTime();
             }
             
-            // Desempate por ID si los tiempos son idénticos
+            // DESEMPATE: Por ID descendente
             return b.id.localeCompare(a.id);
         });
+    }, [requests]);
 
-        if (pageSize === -1) return sorted;
+    const paginatedRequests = useMemo(() => {
+        if (pageSize === -1) return sortedRequests;
         const start = pageIndex * pageSize;
-        return sorted.slice(start, start + pageSize);
-    }, [requests, pageIndex, pageSize]);
+        return sortedRequests.slice(start, start + pageSize);
+    }, [sortedRequests, pageIndex, pageSize]);
 
     const pageCount = useMemo(() => {
         if (!requests || requests.length === 0) return 0;
@@ -203,7 +203,7 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
                                 <TableRow key={req.id}>
                                     <TableCell><div className="font-medium">{req.businessName}</div>{req.driverName && <div className="text-xs text-muted-foreground">{req.driverName} &bull; {req.driverVehiclePlate}</div>}</TableCell>
                                     <TableCell><Badge variant={getStatusVariant(req.status)}>{getStatusText(req.status)}</Badge></TableCell>
-                                    <TableCell className="text-xs text-muted-foreground">{rTime ? formatDistanceToNow(rTime, { locale: es, addSuffix: false }) : 'Nuevo'}</TableCell>
+                                    <TableCell className="text-xs text-muted-foreground">{rTime ? formatDistanceToNow(rTime, { locale: es, addSuffix: false }) : 'Ahora'}</TableCell>
                                     <TableCell className="text-right">
                                         <div className="flex justify-end items-center gap-1">
                                             {['accepted', 'arrived', 'started'].includes(req.status) && <Button variant="ghost" size="icon" onClick={() => onOpenChat(req)} className={cn("h-8 w-8", isUnread && "text-primary animate-pulse")}><MessageSquare className="h-4 w-4" /></Button>}
@@ -316,7 +316,7 @@ export default function NuevoServicioPage() {
                 <div className="space-y-1 mb-4"><h1 className="text-2xl font-bold font-headline tracking-tight">Despachar Servicio</h1><p className="text-muted-foreground">Solicita un nuevo taxi manualmente para una portería.</p></div>
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 flex-1">
                     <Card><CardHeader><CardTitle>Solicitar Servicio</CardTitle></CardHeader><CardContent><Form {...form}><form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6"><FormField control={form.control} name="businessId" render={({ field }) => (<FormItem><FormLabel>Portería / Negocio</FormLabel><Input placeholder="Buscar por nombre..." onChange={(e) => { setSearchTerm(e.target.value); if(e.target.value === '') field.onChange(''); }} value={searchTerm} className="mb-2" /><Select onValueChange={(v) => { field.onChange(v); const b = businesses.find(x => x.id === v); if(b) setSearchTerm(b.name); }} value={field.value}><FormControl><SelectTrigger><SelectValue placeholder={isLoadingBusinesses ? "Cargando..." : "Selecciona portería"} /></SelectTrigger></FormControl><SelectContent>{filteredBusinesses.map(b => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}</SelectContent></Select><FormMessage /></FormItem>)} /><FormField control={form.control} name="pickupLocation" render={({ field }) => (<FormItem><FormLabel>Dirección de Recogida</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} /><FormField control={form.control} name="paymentMethod" render={({ field }) => (<FormItem><FormLabel>Método de Pago</FormLabel><Select onValueChange={field.onChange} value={field.value}><FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl><SelectContent><SelectItem value="Efectivo">Efectivo</SelectItem><SelectItem value="Transferencia">Transferencia</SelectItem><SelectItem value="Corporativo">Corporativo</SelectItem></SelectContent></Select><FormMessage /></FormItem>)} /><Button type="submit" className="w-full h-12 text-lg font-bold" disabled={isSending || !selectedBusinessId}>{isSending ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <Send className="mr-2 h-5 w-5" />}Solicitar Servicio</Button></form></Form></CardContent></Card>
-                    <Card className="flex flex-col overflow-hidden"><CardHeader><CardTitle>Actividad Reciente</CardTitle></CardHeader><CardContent className="flex-1 flex flex-col overflow-hidden"><RecentActivity onOpenChat={(s) => { setSelectedService(s); setChattingServiceId(s.id); }} /></CardContent></Card>
+                    <Card className="flex flex-col overflow-hidden"><CardHeader><CardTitle>Actividad Reciente</CardTitle></CardHeader><CardContent className="flex-1 flex flex-col overflow-hidden"><RecentActivity onOpenChat={(s) => { setSelectedService(s); setChattingServiceId(s.id); }} /></CardContent></
                 </div>
             </div>
             {chattingServiceId && (

@@ -13,7 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { Badge } from '@/components/ui/badge';
-import { Form, FormControl, FormField, FormItem, FormMessage } from '@/components/ui/form';
+import { Form, FormControl, FormField, FormItem, FormMessage } from '@/components/form';
 import { useToast } from '@/hooks/use-toast';
 import { ChatWindow } from '@/components/chat/chat-window';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -121,17 +121,6 @@ export default function BusinessDashboardPage() {
            ...doc.data({ serverTimestamps: 'estimate' }) 
        }));
 
-      // Ordenamiento LIFO estricto para el cliente (Garantizar que el nuevo esté arriba)
-      allServices.sort((a, b) => {
-          const dateA = safeToDate(a.requestTime);
-          const dateB = safeToDate(b.requestTime);
-          if (!dateA && !dateB) return 0;
-          if (!dateA) return -1;
-          if (!dateB) return 1;
-          if (dateB.getTime() !== dateA.getTime()) return dateB.getTime() - dateA.getTime();
-          return b.id.localeCompare(a.id);
-      });
-
       // Monitoreo de cambios para notificaciones
       snapshot.docChanges().forEach(change => {
           const svc = { id: change.doc.id, ...change.doc.data() };
@@ -174,13 +163,32 @@ export default function BusinessDashboardPage() {
     return () => unsubscribe();
   }, [user, firestore, toast, hiddenServices]);
 
+  const sortedTaxiRequests = useMemo(() => {
+      return [...taxiRequests].sort((a, b) => {
+          const dateA = safeToDate(a.requestTime);
+          const dateB = safeToDate(b.requestTime);
+          
+          // PRIORIDAD MÁXIMA: Si no hay fecha (nuevo servicio local), va de primero
+          if (!dateA && dateB) return -1;
+          if (dateA && !dateB) return 1;
+          if (!dateA && !dateB) return b.id.localeCompare(a.id);
+          
+          // ORDEN DESCENDENTE: Más reciente primero
+          if (dateB!.getTime() !== dateA!.getTime()) {
+              return dateB!.getTime() - dateA!.getTime();
+          }
+          
+          return b.id.localeCompare(a.id);
+      });
+  }, [taxiRequests]);
+
   const visibleServices = useMemo(() => {
-    return taxiRequests.filter(service => {
+    return sortedTaxiRequests.filter(service => {
       if (hiddenServices.includes(service.id)) return false;
       if (service.status === 'cancelled' && service.id !== cancelledByDriverService?.id) return false;
       return true;
     }).filter(service => !['completed', 'cancelled'].includes(service.status));
-  }, [taxiRequests, hiddenServices, cancelledByDriverService]);
+  }, [sortedTaxiRequests, hiddenServices, cancelledByDriverService]);
 
 
   useEffect(() => {
