@@ -65,7 +65,6 @@ export default function DashboardPage() {
     // --- Lógica de Notificación Anti-Repetición ---
     const [notifiedId, setNotifiedId] = useState<string | null>(null);
     const notifiedIdsRef = useRef<Set<string>>(new Set());
-    const isInitialLoadRef = useRef(true);
     
     const [cancelledByUserService, setCancelledByUserService] = useState<any | null>(null);
     const [hiddenCancelledServices, setHiddenCancelledServices] = useState<string[]>([]);
@@ -115,6 +114,7 @@ export default function DashboardPage() {
 
     const handleAcceptService = useCallback((service: any) => {
         if (!user || !firestore || !driverData || !driverDocRef) return;
+        setNotifiedId(null); // Limpiar notificación al aceptar
         const requestDocRef = doc(firestore, 'taxi_requests', service.id);
         updateDocumentNonBlocking(requestDocRef, {
           status: 'accepted',
@@ -132,6 +132,7 @@ export default function DashboardPage() {
 
     const handleRejectService = useCallback((serviceId: string) => {
         if (!driverDocRef) return;
+        setNotifiedId(null); // Limpiar notificación al rechazar
         updateDocumentNonBlocking(driverDocRef, {
             onlineSince: serverTimestamp(),
         });
@@ -150,7 +151,6 @@ export default function DashboardPage() {
             let activeUiService = null;
             const currentServices = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data({ serverTimestamps: 'estimate' }) }));
             
-            // Monitor de cambios para avisos de cancelación (Anti-repetición)
             snapshot.docChanges().forEach(change => {
                 const svc = { id: change.doc.id, ...change.doc.data() };
                 if (change.type === 'modified' && svc.status === 'cancelled' && !hiddenCancelledServices.includes(svc.id)) {
@@ -179,6 +179,8 @@ export default function DashboardPage() {
             return;
         }
         
+        let isFirstSnapshot = true; // LOCAL a este efecto: ignora carga inicial de CADA reconexión
+
         const q = query(
             collection(firestore, 'taxi_requests'),
             where('status', '==', 'pending'),
@@ -188,26 +190,20 @@ export default function DashboardPage() {
         const unsubscribe = onSnapshot(q, (snapshot) => {
             const services = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data({ serverTimestamps: 'estimate' }) }));
             
-            // --- LOGICA DE RINGONE ANTI-REPETICION (docChanges) ---
+            // --- LOGICA DE RINGTONE ANTI-REPETICION MEJORADA ---
             snapshot.docChanges().forEach((change) => {
                 const svcId = change.doc.id;
-                const svcData = change.doc.data();
                 
-                // Solo si es una ADICION o un cambio a PENDIENTE
-                if (change.type === 'added' || (change.type === 'modified' && svcData.status === 'pending')) {
-                    // REGLAS: No sonar en carga inicial, ni si ya fue notificado
-                    if (!isInitialLoadRef.current && !notifiedIdsRef.current.has(svcId)) {
-                        setNotifiedId(svcId); // Dispara el audio en el overlay
+                // SOLO sonar si es una ADICION real después de la carga inicial
+                if (change.type === 'added' && !isFirstSnapshot) {
+                    if (!notifiedIdsRef.current.has(svcId)) {
+                        setNotifiedId(svcId);
                         notifiedIdsRef.current.add(svcId);
                     }
                 }
             });
 
-            // Si es la carga inicial (o reconexión total), marcamos todo como "ya visto"
-            if (isInitialLoadRef.current) {
-                snapshot.docs.forEach(doc => notifiedIdsRef.current.add(doc.id));
-                isInitialLoadRef.current = false;
-            }
+            isFirstSnapshot = false;
 
             services.sort((a, b) => {
                 const timeA = a.requestTime instanceof Date ? a.requestTime.getTime() : a.requestTime?.toMillis?.() || a.requestTime?.seconds * 1000 || 0;
@@ -215,11 +211,6 @@ export default function DashboardPage() {
                 return timeA - timeB;
             });
             setAllPendingServicesInZone(services);
-        }, (error) => {
-            console.error("Error en listener de servicios:", error);
-            // En caso de error de red grave que reinicie el listener, 
-            // el isInitialLoadRef evitará que suenen servicios viejos al reconectar
-            isInitialLoadRef.current = true;
         });
 
         return () => unsubscribe();

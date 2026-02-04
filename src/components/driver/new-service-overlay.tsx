@@ -80,6 +80,9 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
   const { toast } = useToast();
   const [progress, setProgress] = useState(100);
   const [nowForCancel, setNowForCancel] = useState(new Date());
+  
+  // Guardia para evitar reiniciar el audio si ya está sonando para el mismo servicio
+  const lastPlayedIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     const timer = setInterval(() => setNowForCancel(new Date()), 1000);
@@ -114,43 +117,54 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
     return (nowForCancel.getTime() - arrivalDate.getTime()) >= PASSENGER_WAIT_TIME_MS;
   }, [service, nowForCancel]);
 
-  // --- LOGICA DE SONIDO ANTI-REPETICION ---
+  // --- LOGICA DE SONIDO MEJORADA (Anti-repetición Estricta) ---
   useEffect(() => {
     const audio = audioRef.current;
     let interval: NodeJS.Timeout;
     let timer: NodeJS.Timeout;
     let beepInterval: NodeJS.Timeout;
 
-    // Solo suena si el estado es pendiente Y este ID fue marcado como "Nuevo" por el Dashboard
+    // Solo sonar si el servicio es PENDIENTE y coincide con el último NOTIFICADO (evento nuevo)
     if (service?.status === 'pending' && service?.id === notifiedId) {
-      if (audio) {
-        audio.currentTime = 0;
-        audio.play().catch(() => {
+      
+      // BLOQUEO: Solo iniciar si no estamos ya sonando para este ID
+      if (lastPlayedIdRef.current !== service.id) {
+          if (audio) {
+            audio.currentTime = 0;
+            audio.play().catch(() => {
+                playSyntheticBeep();
+                beepInterval = setInterval(playSyntheticBeep, 2000);
+            });
+          } else {
             playSyntheticBeep();
             beepInterval = setInterval(playSyntheticBeep, 2000);
-        });
-      } else {
-        playSyntheticBeep();
-        beepInterval = setInterval(playSyntheticBeep, 2000);
-      }
+          }
 
-      if ('vibrate' in navigator) {
-        navigator.vibrate([1000, 500, 1000]);
+          if ('vibrate' in navigator) {
+            navigator.vibrate([1000, 500, 1000]);
+          }
+          
+          lastPlayedIdRef.current = service.id;
       }
 
       interval = setInterval(() => {
         setProgress(prev => Math.max(0, prev - (100 / (SERVICE_TIMEOUT / 100))));
       }, 100);
       
-      timer = setTimeout(() => onReject(service.id), SERVICE_TIMEOUT);
+      timer = setTimeout(() => {
+          onReject(service.id);
+          lastPlayedIdRef.current = null;
+      }, SERVICE_TIMEOUT);
+
     } else {
-      // Si el servicio no es el "Notificado" o ya no es pendiente, silenciamos
+      // Detener audio inmediatamente si ya no es una notificación válida
       if (audio) {
         audio.pause();
         audio.currentTime = 0;
       }
       if ('vibrate' in navigator) navigator.vibrate(0);
       setProgress(100);
+      lastPlayedIdRef.current = null;
     }
     
     return () => {
