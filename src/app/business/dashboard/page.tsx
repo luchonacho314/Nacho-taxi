@@ -127,7 +127,7 @@ export default function BusinessDashboardPage() {
           if (!isInitialSnapshotRef.current && svc.status === 'accepted' && !notifiedIdsRef.current.has(svc.id)) {
               toast({
                   title: "¡Servicio Aceptado!",
-                  description: `El conductor ${svc.driverName} está en camino.`,
+                  description: `El conductor ${svc.driverName || 'asignado'} está en camino.`,
               });
               notifiedIdsRef.current.add(svc.id);
           }
@@ -146,7 +146,7 @@ export default function BusinessDashboardPage() {
 
       if (isInitialSnapshotRef.current) {
           snapshot.docs.forEach(d => {
-              if (d.data().status === 'accepted') notifiedIdsRef.current.add(d.id);
+              if (d.data()?.status === 'accepted') notifiedIdsRef.current.add(d.id);
           });
           isInitialSnapshotRef.current = false;
       }
@@ -162,18 +162,18 @@ export default function BusinessDashboardPage() {
     return () => unsubscribe();
   }, [user, firestore, toast, hiddenServices]);
 
-  // Client-side LIFO sorting
+  // Lógica LIFO robusta para Portería
   const sortedTaxiRequests = useMemo(() => {
       return [...taxiRequests].sort((a, b) => {
-          const dateA = safeToDate(a.createdAt || a.requestTime) || (a.clientCreatedAt ? new Date(a.clientCreatedAt) : null);
-          const dateB = safeToDate(b.createdAt || b.requestTime) || (b.clientCreatedAt ? new Date(b.clientCreatedAt) : null);
+          // Prioridad absoluta a servicios sin fecha de servidor (recién creados)
+          if (!a.createdAt && b.createdAt) return -1;
+          if (a.createdAt && !b.createdAt) return 1;
+
+          const dateA = safeToDate(a.createdAt || a.requestTime) || (a.clientCreatedAt ? new Date(a.clientCreatedAt) : new Date(0));
+          const dateB = safeToDate(b.createdAt || b.requestTime) || (b.clientCreatedAt ? new Date(b.clientCreatedAt) : new Date(0));
           
-          if (!dateA && dateB) return 1;
-          if (dateA && !dateB) return -1;
-          if (!dateA && !dateB) return b.id.localeCompare(a.id);
-          
-          if (dateB!.getTime() !== dateA!.getTime()) {
-              return dateB!.getTime() - dateA!.getTime();
+          if (dateB.getTime() !== dateA.getTime()) {
+              return dateB.getTime() - dateA.getTime();
           }
           
           return b.id.localeCompare(a.id);
@@ -192,14 +192,18 @@ export default function BusinessDashboardPage() {
   useEffect(() => {
     if (!firestore) return;
     const fetchSettings = async () => {
-        const settingsDocRef = doc(firestore, 'platform_settings', 'main');
-        const settingsSnap = await getDoc(settingsDocRef);
-        if (settingsSnap.exists()) {
-            const data = settingsSnap.data();
-            setSettings({
-                platformCommission: data.defaultPlatformCommission || 2000,
-                gateFee: data.defaultGateFee || 900
-            });
+        try {
+            const settingsDocRef = doc(firestore, 'platform_settings', 'main');
+            const settingsSnap = await getDoc(settingsDocRef);
+            if (settingsSnap.exists()) {
+                const data = settingsSnap.data();
+                setSettings({
+                    platformCommission: data?.defaultPlatformCommission || 2000,
+                    gateFee: data?.defaultGateFee || 900
+                });
+            }
+        } catch (e) {
+            console.warn("Settings fetch failed, using defaults", e);
         }
     }
     fetchSettings();
@@ -229,9 +233,9 @@ export default function BusinessDashboardPage() {
     const now = new Date();
     const newRequest = {
       businessId: user.uid,
-      businessName: businessData.name,
-      pickupLocation: businessData.address,
-      zone: businessData.zone,
+      businessName: businessData.name || "Portería",
+      pickupLocation: businessData.address || "Dirección no establecida",
+      zone: businessData.zone || "Sin Zona",
       paymentMethod: values.paymentMethod,
       status: 'pending',
       createdAt: serverTimestamp(),
@@ -258,7 +262,7 @@ export default function BusinessDashboardPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 font-headline font-bold">
               <CarTaxiFront className="h-6 w-6" />
-              {businessData?.name || "..."}
+              {businessData?.name || "Cargando..."}
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -282,7 +286,7 @@ export default function BusinessDashboardPage() {
                     </FormItem>
                   )}
                 />
-                <Button type="submit" className="w-full !mt-6" size="lg">
+                <Button type="submit" className="w-full !mt-6" size="lg" disabled={!businessData}>
                   <Plus className="mr-2 h-5 w-5" />
                   Pedir Taxi
                 </Button>
@@ -294,7 +298,7 @@ export default function BusinessDashboardPage() {
         <Separator />
 
         <div className="space-y-4">
-          {isLoadingRequests && <div className="text-center"><Loader2 className="mx-auto h-6 w-6 animate-spin" /></div>}
+          {isLoadingRequests && <div className="text-center"><Loader2 className="mx-auto h-6 w-6 animate-spin text-primary" /></div>}
           {cancelledByDriverService && (
              <Card className="bg-destructive/10 border-destructive shadow-sm flex flex-col">
                 <CardContent className="flex-grow flex flex-col items-center justify-center space-y-2 p-4 text-center">

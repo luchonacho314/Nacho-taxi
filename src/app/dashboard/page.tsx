@@ -94,7 +94,7 @@ export default function DashboardPage() {
     const { data: transactions } = useCollection(transactionsQuery);
 
     const balance = useMemo(() => 
-        transactions?.reduce((acc, t) => acc + (t.amount || 0), 0) ?? 0
+        transactions?.reduce((acc, t) => acc + (t?.amount || 0), 0) ?? 0
     , [transactions]);
 
     const handleUnlockAudio = useCallback(() => {
@@ -104,8 +104,10 @@ export default function DashboardPage() {
             audioRef.current.play()
                 .then(() => {
                     audioRef.current?.pause();
-                    audioRef.current!.currentTime = 0;
-                    audioRef.current!.muted = false;
+                    if (audioRef.current) {
+                        audioRef.current.currentTime = 0;
+                        audioRef.current.muted = false;
+                    }
                     setIsAudioUnlocked(true);
                     toast({ title: "Audio activado", description: "Las alertas sonarán al volumen máximo." });
                 })
@@ -140,8 +142,8 @@ export default function DashboardPage() {
         updateDocumentNonBlocking(requestDocRef, {
           status: 'accepted',
           driverId: user.uid,
-          driverName: driverData.name,
-          driverVehiclePlate: driverData.licensePlate
+          driverName: driverData.name || 'Conductor',
+          driverVehiclePlate: driverData.licensePlate || '---'
         });
         updateDocumentNonBlocking(driverDocRef, {
             available: false,
@@ -154,7 +156,6 @@ export default function DashboardPage() {
     const handleRejectService = useCallback((serviceId: string) => {
         if (!driverDocRef) return;
         setNotifiedId(null);
-        // Penalización: Mover al final de la cola actualizando onlineSince
         updateDocumentNonBlocking(driverDocRef, {
             onlineSince: serverTimestamp(),
         });
@@ -163,7 +164,7 @@ export default function DashboardPage() {
     }, [driverDocRef, toast]);
 
     useEffect(() => {
-        if (!firestore || !user?.uid || !driverDocRef) return;
+        if (!firestore || !user?.uid) return;
         const q = query(
             collection(firestore, 'taxi_requests'),
             where('driverId', '==', user.uid)
@@ -191,7 +192,7 @@ export default function DashboardPage() {
             setActiveService(activeUiService);
         });
         return () => unsubscribe();
-    }, [firestore, user, hiddenCancelledServices, driverDocRef]);
+    }, [firestore, user, hiddenCancelledServices]);
 
     useEffect(() => {
         if (!isTurnoActive || !!activeService || !selectedZone || !firestore || !user) {
@@ -223,17 +224,16 @@ export default function DashboardPage() {
 
             isFirstSnapshot = false;
 
-            // Ordenamiento LIFO en cliente
+            // Ordenamiento LIFO robusto en cliente para el conductor
             services.sort((a, b) => {
-                const dateA = safeToDate(a.createdAt || a.requestTime) || (a.clientCreatedAt ? new Date(a.clientCreatedAt) : null);
-                const dateB = safeToDate(b.createdAt || b.requestTime) || (b.clientCreatedAt ? new Date(b.clientCreatedAt) : null);
+                if (!a.createdAt && b.createdAt) return -1;
+                if (a.createdAt && !b.createdAt) return 1;
+
+                const dateA = safeToDate(a.createdAt || a.requestTime) || (a.clientCreatedAt ? new Date(a.clientCreatedAt) : new Date(0));
+                const dateB = safeToDate(b.createdAt || b.requestTime) || (b.clientCreatedAt ? new Date(b.clientCreatedAt) : new Date(0));
                 
-                if (!dateA && dateB) return 1;
-                if (dateA && !dateB) return -1;
-                if (!dateA && !dateB) return b.id.localeCompare(a.id);
-                
-                if (dateB!.getTime() !== dateA!.getTime()) {
-                    return dateB!.getTime() - dateA!.getTime();
+                if (dateB.getTime() !== dateA.getTime()) {
+                    return dateB.getTime() - dateA.getTime();
                 }
                 return b.id.localeCompare(a.id);
             });
@@ -244,9 +244,8 @@ export default function DashboardPage() {
         });
 
         return () => unsubscribe();
-    }, [firestore, isTurnoActive, selectedZone, activeService, user, toast]);
+    }, [firestore, isTurnoActive, selectedZone, activeService, user]);
 
-    // Regla: Solo el Turno 1 ve el servicio en primer plano
     useEffect(() => {
         if (allPendingServicesInZone.length > 0 && queuePosition === 1) {
             const topService = allPendingServicesInZone[0];
