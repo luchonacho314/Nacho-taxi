@@ -1,4 +1,3 @@
-
 'use client';
     
 import {
@@ -16,6 +15,7 @@ import { FirestorePermissionError } from '@/firebase/errors';
 /**
  * Limpia profundamente los datos eliminando claves con valor 'undefined'.
  * Imprescindible para evitar el error "Unsupported field value: undefined".
+ * Se ha mejorado para no destruir objetos especiales de Firestore (sentinels/fieldvalues).
  */
 function sanitizeData(data: any): any {
   if (data === undefined) return undefined;
@@ -23,6 +23,12 @@ function sanitizeData(data: any): any {
   
   // No tocar objetos especiales de Firebase o fechas
   if (data instanceof Date || (data && typeof data.toDate === 'function')) {
+    return data;
+  }
+
+  // Preservar objetos que no son planos (como los FieldValue / Sentinels de Firestore)
+  // Si el objeto tiene un constructor distinto a Object y no es un Array, lo devolvemos tal cual.
+  if (typeof data === 'object' && data.constructor !== Object && !Array.isArray(data)) {
     return data;
   }
 

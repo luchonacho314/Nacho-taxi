@@ -55,6 +55,7 @@ function WaitingTimer({ arrivedAt }: { arrivedAt: any }) {
     if (!now) return 300;
     const arrivalDate = safeToDate(arrivedAt);
     if (!arrivalDate) return 300;
+    
     const endTime = arrivalDate.getTime() + PASSENGER_WAIT_TIME_MS;
     const diff = Math.max(0, Math.floor((endTime - now.getTime()) / 1000));
     return diff;
@@ -133,7 +134,6 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
     return (nowForCancel.getTime() - arrivalDate.getTime()) >= PASSENGER_WAIT_TIME_MS;
   }, [service, nowForCancel]);
 
-  // Efecto de limpieza total al desmontar o cambiar de servicio
   useEffect(() => {
     return () => {
       stopAllAudio();
@@ -147,7 +147,7 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
 
     if (isNewNotification) {
       if (lastPlayedIdRef.current !== service.id) {
-          stopAllAudio(); // Detener cualquier alerta previa antes de iniciar la nueva
+          stopAllAudio();
           
           let audioStarted = false;
           if (audioRef.current) {
@@ -156,7 +156,6 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
             audioRef.current.play()
               .then(() => { audioStarted = true; })
               .catch(() => {
-                // Fallback a beep sintético si el play() es bloqueado por el navegador
                 if (!audioStarted && isNewNotification) {
                   playHighIntensityAlert();
                   if (!alertIntervalRef.current) {
@@ -178,7 +177,6 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
           lastPlayedIdRef.current = service.id;
       }
 
-      // Iniciar barra de progreso si no existe
       if (!progressIntervalRef.current) {
         setProgress(100);
         progressIntervalRef.current = setInterval(() => {
@@ -186,7 +184,6 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
         }, 100);
       }
       
-      // Iniciar timer de auto-rechazo si no existe
       if (!timeoutRef.current) {
         timeoutRef.current = setTimeout(() => {
             onReject(service.id);
@@ -195,7 +192,6 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
       }
 
     } else {
-      // Si no hay notificación pendiente, ASEGURAR que todo esté apagado
       stopAllAudio();
       if (progressIntervalRef.current) {
         clearInterval(progressIntervalRef.current);
