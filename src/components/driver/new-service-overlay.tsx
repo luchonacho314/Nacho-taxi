@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils';
 interface ServiceOverlayProps {
   service: any;
   driverData: any;
+  notifiedId?: string | null;
   onAccept: (service: any) => void;
   onReject: (serviceId: string) => void;
   onUpdateStatus: (serviceId: string, status: 'arrived' | 'started' | 'completed' | 'cancelled') => void;
@@ -22,9 +23,6 @@ interface ServiceOverlayProps {
 const SERVICE_TIMEOUT = 30000;
 const PASSENGER_WAIT_TIME_MS = 5 * 60 * 1000; // 5 minutos
 
-/**
- * Valida y convierte de forma segura cualquier formato de fecha de Firestore a Date.
- */
 const safeToDate = (ts: any): Date | null => {
     if (!ts) return null;
     let date: Date;
@@ -44,25 +42,19 @@ const safeToDate = (ts: any): Date | null => {
     }
 };
 
-/**
- * Componente del temporizador que se encarga de su propio tic-tac.
- */
 function WaitingTimer({ arrivedAt }: { arrivedAt: any }) {
   const [now, setNow] = useState<Date | null>(null);
 
   useEffect(() => {
-    // Evitar problemas de hidratación inicializando el tiempo en el cliente
     setNow(new Date());
     const timer = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(timer);
   }, []);
 
   const timeLeft = useMemo(() => {
-    if (!now) return 300; // Valor inicial antes de hidratación
-    
+    if (!now) return 300;
     const arrivalDate = safeToDate(arrivedAt);
     if (!arrivalDate) return 300;
-    
     const endTime = arrivalDate.getTime() + PASSENGER_WAIT_TIME_MS;
     const diff = Math.max(0, Math.floor((endTime - now.getTime()) / 1000));
     return diff;
@@ -84,12 +76,11 @@ function WaitingTimer({ arrivedAt }: { arrivedAt: any }) {
   );
 }
 
-export function NewServiceOverlay({ service, driverData, onAccept, onReject, onUpdateStatus, audioRef }: ServiceOverlayProps) {
+export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, onReject, onUpdateStatus, audioRef }: ServiceOverlayProps) {
   const { toast } = useToast();
   const [progress, setProgress] = useState(100);
   const [nowForCancel, setNowForCancel] = useState(new Date());
 
-  // Actualizador para la lógica de cancelación (botón rojo)
   useEffect(() => {
     const timer = setInterval(() => setNowForCancel(new Date()), 1000);
     return () => clearInterval(timer);
@@ -123,13 +114,15 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
     return (nowForCancel.getTime() - arrivalDate.getTime()) >= PASSENGER_WAIT_TIME_MS;
   }, [service, nowForCancel]);
 
+  // --- LOGICA DE SONIDO ANTI-REPETICION ---
   useEffect(() => {
     const audio = audioRef.current;
     let interval: NodeJS.Timeout;
     let timer: NodeJS.Timeout;
     let beepInterval: NodeJS.Timeout;
 
-    if (service?.status === 'pending') {
+    // Solo suena si el estado es pendiente Y este ID fue marcado como "Nuevo" por el Dashboard
+    if (service?.status === 'pending' && service?.id === notifiedId) {
       if (audio) {
         audio.currentTime = 0;
         audio.play().catch(() => {
@@ -151,6 +144,7 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
       
       timer = setTimeout(() => onReject(service.id), SERVICE_TIMEOUT);
     } else {
+      // Si el servicio no es el "Notificado" o ya no es pendiente, silenciamos
       if (audio) {
         audio.pause();
         audio.currentTime = 0;
@@ -169,7 +163,7 @@ export function NewServiceOverlay({ service, driverData, onAccept, onReject, onU
       if (timer) clearTimeout(timer);
       if ('vibrate' in navigator) navigator.vibrate(0);
     }
-  }, [service?.status, service?.id, onReject, audioRef, playSyntheticBeep]);
+  }, [service?.status, service?.id, notifiedId, onReject, audioRef, playSyntheticBeep]);
 
   const openNavigation = (map: 'google' | 'waze') => {
     const address = encodeURIComponent(service.pickupLocation);

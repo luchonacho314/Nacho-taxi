@@ -62,6 +62,11 @@ export default function DashboardPage() {
     const [pendingService, setPendingService] = useState<any | null>(null);
     const [rejectedServiceIds, setRejectedServiceIds] = useState<string[]>([]);
     
+    // --- Lógica de Notificación Anti-Repetición ---
+    const [notifiedId, setNotifiedId] = useState<string | null>(null);
+    const notifiedIdsRef = useRef<Set<string>>(new Set());
+    const isInitialLoadRef = useRef(true);
+    
     const [cancelledByUserService, setCancelledByUserService] = useState<any | null>(null);
     const [hiddenCancelledServices, setHiddenCancelledServices] = useState<string[]>([]);
 
@@ -144,13 +149,22 @@ export default function DashboardPage() {
         const unsubscribe = onSnapshot(q, (snapshot) => {
             let activeUiService = null;
             const currentServices = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data({ serverTimestamps: 'estimate' }) }));
+            
+            // Monitor de cambios para avisos de cancelación (Anti-repetición)
+            snapshot.docChanges().forEach(change => {
+                const svc = { id: change.doc.id, ...change.doc.data() };
+                if (change.type === 'modified' && svc.status === 'cancelled' && !hiddenCancelledServices.includes(svc.id)) {
+                    setCancelledByUserService(svc);
+                    setTimeout(() => { 
+                        setCancelledByUserService(null); 
+                        setHiddenCancelledServices(prev => [...prev, svc.id]); 
+                    }, 10000);
+                }
+            });
+
             currentServices.forEach(service => {
                 if (['accepted', 'arrived', 'started'].includes(service.status)) {
                     activeUiService = service;
-                }
-                if (service.status === 'cancelled' && !hiddenCancelledServices.includes(service.id)) {
-                    setCancelledByUserService(service);
-                    setTimeout(() => { setCancelledByUserService(null); setHiddenCancelledServices(prev => [...prev, service.id]); }, 10000);
                 }
             });
             setActiveService(activeUiService);
@@ -161,22 +175,53 @@ export default function DashboardPage() {
     useEffect(() => {
         if (!isTurnoActive || !!activeService || !selectedZone || !firestore || !user) {
             setAllPendingServicesInZone([]);
+            setNotifiedId(null);
             return;
         }
+        
         const q = query(
             collection(firestore, 'taxi_requests'),
             where('status', '==', 'pending'),
             where('zone', '==', selectedZone)
         );
+
         const unsubscribe = onSnapshot(q, (snapshot) => {
             const services = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data({ serverTimestamps: 'estimate' }) }));
+            
+            // --- LOGICA DE RINGONE ANTI-REPETICION (docChanges) ---
+            snapshot.docChanges().forEach((change) => {
+                const svcId = change.doc.id;
+                const svcData = change.doc.data();
+                
+                // Solo si es una ADICION o un cambio a PENDIENTE
+                if (change.type === 'added' || (change.type === 'modified' && svcData.status === 'pending')) {
+                    // REGLAS: No sonar en carga inicial, ni si ya fue notificado
+                    if (!isInitialLoadRef.current && !notifiedIdsRef.current.has(svcId)) {
+                        setNotifiedId(svcId); // Dispara el audio en el overlay
+                        notifiedIdsRef.current.add(svcId);
+                    }
+                }
+            });
+
+            // Si es la carga inicial (o reconexión total), marcamos todo como "ya visto"
+            if (isInitialLoadRef.current) {
+                snapshot.docs.forEach(doc => notifiedIdsRef.current.add(doc.id));
+                isInitialLoadRef.current = false;
+            }
+
             services.sort((a, b) => {
                 const timeA = a.requestTime instanceof Date ? a.requestTime.getTime() : a.requestTime?.toMillis?.() || a.requestTime?.seconds * 1000 || 0;
                 const timeB = b.requestTime instanceof Date ? b.requestTime.getTime() : b.requestTime?.toMillis?.() || b.requestTime?.seconds * 1000 || 0;
                 return timeA - timeB;
             });
             setAllPendingServicesInZone(services);
+        }, (error) => {
+            console.error("Error en listener de servicios:", error);
+            // En caso de error de red grave que reinicie el listener, 
+            // el isInitialLoadRef evitará que suenen servicios viejos al reconectar
+            isInitialLoadRef.current = true;
         });
+
         return () => unsubscribe();
     }, [firestore, isTurnoActive, selectedZone, activeService, user]);
 
@@ -246,7 +291,6 @@ export default function DashboardPage() {
 
     return (
         <div className="flex flex-col h-screen bg-black overflow-hidden font-sans">
-            {/* PARTE SUPERIOR (BARRA DE CABECERA) */}
             <header className="bg-black h-20 px-6 flex items-center justify-between border-b border-white/10">
                 <div className="flex-1">
                     <h1 className="text-2xl font-black text-primary tracking-tighter uppercase">
@@ -286,10 +330,7 @@ export default function DashboardPage() {
                 </div>
             </header>
 
-            {/* PARTE CENTRAL (INFORMACIÓN DE TURNOS Y ZONAS) */}
             <main className="flex-1 bg-driver-pattern relative flex flex-col items-center justify-center p-6 space-y-8">
-                
-                {/* Bloque 1: Información actual */}
                 <div className="w-full max-w-xs space-y-2 text-center">
                     <p className="text-[10px] font-black text-black/60 uppercase tracking-widest">ZONA Y TURNO ACTUAL</p>
                     <div className="bg-primary/20 border border-black/10 rounded-2xl p-6 backdrop-blur-sm shadow-xl">
@@ -301,7 +342,6 @@ export default function DashboardPage() {
 
                 <Separator className="w-full max-w-xs bg-black/10" />
 
-                {/* Bloque 2: Cambio de zona */}
                 <button 
                     onClick={() => setIsSelectingZone(true)}
                     className="flex items-center gap-2 group"
@@ -323,7 +363,6 @@ export default function DashboardPage() {
                 )}
             </main>
 
-            {/* PARTE INFERIOR (INDICADOR DE BÚSQUEDA) */}
             <footer className="h-32 bg-gradient-to-b from-zinc-900 to-black border-t border-primary/30 flex items-center justify-center">
                 <div className="flex items-center gap-4">
                     <RadarIcon />
@@ -333,7 +372,6 @@ export default function DashboardPage() {
                 </div>
             </footer>
 
-            {/* Diálogo de selección de zona */}
             <AlertDialog open={isSelectingZone} onOpenChange={setIsSelectingZone}>
                 <AlertDialogContent className="bg-zinc-900 border-zinc-800 text-white max-w-[90vw] rounded-3xl">
                     <AlertDialogHeader>
@@ -375,6 +413,7 @@ export default function DashboardPage() {
               <NewServiceOverlay
                 service={activeService || pendingService}
                 driverData={driverData}
+                notifiedId={notifiedId}
                 onAccept={handleAcceptService}
                 onReject={handleRejectService}
                 onUpdateStatus={updateStatus}
