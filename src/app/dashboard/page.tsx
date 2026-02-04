@@ -10,7 +10,7 @@ import { doc, collection, query, where, onSnapshot, serverTimestamp, getDoc } fr
 
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
-import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel } from "@/components/ui/alert-dialog";
+import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel } from "@/alert-dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -83,7 +83,7 @@ export default function DashboardPage() {
     const handleUnlockAudio = useCallback(() => {
         if (audioRef.current) {
             audioRef.current.muted = true;
-            audioRef.current.volume = 1.0; // Forzar volumen máximo al desbloquear
+            audioRef.current.volume = 1.0;
             audioRef.current.play()
                 .then(() => {
                     audioRef.current?.pause();
@@ -102,7 +102,7 @@ export default function DashboardPage() {
         if (typeof window !== 'undefined' && !audioRef.current) {
             audioRef.current = new Audio('/ringtone.mp3');
             audioRef.current.loop = true;
-            audioRef.current.volume = 1.0; // Volumen máximo por defecto
+            audioRef.current.volume = 1.0;
         }
     }, []);
 
@@ -110,12 +110,16 @@ export default function DashboardPage() {
         if (driverData) {
             setIsTurnoActive(driverData.available || false);
             setSelectedZone(driverData.zone);
+            // Si el conductor ya no está disponible, limpiar cualquier notificación sonora activa
+            if (!driverData.available) {
+                setNotifiedId(null);
+            }
         }
     }, [driverData]);
 
     const handleAcceptService = useCallback((service: any) => {
         if (!user || !firestore || !driverData || !driverDocRef) return;
-        setNotifiedId(null); 
+        setNotifiedId(null); // Detener sonido inmediatamente al aceptar
         const requestDocRef = doc(firestore, 'taxi_requests', service.id);
         updateDocumentNonBlocking(requestDocRef, {
           status: 'accepted',
@@ -133,7 +137,7 @@ export default function DashboardPage() {
 
     const handleRejectService = useCallback((serviceId: string) => {
         if (!driverDocRef) return;
-        setNotifiedId(null);
+        setNotifiedId(null); // Detener sonido inmediatamente al ignorar
         updateDocumentNonBlocking(driverDocRef, {
             onlineSince: serverTimestamp(),
         });
@@ -261,6 +265,7 @@ export default function DashboardPage() {
         } else {
             updateDocumentNonBlocking(driverDocRef, { available: false, onlineSince: null });
             setIsTurnoActive(false);
+            setNotifiedId(null); // Asegurar silencio al desconectarse
         }
     };
 

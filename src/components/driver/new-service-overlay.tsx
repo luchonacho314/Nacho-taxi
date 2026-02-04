@@ -77,45 +77,54 @@ function WaitingTimer({ arrivedAt }: { arrivedAt: any }) {
 }
 
 export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, onReject, onUpdateStatus, audioRef }: ServiceOverlayProps) {
-  const { toast } = useToast();
   const [progress, setProgress] = useState(100);
   const [nowForCancel, setNowForCancel] = useState(new Date());
   
   const lastPlayedIdRef = useRef<string | null>(null);
+  const alertIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const progressIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const timeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
     const timer = setInterval(() => setNowForCancel(new Date()), 1000);
     return () => clearInterval(timer);
   }, []);
 
-  // Beep sintético MUCHO más fuerte y penetrante
   const playHighIntensityAlert = useCallback(() => {
     try {
         const AudioContext = (window as any).AudioContext || (window as any).webkitAudioContext;
         if (!AudioContext) return;
         const ctx = new AudioContext();
-        
-        // Crear sirena dual
         const playTone = (freq: number, start: number) => {
             const osc = ctx.createOscillator();
             const gain = ctx.createGain();
-            osc.type = 'sawtooth'; // Onda tipo sierra: mucho más ruidosa y cortante
+            osc.type = 'sawtooth';
             osc.frequency.setValueAtTime(freq, ctx.currentTime + start);
-            gain.gain.setValueAtTime(0.8, ctx.currentTime + start); // Volumen casi al máximo (0.8)
+            gain.gain.setValueAtTime(0.8, ctx.currentTime + start);
             gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + start + 0.4);
             osc.connect(gain);
             gain.connect(ctx.destination);
             osc.start(ctx.currentTime + start);
             osc.stop(ctx.currentTime + start + 0.5);
         };
-
-        playTone(880, 0); // Tono agudo 1
-        playTone(1100, 0.2); // Tono agudo 2 (discordante para llamar la atención)
-        
+        playTone(880, 0);
+        playTone(1100, 0.2);
     } catch (e) {
         console.warn("Error audio alert", e);
     }
   }, []);
+
+  const stopAllAudio = useCallback(() => {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+    }
+    if (alertIntervalRef.current) {
+      clearInterval(alertIntervalRef.current);
+      alertIntervalRef.current = null;
+    }
+    if ('vibrate' in navigator) navigator.vibrate(0);
+  }, [audioRef]);
 
   const canCancelAfterWait = useMemo(() => {
     if (service?.status !== 'arrived' || !service?.arrivedAt) return false;
@@ -124,64 +133,82 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
     return (nowForCancel.getTime() - arrivalDate.getTime()) >= PASSENGER_WAIT_TIME_MS;
   }, [service, nowForCancel]);
 
+  // Efecto de limpieza total al desmontar o cambiar de servicio
   useEffect(() => {
-    const audio = audioRef.current;
-    let interval: NodeJS.Timeout;
-    let timer: NodeJS.Timeout;
-    let alertInterval: NodeJS.Timeout;
+    return () => {
+      stopAllAudio();
+      if (progressIntervalRef.current) clearInterval(progressIntervalRef.current);
+      if (timeoutRef.current) clearTimeout(timeoutRef.current);
+    };
+  }, [stopAllAudio]);
 
-    if (service?.status === 'pending' && service?.id === notifiedId) {
+  useEffect(() => {
+    const isNewNotification = service?.status === 'pending' && service?.id === notifiedId;
+
+    if (isNewNotification) {
       if (lastPlayedIdRef.current !== service.id) {
-          if (audio) {
-            audio.volume = 1.0; // Forzar volumen al máximo
-            audio.currentTime = 0;
-            audio.play().catch(() => {
-                playHighIntensityAlert();
-                alertInterval = setInterval(playHighIntensityAlert, 1500);
-            });
+          stopAllAudio(); // Detener cualquier alerta previa antes de iniciar la nueva
+          
+          let audioStarted = false;
+          if (audioRef.current) {
+            audioRef.current.volume = 1.0;
+            audioRef.current.currentTime = 0;
+            audioRef.current.play()
+              .then(() => { audioStarted = true; })
+              .catch(() => {
+                // Fallback a beep sintético si el play() es bloqueado por el navegador
+                if (!audioStarted && isNewNotification) {
+                  playHighIntensityAlert();
+                  if (!alertIntervalRef.current) {
+                    alertIntervalRef.current = setInterval(playHighIntensityAlert, 1500);
+                  }
+                }
+              });
           } else {
             playHighIntensityAlert();
-            alertInterval = setInterval(playHighIntensityAlert, 1500);
+            if (!alertIntervalRef.current) {
+              alertIntervalRef.current = setInterval(playHighIntensityAlert, 1500);
+            }
           }
 
           if ('vibrate' in navigator) {
-            navigator.vibrate([1000, 500, 1000, 500, 1000]); // Vibración más larga
+            navigator.vibrate([1000, 500, 1000]);
           }
           
           lastPlayedIdRef.current = service.id;
       }
 
-      interval = setInterval(() => {
-        setProgress(prev => Math.max(0, prev - (100 / (SERVICE_TIMEOUT / 100))));
-      }, 100);
+      // Iniciar barra de progreso si no existe
+      if (!progressIntervalRef.current) {
+        setProgress(100);
+        progressIntervalRef.current = setInterval(() => {
+          setProgress(prev => Math.max(0, prev - (100 / (SERVICE_TIMEOUT / 100))));
+        }, 100);
+      }
       
-      timer = setTimeout(() => {
-          onReject(service.id);
-          lastPlayedIdRef.current = null;
-      }, SERVICE_TIMEOUT);
+      // Iniciar timer de auto-rechazo si no existe
+      if (!timeoutRef.current) {
+        timeoutRef.current = setTimeout(() => {
+            onReject(service.id);
+            lastPlayedIdRef.current = null;
+        }, SERVICE_TIMEOUT);
+      }
 
     } else {
-      if (audio) {
-        audio.pause();
-        audio.currentTime = 0;
+      // Si no hay notificación pendiente, ASEGURAR que todo esté apagado
+      stopAllAudio();
+      if (progressIntervalRef.current) {
+        clearInterval(progressIntervalRef.current);
+        progressIntervalRef.current = null;
       }
-      if ('vibrate' in navigator) navigator.vibrate(0);
-      if (alertInterval) clearInterval(alertInterval);
+      if (timeoutRef.current) {
+        clearTimeout(timeoutRef.current);
+        timeoutRef.current = null;
+      }
       setProgress(100);
       lastPlayedIdRef.current = null;
     }
-    
-    return () => {
-      if (audio) {
-        audio.pause();
-        audio.currentTime = 0;
-      }
-      if (alertInterval) clearInterval(alertInterval);
-      if (interval) clearInterval(interval);
-      if (timer) clearTimeout(timer);
-      if ('vibrate' in navigator) navigator.vibrate(0);
-    }
-  }, [service?.status, service?.id, notifiedId, onReject, audioRef, playHighIntensityAlert]);
+  }, [service?.status, service?.id, notifiedId, onReject, stopAllAudio, playHighIntensityAlert]);
 
   const openNavigation = (map: 'google' | 'waze') => {
     const address = encodeURIComponent(service.pickupLocation);
