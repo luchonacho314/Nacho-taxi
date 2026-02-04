@@ -159,7 +159,7 @@ export default function DashboardPage() {
             onlineSince: serverTimestamp(),
         });
         setRejectedServiceIds(prev => [...prev, serviceId]);
-        toast({ title: "Servicio ignorado", description: "Has sido movido al final de la cola." });
+        toast({ title: "Turno pasado", description: "Has sido movido al final de la cola." });
     }, [driverDocRef, toast]);
 
     useEffect(() => {
@@ -223,7 +223,7 @@ export default function DashboardPage() {
 
             isFirstSnapshot = false;
 
-            // Ordenamiento LIFO en cliente (el más reciente arriba) basado en createdAt
+            // Ordenamiento LIFO en cliente
             services.sort((a, b) => {
                 const dateA = safeToDate(a.createdAt || a.requestTime) || (a.clientCreatedAt ? new Date(a.clientCreatedAt) : null);
                 const dateB = safeToDate(b.createdAt || b.requestTime) || (b.clientCreatedAt ? new Date(b.clientCreatedAt) : null);

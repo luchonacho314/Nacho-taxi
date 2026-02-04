@@ -142,7 +142,7 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
   }, [stopAllAudio, clearLogicTimeout]);
 
   useEffect(() => {
-    const isNewNotification = service?.status === 'pending' && service?.id === notifiedId;
+    const isNewNotification = service?.status === 'pending' && (service?.id === notifiedId || !lastPlayedIdRef.current);
 
     if (isNewNotification) {
       if (lastPlayedIdRef.current !== service.id) {
