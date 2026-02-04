@@ -21,7 +21,7 @@ interface ServiceOverlayProps {
   audioRef: React.RefObject<HTMLAudioElement | null>;
 }
 
-const SERVICE_TIMEOUT = 12000; // 12 segundos exactos
+const SERVICE_TIMEOUT = 12000;
 const PASSENGER_WAIT_TIME_MS = 5 * 60 * 1000;
 
 const safeToDate = (ts: any): Date | null => {
@@ -141,47 +141,45 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
   }, [stopAllAudio, clearLogicTimeout]);
 
   useEffect(() => {
-    if (!service) return;
-    const isNewNotification = service.status === 'pending' && (service.id === notifiedId || !lastPlayedIdRef.current);
-
-    if (isNewNotification) {
-      if (lastPlayedIdRef.current !== service.id) {
-          stopAllAudio();
-          clearLogicTimeout();
-          setAnimationKey(prev => prev + 1);
-          
-          let audioStarted = false;
-          if (audioRef.current) {
-            audioRef.current.volume = 1.0;
-            audioRef.current.currentTime = 0;
-            audioRef.current.play()
-              .then(() => { audioStarted = true; })
-              .catch(() => {
-                if (!audioStarted && isNewNotification) {
-                  playHighIntensityAlert();
-                  if (!alertIntervalRef.current) alertIntervalRef.current = setInterval(playHighIntensityAlert, 1500);
-                }
-              });
-          } else {
-            playHighIntensityAlert();
-            if (!alertIntervalRef.current) alertIntervalRef.current = setInterval(playHighIntensityAlert, 1500);
-          }
-
-          if ('vibrate' in navigator) navigator.vibrate([1000, 500, 1000]);
-          
-          timeoutRef.current = setTimeout(() => {
-            onReject(service.id);
-            lastPlayedIdRef.current = null;
-          }, SERVICE_TIMEOUT);
-
-          lastPlayedIdRef.current = service.id;
-      }
-    } else {
+    if (!service || service.status !== 'pending') {
       stopAllAudio();
       clearLogicTimeout();
       lastPlayedIdRef.current = null;
+      return;
     }
-  }, [service?.status, service?.id, notifiedId, onReject, stopAllAudio, playHighIntensityAlert, clearLogicTimeout]);
+
+    if (service.id !== lastPlayedIdRef.current) {
+        stopAllAudio();
+        clearLogicTimeout();
+        setAnimationKey(prev => prev + 1);
+        
+        let audioStarted = false;
+        if (audioRef.current) {
+          audioRef.current.volume = 1.0;
+          audioRef.current.currentTime = 0;
+          audioRef.current.play()
+            .then(() => { audioStarted = true; })
+            .catch(() => {
+              if (!audioStarted) {
+                playHighIntensityAlert();
+                if (!alertIntervalRef.current) alertIntervalRef.current = setInterval(playHighIntensityAlert, 1500);
+              }
+            });
+        } else {
+          playHighIntensityAlert();
+          if (!alertIntervalRef.current) alertIntervalRef.current = setInterval(playHighIntensityAlert, 1500);
+        }
+
+        if ('vibrate' in navigator) navigator.vibrate([1000, 500, 1000]);
+        
+        timeoutRef.current = setTimeout(() => {
+          onReject(service.id);
+          lastPlayedIdRef.current = null;
+        }, SERVICE_TIMEOUT);
+
+        lastPlayedIdRef.current = service.id;
+    }
+  }, [service, onReject, stopAllAudio, playHighIntensityAlert, clearLogicTimeout, audioRef]);
 
   const openNavigation = (map: 'google' | 'waze') => {
     const address = encodeURIComponent(service.pickupLocation);
@@ -191,7 +189,6 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
 
   if (!service) return null;
 
-  // CASO ESPECIAL: SERVICIO CANCELADO POR USUARIO
   if (service.status === 'cancelled') {
     return (
         <div className="fixed inset-0 z-[100] bg-black/90 flex items-center justify-center p-4 animate-in fade-in duration-500">

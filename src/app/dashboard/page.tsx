@@ -62,7 +62,6 @@ export default function DashboardPage() {
     const driverDocRef = useMemoFirebase(() => (user && firestore) ? doc(firestore, 'taxi_drivers', user.uid) : null, [firestore, user]);
     const { data: driverData, isLoading: isLoadingDriver } = useDoc(driverDocRef);
     
-    // Ref para acceder a los datos más recientes del conductor dentro de los efectos sin causar bucles
     const driverDataRef = useRef(driverData);
     useEffect(() => {
         driverDataRef.current = driverData;
@@ -182,20 +181,16 @@ export default function DashboardPage() {
             snapshot.docChanges().forEach(change => {
                 const svc = { id: change.doc.id, ...change.doc.data() };
                 if (change.type === 'modified' && svc.status === 'cancelled' && !hiddenCancelledServices.includes(svc.id)) {
-                    // Solo activar el aviso si fue cancelado por el usuario (portería) o admin
                     if (svc.cancelledBy === 'business' || svc.cancelledBy === 'admin') {
                         setCancelledByUserService(svc);
-                        
-                        // REINTEGRACIÓN AL TURNO 1
                         if (driverDocRef) {
                             const latestData = driverDataRef.current;
                             updateDocumentNonBlocking(driverDocRef, {
                                 available: true,
-                                onlineSince: latestData?.originalOnlineSince || serverTimestamp(), // Restaura posición original
+                                onlineSince: latestData?.originalOnlineSince || serverTimestamp(),
                                 originalOnlineSince: null
                             });
                         }
-
                         setTimeout(() => { 
                             setCancelledByUserService(null); 
                             setHiddenCancelledServices(prev => [...prev, svc.id]); 
@@ -244,23 +239,16 @@ export default function DashboardPage() {
 
             isFirstSnapshot = false;
 
-            // Ordenamiento LIFO robusto en cliente para el conductor
             services.sort((a, b) => {
                 if (!a.createdAt && b.createdAt) return -1;
                 if (a.createdAt && !b.createdAt) return 1;
-
                 const dateA = safeToDate(a.createdAt || a.requestTime) || (a.clientCreatedAt ? new Date(a.clientCreatedAt) : new Date(0));
                 const dateB = safeToDate(b.createdAt || b.requestTime) || (b.clientCreatedAt ? new Date(b.clientCreatedAt) : new Date(0));
-                
-                if (dateB.getTime() !== dateA.getTime()) {
-                    return dateB.getTime() - dateA.getTime();
-                }
+                if (dateB.getTime() !== dateA.getTime()) return dateB.getTime() - dateA.getTime();
                 return b.id.localeCompare(a.id);
             });
             
             setAllPendingServicesInZone(services);
-        }, (err: any) => {
-            console.error("Error en escucha de servicios:", err);
         });
 
         return () => unsubscribe();
@@ -293,7 +281,8 @@ export default function DashboardPage() {
                 .sort((a, b) => {
                     const timeA = safeToDate(a.onlineSince)?.getTime() || 0;
                     const timeB = safeToDate(b.onlineSince)?.getTime() || 0;
-                    return timeA - timeB;
+                    if (timeA !== timeB) return timeA - timeB;
+                    return a.id.localeCompare(b.id);
                 });
             
             const myIndex = sortedDrivers.findIndex(d => d.id === user.uid);
