@@ -297,15 +297,6 @@ export default function BusinessDashboardPage() {
 
         <div className="space-y-4">
           {isLoadingRequests && <div className="text-center"><Loader2 className="mx-auto h-6 w-6 animate-spin text-primary" /></div>}
-          {cancelledByDriverService && (
-             <Card className="bg-destructive/10 border-destructive shadow-sm flex flex-col">
-                <CardContent className="flex-grow flex flex-col items-center justify-center space-y-2 p-4 text-center">
-                    <p className="text-base font-semibold text-destructive">Servicio Cancelado</p>
-                    <p className="text-sm text-destructive/80">Cancelado por Conductor</p>
-                </CardContent>
-             </Card>
-          )}
-
           {visibleServices && visibleServices.map((service) => {
               const requestTime = safeToDate(service.createdAt || service.requestTime) || (service.clientCreatedAt ? new Date(service.clientCreatedAt) : null);
               const timeElapsedMs = requestTime ? now.getTime() - requestTime.getTime() : 0;
@@ -328,7 +319,6 @@ export default function BusinessDashboardPage() {
                         </div>
                       )}
                     </CardContent>
-                     {/* Margen negra para el botón de cancelar */}
                      <div className="p-3 border-t bg-muted/20 flex justify-start">
                         <div className="border-4 border-black dark:border-zinc-700 rounded-xl p-1 bg-white dark:bg-black">
                             <Button 
@@ -351,7 +341,6 @@ export default function BusinessDashboardPage() {
               return (
                 <Card key={service.id} className="shadow-sm border-4 border-black dark:border-zinc-800 flex flex-col overflow-hidden">
                   <CardContent className="flex-grow flex items-center gap-3 p-3">
-                    {/* Margen negra para el botón de cancelar */}
                     {canCancel && (
                       <div className="border-4 border-black dark:border-zinc-700 rounded-xl p-1 shrink-0 bg-white dark:bg-black">
                         <Button 
