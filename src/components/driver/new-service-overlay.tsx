@@ -79,7 +79,6 @@ function WaitingTimer({ arrivedAt }: { arrivedAt: any }) {
 }
 
 export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, onReject, onUpdateStatus, audioRef }: ServiceOverlayProps) {
-  // Usamos una clave para forzar el reinicio de la barra cuando cambia el ID del servicio
   const [animationKey, setAnimationKey] = useState(0);
   const [nowForCancel, setNowForCancel] = useState(new Date());
   const lastPlayedIdRef = useRef<string | null>(null);
@@ -142,14 +141,13 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
   }, [stopAllAudio, clearLogicTimeout]);
 
   useEffect(() => {
-    const isNewNotification = service?.status === 'pending' && (service?.id === notifiedId || !lastPlayedIdRef.current);
+    if (!service) return;
+    const isNewNotification = service.status === 'pending' && (service.id === notifiedId || !lastPlayedIdRef.current);
 
     if (isNewNotification) {
       if (lastPlayedIdRef.current !== service.id) {
           stopAllAudio();
           clearLogicTimeout();
-          
-          // Reiniciar animación visual
           setAnimationKey(prev => prev + 1);
           
           let audioStarted = false;
@@ -161,23 +159,16 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
               .catch(() => {
                 if (!audioStarted && isNewNotification) {
                   playHighIntensityAlert();
-                  if (!alertIntervalRef.current) {
-                    alertIntervalRef.current = setInterval(playHighIntensityAlert, 1500);
-                  }
+                  if (!alertIntervalRef.current) alertIntervalRef.current = setInterval(playHighIntensityAlert, 1500);
                 }
               });
           } else {
             playHighIntensityAlert();
-            if (!alertIntervalRef.current) {
-              alertIntervalRef.current = setInterval(playHighIntensityAlert, 1500);
-            }
+            if (!alertIntervalRef.current) alertIntervalRef.current = setInterval(playHighIntensityAlert, 1500);
           }
 
-          if ('vibrate' in navigator) {
-            navigator.vibrate([1000, 500, 1000]);
-          }
+          if ('vibrate' in navigator) navigator.vibrate([1000, 500, 1000]);
           
-          // Temporizador lógico de rechazo automático
           timeoutRef.current = setTimeout(() => {
             onReject(service.id);
             lastPlayedIdRef.current = null;
@@ -199,6 +190,32 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
   };
 
   if (!service) return null;
+
+  // CASO ESPECIAL: SERVICIO CANCELADO POR USUARIO
+  if (service.status === 'cancelled') {
+    return (
+        <div className="fixed inset-0 z-[100] bg-black/90 flex items-center justify-center p-4 animate-in fade-in duration-500">
+            <Card className="w-full max-w-sm shadow-2xl border-[6px] border-destructive bg-destructive overflow-hidden">
+                <CardContent className="pt-10 pb-10 text-center space-y-6">
+                    <div className="relative mx-auto w-24 h-24 flex items-center justify-center">
+                        <XCircle className="h-24 w-24 text-white animate-bounce" />
+                    </div>
+                    <p className="text-3xl font-black text-white uppercase leading-none tracking-tighter">
+                        CANCELADO POR USUARIO
+                    </p>
+                    <div className="bg-white/20 rounded-2xl p-4 border border-white/30">
+                        <p className="text-sm font-bold text-white uppercase truncate">
+                            {service.pickupLocation}
+                        </p>
+                    </div>
+                    <p className="text-xs font-bold text-white/70 uppercase tracking-widest">
+                        PORTERÍA: {service.businessName}
+                    </p>
+                </CardContent>
+            </Card>
+        </div>
+    );
+  }
 
   const isUnread = service.lastMessage && service.lastMessage.senderId !== driverData?.id;
   const rTime = safeToDate(service.requestTime);
@@ -224,7 +241,6 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
                         <Button size="lg" variant="destructive" className="w-full" onClick={() => onReject(service.id)}>RECHAZAR</Button>
                     </div>
                     
-                    {/* Barra de progreso fluida por CSS puro */}
                     <div className="relative h-3 w-full overflow-hidden rounded-full bg-secondary mt-4">
                         <div 
                           key={animationKey}

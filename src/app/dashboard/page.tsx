@@ -4,7 +4,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { MapPin, Loader2, Signal, Menu, ChevronRight, BellRing, AlertCircle } from 'lucide-react';
+import { MapPin, Loader2, Signal, Menu, ChevronRight, BellRing, AlertCircle, XCircle } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 import { useFirebase, useUser, useFirestore, useDoc, useMemoFirebase, updateDocumentNonBlocking, useCollection } from '@/firebase';
 import { doc, collection, query, where, onSnapshot, serverTimestamp } from 'firebase/firestore';
@@ -176,11 +176,14 @@ export default function DashboardPage() {
             snapshot.docChanges().forEach(change => {
                 const svc = { id: change.doc.id, ...change.doc.data() };
                 if (change.type === 'modified' && svc.status === 'cancelled' && !hiddenCancelledServices.includes(svc.id)) {
-                    setCancelledByUserService(svc);
-                    setTimeout(() => { 
-                        setCancelledByUserService(null); 
-                        setHiddenCancelledServices(prev => [...prev, svc.id]); 
-                    }, 10000);
+                    // Solo activar el aviso si fue cancelado por el usuario (portería) o admin
+                    if (svc.cancelledBy === 'business' || svc.cancelledBy === 'admin') {
+                        setCancelledByUserService(svc);
+                        setTimeout(() => { 
+                            setCancelledByUserService(null); 
+                            setHiddenCancelledServices(prev => [...prev, svc.id]); 
+                        }, 10000);
+                    }
                 }
             });
 
@@ -354,28 +357,42 @@ export default function DashboardPage() {
             </header>
 
             <main className="flex-1 bg-driver-pattern relative flex flex-col items-center justify-center p-6 space-y-8">
-                <div className="w-full max-w-xs space-y-2 text-center">
-                    <p className="text-[10px] font-black text-black/60 uppercase tracking-widest">ZONA Y TURNO ACTUAL</p>
-                    <div className="bg-primary/20 border border-black/10 rounded-2xl p-6 backdrop-blur-sm shadow-xl">
-                        <p className="text-2xl font-bold text-black">
-                            {selectedZone || 'Sin Zona'} - Turno {queuePosition || '--'}
+                {cancelledByUserService ? (
+                    <div className="w-full max-w-xs p-8 bg-destructive border-[6px] border-black rounded-[2.5rem] text-center shadow-2xl animate-in zoom-in-95 duration-300">
+                        <XCircle className="h-20 w-20 text-white mx-auto mb-4 animate-pulse" />
+                        <p className="text-2xl font-black text-white uppercase leading-tight mb-2">
+                            CANCELADO POR USUARIO
+                        </p>
+                        <p className="text-sm font-bold text-white/90 uppercase">
+                            {cancelledByUserService.pickupLocation}
                         </p>
                     </div>
-                </div>
+                ) : (
+                    <>
+                        <div className="w-full max-w-xs space-y-2 text-center">
+                            <p className="text-[10px] font-black text-black/60 uppercase tracking-widest">ZONA Y TURNO ACTUAL</p>
+                            <div className="bg-primary/20 border border-black/10 rounded-2xl p-6 backdrop-blur-sm shadow-xl">
+                                <p className="text-2xl font-bold text-black">
+                                    {selectedZone || 'Sin Zona'} - Turno {queuePosition || '--'}
+                                </p>
+                            </div>
+                        </div>
 
-                <Separator className="w-full max-w-xs bg-black/10" />
+                        <Separator className="w-full max-w-xs bg-black/10" />
 
-                <button 
-                    onClick={() => setIsSelectingZone(true)}
-                    className="flex items-center gap-2 group"
-                >
-                    <span className="text-black font-bold border-b-2 border-primary group-hover:bg-primary/10 transition-colors">
-                        CAMBIAR ZONA
-                    </span>
-                    <ChevronRight className="h-5 w-5 text-black" />
-                </button>
+                        <button 
+                            onClick={() => setIsSelectingZone(true)}
+                            className="flex items-center gap-2 group"
+                        >
+                            <span className="text-black font-bold border-b-2 border-primary group-hover:bg-primary/10 transition-colors">
+                                CAMBIAR ZONA
+                            </span>
+                            <ChevronRight className="h-5 w-5 text-black" />
+                        </button>
+                    </>
+                )}
 
-                {!isAudioUnlocked && (
+                {!isAudioUnlocked && !cancelledByUserService && (
                     <div 
                         className="w-full max-w-xs p-4 bg-amber-100/80 border-2 border-amber-200 text-amber-900 flex items-center gap-4 rounded-2xl cursor-pointer"
                         onClick={handleUnlockAudio}
@@ -432,9 +449,9 @@ export default function DashboardPage() {
                 </AlertDialogContent>
             </AlertDialog>
 
-            {(activeService || pendingService) && (
+            {(activeService || pendingService || (cancelledByUserService && !activeService)) && (
               <NewServiceOverlay
-                service={activeService || pendingService}
+                service={cancelledByUserService || activeService || pendingService}
                 driverData={driverData}
                 notifiedId={notifiedId}
                 onAccept={handleAcceptService}
