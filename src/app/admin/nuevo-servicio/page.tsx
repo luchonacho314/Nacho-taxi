@@ -103,7 +103,6 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
     const [isLoading, setIsLoading] = useState(true);
     const [requestToCancel, setRequestToCancel] = useState<any | null>(null);
 
-    // Notificaciones Anti-Repetición
     const notifiedRef = useRef<Set<string>>(new Set());
     const isInitialLoadRef = useRef(true);
 
@@ -116,12 +115,13 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
         const q = query(collection(firestore, 'taxi_requests'), orderBy('requestTime', 'desc'));
         
         const unsubscribe = onSnapshot(q, (snapshot) => {
-            const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data({ serverTimestamps: 'estimate' }) }));
+            const data = snapshot.docs.map(doc => ({ 
+                id: doc.id, 
+                ...doc.data({ serverTimestamps: 'estimate' }) 
+            }));
             
             snapshot.docChanges().forEach(change => {
                 const svc = { id: change.doc.id, ...change.doc.data() };
-                
-                // Notificar cambios de estado críticos (Anti-Repeat)
                 if (!isInitialLoadRef.current && svc.status === 'accepted' && !notifiedRef.current.has(svc.id)) {
                     toast({ title: "Servicio Aceptado", description: `Portería: ${svc.businessName} - Conductor: ${svc.driverName}` });
                     notifiedRef.current.add(svc.id);
@@ -137,31 +137,41 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
 
             setRequests(data);
             setIsLoading(false);
-        }, (error) => {
-            console.error("Error activity listener:", error);
-            isInitialLoadRef.current = true;
         });
 
         return () => unsubscribe();
     }, [firestore, toast]);
 
+    // Resetear a página 1 cuando el total de solicitudes cambie (nuevo servicio)
     useEffect(() => {
-        if (requests.length > 0) setPageIndex(0);
+        setPageIndex(0);
     }, [requests.length]);
 
     const paginatedRequests = useMemo(() => {
         if (!requests) return [];
+        
+        // Ordenamiento LIFO Robusto (Más reciente arriba)
         const sorted = [...requests].sort((a, b) => {
             const dateA = safeToDate(a.requestTime);
             const dateB = safeToDate(b.requestTime);
+            
+            // Si uno es nulo (pendiente de sincronizar), va de primero
             if (!dateA && !dateB) return 0;
             if (!dateA) return -1;
             if (!dateB) return 1;
-            if (dateB.getTime() !== dateA.getTime()) return dateB.getTime() - dateA.getTime();
+            
+            // Ordenar descendente (más nuevo primero)
+            if (dateB.getTime() !== dateA.getTime()) {
+                return dateB.getTime() - dateA.getTime();
+            }
+            
+            // Desempate por ID si los tiempos son idénticos
             return b.id.localeCompare(a.id);
         });
+
         if (pageSize === -1) return sorted;
-        return sorted.slice(pageIndex * pageSize, (pageIndex * pageSize) + pageSize);
+        const start = pageIndex * pageSize;
+        return sorted.slice(start, start + pageSize);
     }, [requests, pageIndex, pageSize]);
 
     const pageCount = useMemo(() => {
@@ -206,7 +216,18 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
                     </TableBody>
                 </Table>
             </ScrollArea>
-            <DataTablePagination pageIndex={pageIndex} pageCount={pageCount} pageSize={pageSize} setPageSize={setPageSize} setPageIndex={setPageIndex} previousPage={() => setPageIndex(p => p - 1)} nextPage={() => setPageIndex(p => p + 1)} canPreviousPage={pageIndex > 0} canNextPage={pageIndex < pageCount - 1} totalRows={requests.length} />
+            <DataTablePagination 
+                pageIndex={pageIndex} 
+                pageCount={pageCount} 
+                pageSize={pageSize} 
+                setPageSize={setPageSize} 
+                setPageIndex={setPageIndex} 
+                previousPage={() => setPageIndex(p => p - 1)} 
+                nextPage={() => setPageIndex(p => p + 1)} 
+                canPreviousPage={pageIndex > 0} 
+                canNextPage={pageIndex < pageCount - 1} 
+                totalRows={requests.length} 
+            />
             <AlertDialog open={!!requestToCancel} onOpenChange={(open) => !open && setRequestToCancel(null)}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>¿Confirmar cancelación?</AlertDialogTitle><AlertDialogDescription>Esta acción anulará el servicio inmediatamente.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Volver</AlertDialogCancel><AlertDialogAction onClick={handleConfirmCancel}>Sí, Cancelar</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
         </div>
     );

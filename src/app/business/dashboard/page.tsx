@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import * as z from 'zod';
-import { collection, query, where, serverTimestamp, getDocs, doc, getDoc, onSnapshot } from 'firebase/firestore';
+import { collection, query, where, serverTimestamp, getDocs, doc, getDoc, onSnapshot, orderBy } from 'firebase/firestore';
 import { Clock, CarTaxiFront, Plus, Loader2, MessageSquare, X, ArrowLeft, AlertCircle } from 'lucide-react';
 
 import { useUser, useFirestore, addDocumentNonBlocking, updateDocumentNonBlocking, useDoc } from '@/firebase';
@@ -97,7 +97,6 @@ export default function BusinessDashboardPage() {
   const [cancelledByDriverService, setCancelledByDriverService] = useState<any | null>(null);
   const [now, setNow] = useState(new Date());
   
-  // --- Control de Notificaciones Anti-Repetición ---
   const notifiedIdsRef = useRef<Set<string>>(new Set());
   const isInitialSnapshotRef = useRef(true);
 
@@ -113,26 +112,30 @@ export default function BusinessDashboardPage() {
     const q = query(
       collection(firestore, 'taxi_requests'),
       where('businessId', '==', user.uid),
-      where('status', 'in', ['pending', 'accepted', 'arrived', 'started', 'completed', 'cancelled'])
+      orderBy('requestTime', 'desc')
     );
   
     const unsubscribe = onSnapshot(q, (snapshot) => {
-       const allServices = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data({ serverTimestamps: 'estimate' }) }))
-        .sort((a, b) => {
-            const dateA = safeToDate(a.requestTime);
-            const dateB = safeToDate(b.requestTime);
-            if (!dateA && !dateB) return 0;
-            if (!dateA) return -1;
-            if (!dateB) return 1;
-            if (dateB.getTime() !== dateA.getTime()) return dateB.getTime() - dateA.getTime();
-            return b.id.localeCompare(a.id);
-        });
+       const allServices = snapshot.docs.map(doc => ({ 
+           id: doc.id, 
+           ...doc.data({ serverTimestamps: 'estimate' }) 
+       }));
 
-      // Monitoreo de cambios para notificaciones (Anti-Repetición)
+      // Ordenamiento LIFO estricto para el cliente (Garantizar que el nuevo esté arriba)
+      allServices.sort((a, b) => {
+          const dateA = safeToDate(a.requestTime);
+          const dateB = safeToDate(b.requestTime);
+          if (!dateA && !dateB) return 0;
+          if (!dateA) return -1;
+          if (!dateB) return 1;
+          if (dateB.getTime() !== dateA.getTime()) return dateB.getTime() - dateA.getTime();
+          return b.id.localeCompare(a.id);
+      });
+
+      // Monitoreo de cambios para notificaciones
       snapshot.docChanges().forEach(change => {
           const svc = { id: change.doc.id, ...change.doc.data() };
           
-          // REGLA: Notificar SOLO si pasa a aceptado y NO es carga inicial
           if (!isInitialSnapshotRef.current && svc.status === 'accepted' && !notifiedIdsRef.current.has(svc.id)) {
               toast({
                   title: "¡Servicio Aceptado!",
@@ -165,7 +168,7 @@ export default function BusinessDashboardPage() {
     }, (error) => {
       console.error("Error fetching taxi requests:", error);
       setIsLoadingRequests(false);
-      isInitialSnapshotRef.current = true; // Reiniciar protección si hay error de red
+      isInitialSnapshotRef.current = true;
     });
   
     return () => unsubscribe();
