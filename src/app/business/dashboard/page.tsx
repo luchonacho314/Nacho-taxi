@@ -110,8 +110,6 @@ export default function BusinessDashboardPage() {
     if (!user || !firestore) return;
   
     setIsLoadingRequests(true);
-    // Blindaje de producción: Eliminamos orderBy de la consulta para evitar error de índice.
-    // El ordenamiento se hace en el cliente (useMemo) para máxima estabilidad LIFO.
     const q = query(
       collection(firestore, 'taxi_requests'),
       where('businessId', '==', user.uid)
@@ -164,10 +162,8 @@ export default function BusinessDashboardPage() {
     return () => unsubscribe();
   }, [user, firestore, toast, hiddenServices]);
 
-  // Lógica LIFO robusta: El más reciente siempre en la posición #1
   const sortedTaxiRequests = useMemo(() => {
       return [...taxiRequests].sort((a, b) => {
-          // Prioridad para servicios nuevos sin marca de tiempo de servidor (optimizados localmente)
           if (!a.createdAt && b.createdAt) return -1;
           if (a.createdAt && !b.createdAt) return 1;
 
@@ -318,7 +314,7 @@ export default function BusinessDashboardPage() {
 
               if (service.status === 'pending') {
                 return (
-                  <Card key={service.id} className="bg-card shadow-sm flex flex-col border-4 border-primary">
+                  <Card key={service.id} className="bg-card shadow-sm flex flex-col border-4 border-primary overflow-hidden">
                     <CardContent className="flex-grow flex flex-col items-center justify-center space-y-3 p-4 text-center">
                       <div className="relative flex h-16 w-16 items-center justify-center rounded-full bg-primary/20">
                         <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-75"></span>
@@ -332,16 +328,18 @@ export default function BusinessDashboardPage() {
                         </div>
                       )}
                     </CardContent>
-                     {/* Botón de cancelar desplazado a la izquierda */}
-                     <div className="p-2 flex justify-start px-4 border-t bg-muted/20">
-                        <Button 
-                          variant="ghost" 
-                          size="icon" 
-                          className="text-destructive hover:bg-destructive/10" 
-                          onClick={() => handleCancelRequest(service)}
-                        >
-                          <X className="h-6 w-6" />
-                        </Button>
+                     {/* Margen negra para el botón de cancelar */}
+                     <div className="p-3 border-t bg-muted/20 flex justify-start">
+                        <div className="border-4 border-black dark:border-zinc-700 rounded-xl p-1 bg-white dark:bg-black">
+                            <Button 
+                              variant="ghost" 
+                              size="icon" 
+                              className="text-destructive hover:bg-destructive/10 h-12 w-12" 
+                              onClick={() => handleCancelRequest(service)}
+                            >
+                              <X className="h-8 w-8" />
+                            </Button>
+                        </div>
                     </div>
                   </Card>
                 );
@@ -351,18 +349,20 @@ export default function BusinessDashboardPage() {
               const canCancel = ['accepted', 'arrived'].includes(service.status);
               
               return (
-                <Card key={service.id} className="shadow-sm border-4 border-black dark:border-zinc-800 flex flex-col">
-                  <CardContent className="flex-grow flex items-center gap-2 p-3">
-                    {/* Botón de cancelar prioritario en la izquierda para evitar errores */}
+                <Card key={service.id} className="shadow-sm border-4 border-black dark:border-zinc-800 flex flex-col overflow-hidden">
+                  <CardContent className="flex-grow flex items-center gap-3 p-3">
+                    {/* Margen negra para el botón de cancelar */}
                     {canCancel && (
-                      <Button 
-                        variant="ghost" 
-                        size="icon" 
-                        className="h-10 w-10 shrink-0 text-destructive hover:bg-destructive/10" 
-                        onClick={() => handleCancelRequest(service)}
-                      >
-                        <X className="h-6 w-6" />
-                      </Button>
+                      <div className="border-4 border-black dark:border-zinc-700 rounded-xl p-1 shrink-0 bg-white dark:bg-black">
+                        <Button 
+                          variant="ghost" 
+                          size="icon" 
+                          className="h-12 w-12 text-destructive hover:bg-destructive/10" 
+                          onClick={() => handleCancelRequest(service)}
+                        >
+                          <X className="h-8 w-8" />
+                        </Button>
+                      </div>
                     )}
                     
                     <div className="flex-1 pr-2 min-w-0">
