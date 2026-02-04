@@ -154,7 +154,7 @@ export default function DashboardPage() {
     const handleRejectService = useCallback((serviceId: string) => {
         if (!driverDocRef) return;
         setNotifiedId(null);
-        // Move to the back of the queue
+        // Penalización: Mover al final de la cola
         updateDocumentNonBlocking(driverDocRef, {
             onlineSince: serverTimestamp(),
         });
@@ -223,7 +223,7 @@ export default function DashboardPage() {
 
             isFirstSnapshot = false;
 
-            // Client-side LIFO sorting
+            // Ordenamiento LIFO en cliente (el más reciente arriba)
             services.sort((a, b) => {
                 const dateA = safeToDate(a.createdAt || a.requestTime) || (a.clientCreatedAt ? new Date(a.clientCreatedAt) : null);
                 const dateB = safeToDate(b.createdAt || b.requestTime) || (b.clientCreatedAt ? new Date(b.clientCreatedAt) : null);
@@ -246,6 +246,7 @@ export default function DashboardPage() {
         return () => unsubscribe();
     }, [firestore, isTurnoActive, selectedZone, activeService, user, toast]);
 
+    // Regla: Solo el Turno 1 ve el servicio en primer plano
     useEffect(() => {
         if (allPendingServicesInZone.length > 0 && queuePosition === 1) {
             const topService = allPendingServicesInZone[0];
@@ -410,7 +411,7 @@ export default function DashboardPage() {
                                     key={zone.id} 
                                     variant="outline" 
                                     className={cn(
-                                        "justify-start h-12 rounded-xl text-lg",
+                                        "justify-start h-12 rounded-xl text-lg font-bold",
                                         selectedZone === zone.name ? "border-primary text-primary bg-primary/5" : "border-zinc-800 text-zinc-300"
                                     )}
                                     onClick={() => {
