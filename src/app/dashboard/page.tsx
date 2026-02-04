@@ -240,8 +240,6 @@ export default function DashboardPage() {
             isFirstSnapshot = false;
 
             services.sort((a, b) => {
-                if (!a.createdAt && b.createdAt) return -1;
-                if (a.createdAt && !b.createdAt) return 1;
                 const dateA = safeToDate(a.createdAt || a.requestTime) || (a.clientCreatedAt ? new Date(a.clientCreatedAt) : new Date(0));
                 const dateB = safeToDate(b.createdAt || b.requestTime) || (b.clientCreatedAt ? new Date(b.clientCreatedAt) : new Date(0));
                 if (dateB.getTime() !== dateA.getTime()) return dateB.getTime() - dateA.getTime();
