@@ -114,7 +114,7 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
     const [pageIndex, setPageIndex] = useState(0);
     const [pageSize, setPageSize] = useState(5);
 
-    // Resetear a la página 1 cuando aumenta el número de servicios (nuevo servicio solicitado)
+    // Resetear a la página 1 cuando hay un cambio en la cantidad de servicios (LIFO priority)
     useEffect(() => {
         if (requests && requests.length > 0) {
             setPageIndex(0);
@@ -122,8 +122,8 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
     }, [requests?.length]);
 
     /**
-     * Lógica de ordenamiento LIFO (Last In, First Out) robusta.
-     * Los servicios con requestTime null (recién creados localmente) SIEMPRE van de primero.
+     * Lógica de ordenamiento LIFO robusta para el cliente.
+     * Los servicios recién creados (sin marca de tiempo confirmada) van SIEMPRE arriba.
      */
     const paginatedRequests = useMemo(() => {
         if (!requests) return [];
@@ -132,17 +132,16 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
             const dateA = safeToDate(a.requestTime);
             const dateB = safeToDate(b.requestTime);
             
-            // Prioridad absoluta a servicios sin fecha confirmada (recién creados en la actualización optimista)
+            // Prioridad absoluta a servicios locales/nuevos
             if (!dateA && !dateB) return 0;
-            if (!dateA) return -1; // A va primero
-            if (!dateB) return 1;  // B va primero
+            if (!dateA) return -1;
+            if (!dateB) return 1;
             
-            // Orden descendente por tiempo (el más reciente arriba)
+            // Orden descendente por tiempo
             if (dateB.getTime() !== dateA.getTime()) {
                 return dateB.getTime() - dateA.getTime();
             }
             
-            // Fallback por ID para consistencia
             return b.id.localeCompare(a.id);
         });
 
@@ -278,9 +277,10 @@ export default function NuevoServicioPage() {
             try {
                 const settingsSnap = await getDoc(doc(firestore, 'platform_settings', 'main'));
                 if (settingsSnap.exists()) {
+                    const data = settingsSnap.data();
                     setSettings({
-                        platformCommission: settingsSnap.data().defaultPlatformCommission || 2000,
-                        gateFee: settingsSnap.data().defaultGateFee || 900
+                        platformCommission: data.defaultPlatformCommission || 2000,
+                        gateFee: data.defaultGateFee || 900
                     });
                 }
                 const bSnapshot = await getDocs(collection(firestore, 'businesses'));
@@ -337,7 +337,7 @@ export default function NuevoServicioPage() {
             <div className="p-4 h-full flex flex-col">
                 <div className="space-y-1 mb-4">
                     <h1 className="text-2xl font-bold font-headline tracking-tight">Despachar Servicio</h1>
-                    <p className="text-muted-foreground">Solicita un nuevo taxi manualmente.</p>
+                    <p className="text-muted-foreground">Solicita un nuevo taxi manualmente para una portería.</p>
                 </div>
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 flex-1">
                     <Card>
@@ -386,7 +386,7 @@ export default function NuevoServicioPage() {
                                         name="paymentMethod"
                                         render={({ field }) => (
                                             <FormItem>
-                                                <FormLabel>Método de Pago</Label>
+                                                <FormLabel>Método de Pago</FormLabel>
                                                 <Select onValueChange={field.onChange} value={field.value}>
                                                     <FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl>
                                                     <SelectContent>
@@ -399,15 +399,15 @@ export default function NuevoServicioPage() {
                                             </FormItem>
                                         )}
                                     />
-                                    <Button type="submit" className="w-full" disabled={isSending || !selectedBusinessId}>
-                                        {isSending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
+                                    <Button type="submit" className="w-full h-12 text-lg font-bold" disabled={isSending || !selectedBusinessId}>
+                                        {isSending ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <Send className="mr-2 h-5 w-5" />}
                                         Solicitar Servicio
                                     </Button>
                                 </form>
                             </Form>
                         </CardContent>
                     </Card>
-                    <Card className="flex flex-col">
+                    <Card className="flex flex-col overflow-hidden">
                         <CardHeader><CardTitle>Actividad Reciente</CardTitle></CardHeader>
                         <CardContent className="flex-1 flex flex-col overflow-hidden">
                             <RecentActivity onOpenChat={(s) => { setSelectedService(s); setChattingServiceId(s.id); }} />
@@ -419,7 +419,10 @@ export default function NuevoServicioPage() {
                 <div className="absolute inset-0 z-50 flex h-full w-full flex-col bg-background animate-in slide-in-from-right-full duration-300">
                     <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center border-b bg-card px-4">
                         <Button variant="ghost" size="icon" onClick={() => setChattingServiceId(null)}><ArrowLeft className="h-5 w-5" /></Button>
-                        <div className="flex-1 text-center"><h1 className="text-lg font-semibold">Chat de Servicio</h1></div>
+                        <div className="flex-1 text-center">
+                            <h1 className="text-lg font-semibold">Chat de Servicio</h1>
+                            {selectedService && <p className="text-xs text-muted-foreground truncate">{selectedService.businessName} &bull; {selectedService.driverName || 'Buscando...'}</p>}
+                        </div>
                         <div className="w-9" />
                     </header>
                     <div className="flex-1 overflow-hidden"><ChatWindow taxiRequestId={chattingServiceId} currentUserType="admin" /></div>
