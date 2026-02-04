@@ -114,6 +114,13 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
     const [pageIndex, setPageIndex] = useState(0);
     const [pageSize, setPageSize] = useState(5);
 
+    // Resetear a la página 1 cuando aumenta el número de servicios (nuevo servicio solicitado)
+    useEffect(() => {
+        if (requests && requests.length > 0) {
+            setPageIndex(0);
+        }
+    }, [requests?.length]);
+
     /**
      * Lógica de ordenamiento LIFO (Last In, First Out) robusta.
      * Los servicios con requestTime null (recién creados localmente) SIEMPRE van de primero.
@@ -125,13 +132,18 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
             const dateA = safeToDate(a.requestTime);
             const dateB = safeToDate(b.requestTime);
             
-            // Si una fecha no existe (marca de tiempo pendiente), tiene prioridad absoluta (va arriba)
+            // Prioridad absoluta a servicios sin fecha confirmada (recién creados en la actualización optimista)
             if (!dateA && !dateB) return 0;
-            if (!dateA) return -1;
-            if (!dateB) return 1;
+            if (!dateA) return -1; // A va primero
+            if (!dateB) return 1;  // B va primero
             
-            // Orden descendente normal para fechas existentes
-            return dateB.getTime() - dateA.getTime();
+            // Orden descendente por tiempo (el más reciente arriba)
+            if (dateB.getTime() !== dateA.getTime()) {
+                return dateB.getTime() - dateA.getTime();
+            }
+            
+            // Fallback por ID para consistencia
+            return b.id.localeCompare(a.id);
         });
 
         if (pageSize === -1) return sorted;
@@ -374,7 +386,7 @@ export default function NuevoServicioPage() {
                                         name="paymentMethod"
                                         render={({ field }) => (
                                             <FormItem>
-                                                <FormLabel>Método de Pago</FormLabel>
+                                                <FormLabel>Método de Pago</Label>
                                                 <Select onValueChange={field.onChange} value={field.value}>
                                                     <FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl>
                                                     <SelectContent>

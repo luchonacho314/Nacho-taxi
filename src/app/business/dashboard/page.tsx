@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect, useMemo, useRef } from 'react';
@@ -164,7 +165,10 @@ export default function BusinessDashboardPage() {
             if (!dateA) return -1;
             if (!dateB) return 1;
             
-            return dateB.getTime() - dateA.getTime();
+            if (dateB.getTime() !== dateA.getTime()) {
+                return dateB.getTime() - dateA.getTime();
+            }
+            return b.id.localeCompare(a.id);
         });
 
       allServices.forEach(service => {
