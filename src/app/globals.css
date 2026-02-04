@@ -82,3 +82,9 @@
     @apply bg-background text-foreground;
   }
 }
+
+.bg-driver-pattern {
+  background-color: #ffffff;
+  background-image: linear-gradient(rgba(0, 0, 0, 0.05) 1px, transparent 1px);
+  background-size: 100% 30px;
+}

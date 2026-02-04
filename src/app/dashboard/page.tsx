@@ -3,33 +3,47 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { MapPin, Loader2, AlertTriangle, BellRing } from 'lucide-react';
+import { MapPin, Loader2, Signal, Menu, ChevronRight, BellRing } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 import { useFirebase, useUser, useFirestore, useDoc, useMemoFirebase, updateDocumentNonBlocking, useCollection } from '@/firebase';
 import { doc, collection, query, where, onSnapshot, serverTimestamp, getDoc } from 'firebase/firestore';
 import { getMessaging, getToken, onMessage } from 'firebase/messaging';
 
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Label } from '@/components/ui/label';
-import { Separator } from '@/components/ui/separator';
-import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/components/ui/alert-dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel } from "@/components/ui/alert-dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import { NewServiceOverlay } from '@/components/driver/new-service-overlay';
 
-// Clave VAPID P-256 Correcta
 const VAPID_KEY = "BOxgrYbtXaOOoNm6J4nGYr_QcrbleJ-qjzflOFYAYuLZu0WC-hzz3BkKK5hyYxegBUDy0GkG9gkb_j2GqNFeY6g";
+
+function RadarIcon() {
+    return (
+        <div className="relative flex h-16 w-16 items-center justify-center">
+            <div className="absolute h-full w-full rounded-full border-2 border-primary/20" />
+            <div className="absolute h-2/3 w-2/3 rounded-full border-2 border-primary/40" />
+            <div className="absolute h-1/3 w-1/3 rounded-full border-2 border-primary/60" />
+            <div className="absolute h-full w-full rounded-full border-2 border-primary animate-ping opacity-30" />
+            <div className="h-3 w-3 rounded-full bg-primary" />
+        </div>
+    );
+}
 
 export default function DashboardPage() {
     const { user } = useUser();
     const { firebaseApp } = useFirebase();
     const firestore = useFirestore();
+    const auth = useFirebase().auth;
     const { toast } = useToast();
     const router = useRouter();
     const searchParams = useSearchParams();
 
-    // Guardas de seguridad: Solo cargar datos si el usuario está autenticado
     const driverDocRef = useMemoFirebase(() => (user && firestore) ? doc(firestore, 'taxi_drivers', user.uid) : null, [firestore, user]);
     const { data: driverData, isLoading: isLoadingDriver } = useDoc(driverDocRef);
 
@@ -41,15 +55,14 @@ export default function DashboardPage() {
     const [isTurnoActive, setIsTurnoActive] = useState(false);
     const [selectedZone, setSelectedZone] = useState<string | undefined>(undefined);
     const [queuePosition, setQueuePosition] = useState(0);
-    const [totalInQueue, setTotalInQueue] = useState(0);
     
     const [showInsufficientBalanceDialog, setShowInsufficientBalanceDialog] = useState(false);
+    const [isSelectingZone, setIsSelectingZone] = useState(false);
 
     const [activeService, setActiveService] = useState<any | null>(null);
     const [allPendingServicesInZone, setAllPendingServicesInZone] = useState<any[]>([]);
     const [pendingService, setPendingService] = useState<any | null>(null);
     const [rejectedServiceIds, setRejectedServiceIds] = useState<string[]>([]);
-    const [isLoadingServices, setIsLoadingServices] = useState(true);
     
     const [cancelledByUserService, setCancelledByUserService] = useState<any | null>(null);
     const [hiddenCancelledServices, setHiddenCancelledServices] = useState<string[]>([]);
@@ -57,7 +70,6 @@ export default function DashboardPage() {
     const audioRef = useRef<HTMLAudioElement | null>(null);
     const [isAudioUnlocked, setIsAudioUnlocked] = useState(false);
 
-    // Balance calculation seguro
     const transactionsQuery = useMemoFirebase(() => 
         (firestore && user) ? query(collection(firestore, 'taxi_drivers', user.uid, 'transactions')) : null
     , [firestore, user]);
@@ -78,9 +90,7 @@ export default function DashboardPage() {
                     setIsAudioUnlocked(true);
                     toast({ title: "Audio activado", description: "Las alertas sonarán correctamente." });
                 })
-                .catch(err => {
-                    setIsAudioUnlocked(true);
-                });
+                .catch(() => setIsAudioUnlocked(true));
         } else {
             setIsAudioUnlocked(true);
         }
@@ -93,61 +103,13 @@ export default function DashboardPage() {
         }
     }, []);
 
-    // Push notifications setup
-    useEffect(() => {
-        if (typeof window !== 'undefined' && 'serviceWorker' in navigator && user && firebaseApp && driverDocRef) {
-            const setupNotifications = async () => {
-                try {
-                    const registration = await navigator.serviceWorker.register('/firebase-messaging-sw.js');
-                    await navigator.serviceWorker.ready;
-                    
-                    const messaging = getMessaging(firebaseApp);
-                    const permission = await Notification.requestPermission();
-
-                    if (permission === 'granted') {
-                        try {
-                            const currentToken = await getToken(messaging, { 
-                                vapidKey: VAPID_KEY,
-                                serviceWorkerRegistration: registration 
-                            });
-
-                            if (currentToken) {
-                                if (driverData?.fcmToken !== currentToken) {
-                                    updateDocumentNonBlocking(driverDocRef, { fcmToken: currentToken });
-                                }
-                            }
-                        } catch (tokenError: any) {
-                            console.error('Error al obtener token FCM:', tokenError.message);
-                        }
-                    }
-                } catch (err) {
-                    console.error('Error SW:', err);
-                }
-            };
-            setupNotifications();
-        }
-    }, [user, firebaseApp, driverDocRef, driverData]);
-
-    useEffect(() => {
-        if (typeof window !== 'undefined' && audioRef.current && firebaseApp) {
-          const messaging = getMessaging(firebaseApp);
-          const unsubscribe = onMessage(messaging, (payload) => {
-            toast({
-                title: payload.notification?.title || "Notificación",
-                description: payload.notification?.body || "Tienes un nuevo mensaje.",
-            });
-          });
-          return () => unsubscribe();
-        }
-    }, [firebaseApp, toast]);
-
     useEffect(() => {
         if (driverData) {
             setIsTurnoActive(driverData.available || false);
             setSelectedZone(driverData.zone);
         }
     }, [driverData]);
-    
+
     const handleAcceptService = useCallback((service: any) => {
         if (!user || !firestore || !driverData || !driverDocRef) return;
         const requestDocRef = doc(firestore, 'taxi_requests', service.id);
@@ -175,23 +137,6 @@ export default function DashboardPage() {
     }, [driverDocRef, toast]);
 
     useEffect(() => {
-        const action = searchParams.get('action');
-        const serviceId = searchParams.get('serviceId');
-        if (action === 'accept' && serviceId && user && firestore && driverData) {
-            const acceptFromNotification = async () => {
-                const requestDocRef = doc(firestore, 'taxi_requests', serviceId);
-                const serviceDoc = await getDoc(requestDocRef);
-                if (serviceDoc.exists()) {
-                    const service = { id: serviceDoc.id, ...serviceDoc.data() };
-                    if (service.status === 'pending') handleAcceptService(service);
-                }
-                router.replace('/dashboard', { scroll: false });
-            };
-            acceptFromNotification();
-        }
-    }, [searchParams, user, firestore, driverData, router, handleAcceptService]);
-
-    useEffect(() => {
         if (!firestore || !user?.uid || !driverDocRef) return;
         const q = query(
             collection(firestore, 'taxi_requests'),
@@ -211,17 +156,15 @@ export default function DashboardPage() {
                 }
             });
             setActiveService(activeUiService);
-        }, (err) => console.warn("Pausando monitor de servicio activo."));
+        });
         return () => unsubscribe();
     }, [firestore, user, hiddenCancelledServices, driverDocRef]);
 
     useEffect(() => {
         if (!isTurnoActive || !!activeService || !selectedZone || !firestore || !user) {
             setAllPendingServicesInZone([]);
-            setIsLoadingServices(false);
             return;
         }
-        setIsLoadingServices(true);
         const q = query(
             collection(firestore, 'taxi_requests'),
             where('status', '==', 'pending'),
@@ -235,8 +178,7 @@ export default function DashboardPage() {
                 return timeA - timeB;
             });
             setAllPendingServicesInZone(services);
-            setIsLoadingServices(false);
-        }, (err) => console.warn("Pausando monitor de solicitudes en zona."));
+        });
         return () => unsubscribe();
     }, [firestore, isTurnoActive, selectedZone, activeService, user]);
 
@@ -255,7 +197,7 @@ export default function DashboardPage() {
 
     useEffect(() => {
         if (!isTurnoActive || !selectedZone || !firestore || !user) {
-            setQueuePosition(0); setTotalInQueue(0);
+            setQueuePosition(0);
             return;
         }
         const q = query(collection(firestore, 'taxi_drivers'), where('available', '==', true), where('zone', '==', selectedZone));
@@ -271,14 +213,14 @@ export default function DashboardPage() {
             
             const myIndex = sortedDrivers.findIndex(d => d.id === user.uid);
             setQueuePosition(myIndex !== -1 ? myIndex + 1 : 0);
-            setTotalInQueue(sortedDrivers.length);
-        }, (err) => console.warn("Pausando monitor de cola de conductores."));
+        });
         return () => unsubscribe();
     }, [isTurnoActive, selectedZone, firestore, user]);
 
-    const handleTurnoChange = async (checked: boolean) => {
+    const handleTurnoChange = async () => {
         if (!user || !driverData || !firestore || !driverDocRef) return;
-        if (checked) {
+        const newStatus = !isTurnoActive;
+        if (newStatus) {
             if (!selectedZone) { toast({ variant: "destructive", title: "Zona no seleccionada", description: "Elige una zona."}); return; }
             if (!driverData.active) { toast({ variant: "destructive", title: "Cuenta Inactiva", description: "Contacta al administrador."}); return; }
             if (balance <= 0) { setShowInsufficientBalanceDialog(true); return; }
@@ -302,71 +244,134 @@ export default function DashboardPage() {
         }
     };
 
-    if (isLoadingDriver) return <div className="flex h-full items-center justify-center bg-background"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
-  
+    if (isLoadingDriver) return <div className="flex h-screen items-center justify-center bg-black"><Loader2 className="h-10 w-10 animate-spin text-primary" /></div>;
+
     return (
-        <div className="relative h-full">
-            <div className="p-4 md:p-6 space-y-6">
-                <div className="flex justify-between items-center">
-                    <div className="inline-block rounded-full border-2 border-double border-foreground px-3 py-1">
-                        <h1 className="text-lg font-semibold font-headline leading-none">{driverData?.licensePlate || '...'}</h1>
-                    </div>
+        <div className="flex flex-col h-screen bg-black overflow-hidden font-sans">
+            {/* PARTE SUPERIOR (BARRA DE CABECERA) */}
+            <header className="bg-black h-20 px-6 flex items-center justify-between border-b border-white/10">
+                <div className="flex-1">
+                    <h1 className="text-2xl font-black text-primary tracking-tighter uppercase">
+                        {driverData?.licensePlate || 'TSJ853'}
+                    </h1>
+                </div>
+                
+                <div className="flex-1 flex justify-center">
                     <Button 
-                        variant={isTurnoActive ? "ghost" : "outline"} 
-                        size="sm" 
-                        onClick={() => handleTurnoChange(!isTurnoActive)}
-                        className={cn(isTurnoActive && "text-primary font-bold hover:text-primary/90")}
+                        onClick={handleTurnoChange}
+                        className={cn(
+                            "h-10 px-6 rounded-xl font-black text-sm transition-all flex items-center gap-2",
+                            isTurnoActive ? "bg-primary text-black hover:bg-primary/90" : "bg-zinc-800 text-white hover:bg-zinc-700"
+                        )}
                     >
-                        {isTurnoActive ? 'EN LÍNEA' : 'INACTIVO'}
+                        <Signal className={cn("h-4 w-4", isTurnoActive ? "text-white fill-white" : "text-zinc-500")} />
+                        {isTurnoActive ? 'EN LÍNEA' : 'FUERA DE LÍNEA'}
                     </Button>
                 </div>
 
+                <div className="flex-1 flex justify-end">
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon" className="text-primary hover:bg-white/5">
+                                <Menu className="h-8 w-8" />
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-56 bg-zinc-900 border-zinc-800 text-white">
+                            <DropdownMenuItem asChild><Link href="/dashboard/history" className="w-full">Historial</Link></DropdownMenuItem>
+                            <DropdownMenuItem asChild><Link href="/dashboard/wallet" className="w-full">Billetera</Link></DropdownMenuItem>
+                            <DropdownMenuItem asChild><Link href="/dashboard/profile" className="w-full">Perfil</Link></DropdownMenuItem>
+                            <DropdownMenuItem asChild><Link href="/dashboard/messages" className="w-full">Mensajes</Link></DropdownMenuItem>
+                            <DropdownMenuSeparator className="bg-zinc-800" />
+                            <DropdownMenuItem onClick={() => auth?.signOut()} className="text-destructive">Salir</DropdownMenuItem>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                </div>
+            </header>
+
+            {/* PARTE CENTRAL (INFORMACIÓN DE TURNOS Y ZONAS) */}
+            <main className="flex-1 bg-driver-pattern relative flex flex-col items-center justify-center p-6 space-y-8">
+                
+                {/* Bloque 1: Información actual */}
+                <div className="w-full max-w-xs space-y-2 text-center">
+                    <p className="text-[10px] font-black text-black/60 uppercase tracking-widest">ZONA Y TURNO ACTUAL</p>
+                    <div className="bg-primary/20 border border-black/10 rounded-2xl p-6 backdrop-blur-sm shadow-xl">
+                        <p className="text-2xl font-bold text-black">
+                            {selectedZone || 'Sin Zona'} - Turno {queuePosition || '--'}
+                        </p>
+                    </div>
+                </div>
+
+                <Separator className="w-full max-w-xs bg-black/10" />
+
+                {/* Bloque 2: Cambio de zona */}
+                <button 
+                    onClick={() => setIsSelectingZone(true)}
+                    className="flex items-center gap-2 group"
+                >
+                    <span className="text-black font-bold border-b-2 border-primary group-hover:bg-primary/10 transition-colors">
+                        CAMBIAR ZONA
+                    </span>
+                    <ChevronRight className="h-5 w-5 text-black" />
+                </button>
+
                 {!isAudioUnlocked && (
                     <div 
-                        className="w-full p-4 bg-amber-50 hover:bg-amber-100 border-2 border-amber-200 text-amber-800 flex items-center gap-4 shadow-md rounded-lg cursor-pointer transition-colors"
+                        className="w-full max-w-xs p-4 bg-amber-100/80 border-2 border-amber-200 text-amber-900 flex items-center gap-4 rounded-2xl cursor-pointer"
                         onClick={handleUnlockAudio}
                     >
-                        <BellRing className="h-8 w-8 shrink-0 text-amber-600 animate-bounce" />
-                        <div className="flex-1">
-                            <p className="font-bold text-base">⚠️ Sonido desactivado</p>
-                            <p className="text-sm">Toca AQUÍ ahora para activar las alertas sonoras.</p>
-                        </div>
+                        <BellRing className="h-6 w-6 shrink-0 animate-bounce" />
+                        <p className="text-xs font-bold leading-tight">Audio desactivado. Toca aquí para activar alertas.</p>
                     </div>
                 )}
+            </main>
 
-                {cancelledByUserService && (
-                    <Card className="bg-destructive/10 border-destructive shadow-sm flex flex-col"><CardContent className="p-4 text-center"><p className="text-lg font-semibold text-destructive">Cancelado por Usuario</p></CardContent></Card>
-                )}
-                <Card className="w-full">
-                    <CardHeader><CardTitle className="text-xl font-headline">Control de Turno</CardTitle></CardHeader>
-                    <CardContent className="grid gap-6">
-                        <div className="flex items-center justify-between rounded-lg border-4 border-primary p-4">
-                            <div className="flex items-center space-x-3">
-                                <span className={`relative inline-flex rounded-full h-3 w-3 ${isTurnoActive ? 'bg-primary' : 'bg-muted-foreground'}`}>
-                                    {isTurnoActive && <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>}
-                                </span>
-                                {isTurnoActive ? <div><p className="text-xs text-muted-foreground">ZONA ACTUAL</p><p className="text-lg font-bold">{selectedZone}</p></div> : <p className="font-medium">Fuera de línea</p>}
-                            </div>
-                            {isTurnoActive && queuePosition > 0 && <div className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-foreground bg-primary text-primary-foreground"><p className="text-2xl font-bold">{queuePosition}</p></div>}
-                        </div>
-                        <div className="grid gap-2">
-                            <Label htmlFor="zone-select" className="flex items-center gap-2 text-base"><MapPin className="text-muted-foreground" /><span>Zona de Trabajo</span></Label>
-                            <select 
-                                id="zone-select"
-                                className="w-full h-10 rounded-md border-2 border-primary bg-background px-3 py-2 text-sm focus:outline-none"
-                                value={selectedZone || ''} 
-                                onChange={(e) => setSelectedZone(e.target.value)} 
-                                disabled={isLoadingZones}
-                            >
-                                <option value="" disabled>Selecciona una zona...</option>
-                                {zones?.map((zone: any) => (
-                                    <option key={zone.id} value={zone.name}>{zone.name}</option>
-                                ))}
-                            </select>
-                        </div>
-                    </CardContent>
-                </Card>
-            </div>
+            {/* PARTE INFERIOR (INDICADOR DE BÚSQUEDA) */}
+            <footer className="h-32 bg-gradient-to-b from-zinc-900 to-black border-t border-primary/30 flex items-center justify-center">
+                <div className="flex items-center gap-4">
+                    <RadarIcon />
+                    <p className="text-white font-bold tracking-tight text-lg italic">
+                        {isTurnoActive ? 'BUSCANDO SERVICIO...' : 'CONÉCTATE PARA TRABAJAR'}
+                    </p>
+                </div>
+            </footer>
+
+            {/* Diálogo de selección de zona */}
+            <AlertDialog open={isSelectingZone} onOpenChange={setIsSelectingZone}>
+                <AlertDialogContent className="bg-zinc-900 border-zinc-800 text-white max-w-[90vw] rounded-3xl">
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Selecciona tu Zona</AlertDialogTitle>
+                        <AlertDialogDescription className="text-zinc-400">
+                            Elige la zona donde vas a operar tu turno.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <div className="grid gap-3 py-4 max-h-60 overflow-y-auto pr-2">
+                        {isLoadingZones ? <Loader2 className="h-6 w-6 animate-spin mx-auto text-primary" /> : (
+                            zones?.map((zone: any) => (
+                                <Button 
+                                    key={zone.id} 
+                                    variant="outline" 
+                                    className={cn(
+                                        "justify-start h-12 rounded-xl text-lg",
+                                        selectedZone === zone.name ? "border-primary text-primary bg-primary/5" : "border-zinc-800 text-zinc-300"
+                                    )}
+                                    onClick={() => {
+                                        setSelectedZone(zone.name);
+                                        if (isTurnoActive && driverDocRef) {
+                                            updateDocumentNonBlocking(driverDocRef, { zone: zone.name, onlineSince: serverTimestamp() });
+                                        }
+                                        setIsSelectingZone(false);
+                                    }}
+                                >
+                                    {zone.name}
+                                </Button>
+                            ))
+                        )}
+                    </div>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel className="bg-zinc-800 border-zinc-700 text-white rounded-xl">Cancelar</AlertDialogCancel>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
 
             {(activeService || pendingService) && (
               <NewServiceOverlay
@@ -380,9 +385,19 @@ export default function DashboardPage() {
             )}
 
             <AlertDialog open={showInsufficientBalanceDialog} onOpenChange={setShowInsufficientBalanceDialog}>
-                <AlertDialogContent>
-                    <AlertDialogHeader><AlertDialogTitle>Saldo Insuficiente</AlertDialogTitle><AlertDialogDescription>Debes recargar tu billetera para poder entrar en turno.</AlertDialogDescription></AlertDialogHeader>
-                    <AlertDialogFooter><AlertDialogCancel>Cerrar</AlertDialogCancel><Button asChild><Link href="/dashboard/wallet">Ir a Billetera</Link></Button></AlertDialogFooter>
+                <AlertDialogContent className="bg-zinc-900 border-zinc-800 text-white rounded-3xl">
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Saldo Insuficiente</AlertDialogTitle>
+                        <AlertDialogDescription className="text-zinc-400">
+                            Debes recargar tu billetera para poder entrar en turno.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter className="flex flex-col gap-2">
+                        <AlertDialogCancel className="bg-zinc-800 border-zinc-700 text-white rounded-xl w-full">Cerrar</AlertDialogCancel>
+                        <Button asChild className="w-full rounded-xl font-bold">
+                            <Link href="/dashboard/wallet">Ir a Billetera</Link>
+                        </Button>
+                    </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
         </div>
