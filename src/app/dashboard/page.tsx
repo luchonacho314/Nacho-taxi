@@ -153,7 +153,6 @@ export default function DashboardPage() {
     const handleRejectService = useCallback((serviceId: string) => {
         if (!driverDocRef) return;
         setNotifiedId(null);
-        // Actualizar onlineSince mueve al conductor al final de la cola
         updateDocumentNonBlocking(driverDocRef, {
             onlineSince: serverTimestamp(),
         });
@@ -202,11 +201,12 @@ export default function DashboardPage() {
         
         let isFirstSnapshot = true;
 
+        // REGLA LIFO: Ordenar por createdAt desc para el sistema de alertas
         const q = query(
             collection(firestore, 'taxi_requests'),
             where('status', '==', 'pending'),
             where('zone', '==', selectedZone),
-            orderBy('requestTime', 'desc')
+            orderBy('createdAt', 'desc')
         );
 
         const unsubscribe = onSnapshot(q, (snapshot) => {
@@ -225,8 +225,8 @@ export default function DashboardPage() {
             isFirstSnapshot = false;
 
             services.sort((a, b) => {
-                const dateA = safeToDate(a.requestTime);
-                const dateB = safeToDate(b.requestTime);
+                const dateA = safeToDate(a.createdAt || a.requestTime);
+                const dateB = safeToDate(b.createdAt || b.requestTime);
                 if (!dateA && dateB) return -1;
                 if (dateA && !dateB) return 1;
                 if (dateA && dateB) return dateB.getTime() - dateA.getTime();
@@ -234,13 +234,21 @@ export default function DashboardPage() {
             });
             
             setAllPendingServicesInZone(services);
+        }, (err: any) => {
+            console.error("Error en escucha de servicios:", err);
+            if (err.code === 'failed-precondition') {
+                toast({
+                    variant: "destructive",
+                    title: "Error de Índice",
+                    description: "Esta consulta requiere un índice de Firestore. Por favor, créalo en la consola de Firebase.",
+                });
+            }
         });
 
         return () => unsubscribe();
-    }, [firestore, isTurnoActive, selectedZone, activeService, user]);
+    }, [firestore, isTurnoActive, selectedZone, activeService, user, toast]);
 
     useEffect(() => {
-        // REGLA CLAVE: Solo el Turno #1 ve la solicitud para aceptar/rechazar
         if (allPendingServicesInZone.length > 0 && queuePosition === 1) {
             const topService = allPendingServicesInZone[0];
             if (!rejectedServiceIds.includes(topService.id)) {
@@ -298,7 +306,7 @@ export default function DashboardPage() {
         const dataToUpdate: any = { status };
         if (status === 'arrived') dataToUpdate.arrivedAt = serverTimestamp();
         if (status === 'cancelled') dataToUpdate.cancelledBy = 'driver';
-        updateDocumentNonBlocking(requestDocRef, dataToUpdate);
+        updateDocumentNonBlocking(requestDocRef, status === 'completed' ? { ...dataToUpdate, completionTime: serverTimestamp() } : dataToUpdate);
         if (status === 'completed' || status === 'cancelled') {
             updateDocumentNonBlocking(driverDocRef, { available: true, onlineSince: serverTimestamp(), originalOnlineSince: null });
         }

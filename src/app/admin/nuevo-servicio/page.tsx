@@ -112,8 +112,8 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
     useEffect(() => {
         if (!firestore) return;
         
-        // Consultamos con limit para rendimiento, pero ordenando por requestTime desc
-        const q = query(collection(firestore, 'taxi_requests'), orderBy('requestTime', 'desc'), limit(100));
+        // REGLA LIFO: Ordenar por createdAt desc
+        const q = query(collection(firestore, 'taxi_requests'), orderBy('createdAt', 'desc'), limit(100));
         
         const unsubscribe = onSnapshot(q, (snapshot) => {
             const data = snapshot.docs.map(doc => ({ 
@@ -138,24 +138,24 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
 
             setRequests(data);
             setIsLoading(false);
+        }, (err) => {
+            console.error("Error en actividades recientes:", err);
+            setIsLoading(false);
         });
 
         return () => unsubscribe();
     }, [firestore, toast]);
 
-    // LÓGICA LIFO ABSOLUTA: El más reciente siempre en posición #1
+    // REFUERZO LIFO LOCAL: El más reciente siempre en posición #1
     const sortedRequests = useMemo(() => {
         return [...requests].sort((a, b) => {
-            // Usamos createdAt como primario, requestTime como secundario y clientCreatedAt como fallback local
             const dateA = safeToDate(a.createdAt || a.requestTime) || (a.clientCreatedAt ? new Date(a.clientCreatedAt) : null);
             const dateB = safeToDate(b.createdAt || b.requestTime) || (b.clientCreatedAt ? new Date(b.clientCreatedAt) : null);
             
-            // Si A no tiene fecha pero B sí, A es más reciente (pendiente local)
             if (!dateA && dateB) return -1;
             if (dateA && !dateB) return 1;
             if (!dateA && !dateB) return b.id.localeCompare(a.id);
             
-            // Orden descendente por tiempo
             if (dateB!.getTime() !== dateA!.getTime()) {
                 return dateB!.getTime() - dateA!.getTime();
             }
@@ -176,7 +176,6 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
         return Math.ceil(requests.length / pageSize);
     }, [requests, pageSize]);
 
-    // Resetear a página 1 cuando entra un nuevo servicio para verlo de primero
     useEffect(() => {
         setPageIndex(0);
     }, [requests.length]);
@@ -296,9 +295,9 @@ export default function NuevoServicioPage() {
             zone: selectedBusiness.zone,
             paymentMethod: values.paymentMethod,
             status: 'pending',
+            createdAt: serverTimestamp(),
             requestTime: serverTimestamp(),
-            createdAt: serverTimestamp(), // Campo obligatorio solicitado
-            clientCreatedAt: now.toISOString(), // Respaldo local para ordenamiento instantáneo
+            clientCreatedAt: now.toISOString(),
             driverId: null, driverName: null, driverVehiclePlate: null,
             platformCommission: settings.platformCommission,
             gateFee: selectedBusiness.gateFee ?? settings.gateFee,

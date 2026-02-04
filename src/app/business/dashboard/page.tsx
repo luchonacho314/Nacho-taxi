@@ -109,11 +109,11 @@ export default function BusinessDashboardPage() {
     if (!user || !firestore) return;
   
     setIsLoadingRequests(true);
-    // Ordenamos por requestTime desc directamente en Firestore
+    // REGLA LIFO: Ordenar por createdAt desc para que el más reciente aparezca arriba
     const q = query(
       collection(firestore, 'taxi_requests'),
       where('businessId', '==', user.uid),
-      orderBy('requestTime', 'desc')
+      orderBy('createdAt', 'desc')
     );
   
     const unsubscribe = onSnapshot(q, (snapshot) => {
@@ -235,9 +235,9 @@ export default function BusinessDashboardPage() {
       zone: businessData.zone,
       paymentMethod: values.paymentMethod,
       status: 'pending',
+      createdAt: serverTimestamp(),
       requestTime: serverTimestamp(),
-      createdAt: serverTimestamp(), // Campo solicitado
-      clientCreatedAt: now.toISOString(), // Instantáneo local
+      clientCreatedAt: now.toISOString(),
       driverId: null, driverName: null, driverVehiclePlate: null,
       platformCommission: settings.platformCommission,
       gateFee: businessData.gateFee ?? settings.gateFee,
