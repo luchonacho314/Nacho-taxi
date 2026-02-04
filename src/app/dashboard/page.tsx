@@ -61,6 +61,12 @@ export default function DashboardPage() {
 
     const driverDocRef = useMemoFirebase(() => (user && firestore) ? doc(firestore, 'taxi_drivers', user.uid) : null, [firestore, user]);
     const { data: driverData, isLoading: isLoadingDriver } = useDoc(driverDocRef);
+    
+    // Ref para acceder a los datos más recientes del conductor dentro de los efectos sin causar bucles
+    const driverDataRef = useRef(driverData);
+    useEffect(() => {
+        driverDataRef.current = driverData;
+    }, [driverData]);
 
     const zonesQuery = useMemoFirebase(() =>
         (firestore && user) ? collection(firestore, 'zones') : null
@@ -129,11 +135,11 @@ export default function DashboardPage() {
         if (driverData) {
             setIsTurnoActive(driverData.available || false);
             setSelectedZone(driverData.zone);
-            if (!driverData.available) {
+            if (!driverData.available && !activeService) {
                 setNotifiedId(null);
             }
         }
-    }, [driverData]);
+    }, [driverData, activeService]);
 
     const handleAcceptService = useCallback((service: any) => {
         if (!user || !firestore || !driverData || !driverDocRef) return;
@@ -179,6 +185,17 @@ export default function DashboardPage() {
                     // Solo activar el aviso si fue cancelado por el usuario (portería) o admin
                     if (svc.cancelledBy === 'business' || svc.cancelledBy === 'admin') {
                         setCancelledByUserService(svc);
+                        
+                        // REINTEGRACIÓN AL TURNO 1
+                        if (driverDocRef) {
+                            const latestData = driverDataRef.current;
+                            updateDocumentNonBlocking(driverDocRef, {
+                                available: true,
+                                onlineSince: latestData?.originalOnlineSince || serverTimestamp(), // Restaura posición original
+                                originalOnlineSince: null
+                            });
+                        }
+
                         setTimeout(() => { 
                             setCancelledByUserService(null); 
                             setHiddenCancelledServices(prev => [...prev, svc.id]); 
@@ -195,7 +212,7 @@ export default function DashboardPage() {
             setActiveService(activeUiService);
         });
         return () => unsubscribe();
-    }, [firestore, user, hiddenCancelledServices]);
+    }, [firestore, user, hiddenCancelledServices, driverDocRef]);
 
     useEffect(() => {
         if (!isTurnoActive || !!activeService || !selectedZone || !firestore || !user) {
