@@ -79,14 +79,12 @@ function WaitingTimer({ arrivedAt }: { arrivedAt: any }) {
 }
 
 export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, onReject, onUpdateStatus, audioRef }: ServiceOverlayProps) {
-  const [progress, setProgress] = useState(100);
+  // Usamos una clave para forzar el reinicio de la barra cuando cambia el ID del servicio
+  const [animationKey, setAnimationKey] = useState(0);
   const [nowForCancel, setNowForCancel] = useState(new Date());
-  
   const lastPlayedIdRef = useRef<string | null>(null);
   const alertIntervalRef = useRef<NodeJS.Timeout | null>(null);
-  const progressIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const startTimeRef = useRef<number | null>(null);
 
   useEffect(() => {
     const timer = setInterval(() => setNowForCancel(new Date()), 1000);
@@ -129,40 +127,30 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
     if ('vibrate' in navigator) navigator.vibrate(0);
   }, [audioRef]);
 
-  const canCancelAfterWait = useMemo(() => {
-    if (service?.status !== 'arrived' || !service?.arrivedAt) return false;
-    const arrivalDate = safeToDate(service.arrivedAt);
-    if (!arrivalDate) return false;
-    return (nowForCancel.getTime() - arrivalDate.getTime()) >= PASSENGER_WAIT_TIME_MS;
-  }, [service, nowForCancel]);
-
-  const clearTimers = useCallback(() => {
-    if (progressIntervalRef.current) {
-      clearInterval(progressIntervalRef.current);
-      progressIntervalRef.current = null;
-    }
+  const clearLogicTimeout = useCallback(() => {
     if (timeoutRef.current) {
       clearTimeout(timeoutRef.current);
       timeoutRef.current = null;
     }
-    startTimeRef.current = null;
   }, []);
 
   useEffect(() => {
     return () => {
       stopAllAudio();
-      clearTimers();
+      clearLogicTimeout();
     };
-  }, [stopAllAudio, clearTimers]);
+  }, [stopAllAudio, clearLogicTimeout]);
 
   useEffect(() => {
     const isNewNotification = service?.status === 'pending' && service?.id === notifiedId;
 
     if (isNewNotification) {
-      // Iniciar o reiniciar si el ID del servicio cambió
       if (lastPlayedIdRef.current !== service.id) {
           stopAllAudio();
-          clearTimers();
+          clearLogicTimeout();
+          
+          // Reiniciar animación visual
+          setAnimationKey(prev => prev + 1);
           
           let audioStarted = false;
           if (audioRef.current) {
@@ -189,32 +177,20 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
             navigator.vibrate([1000, 500, 1000]);
           }
           
-          // Lógica de la barra de progreso fluida
-          setProgress(100);
-          startTimeRef.current = Date.now();
-          progressIntervalRef.current = setInterval(() => {
-            if (startTimeRef.current) {
-              const elapsed = Date.now() - startTimeRef.current;
-              const remaining = Math.max(0, 100 - (elapsed / SERVICE_TIMEOUT * 100));
-              setProgress(remaining);
-              
-              if (remaining <= 0) {
-                clearTimers();
-                onReject(service.id);
-                lastPlayedIdRef.current = null;
-              }
-            }
-          }, 50); // Actualización suave cada 50ms
+          // Temporizador lógico de rechazo automático
+          timeoutRef.current = setTimeout(() => {
+            onReject(service.id);
+            lastPlayedIdRef.current = null;
+          }, SERVICE_TIMEOUT);
 
           lastPlayedIdRef.current = service.id;
       }
     } else {
       stopAllAudio();
-      clearTimers();
-      setProgress(100);
+      clearLogicTimeout();
       lastPlayedIdRef.current = null;
     }
-  }, [service?.status, service?.id, notifiedId, onReject, stopAllAudio, playHighIntensityAlert, clearTimers]);
+  }, [service?.status, service?.id, notifiedId, onReject, stopAllAudio, playHighIntensityAlert, clearLogicTimeout]);
 
   const openNavigation = (map: 'google' | 'waze') => {
     const address = encodeURIComponent(service.pickupLocation);
@@ -247,13 +223,23 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
                         <Button size="lg" className="w-full h-16 text-xl font-bold" onClick={() => onAccept(service)}>ACEPTAR</Button>
                         <Button size="lg" variant="destructive" className="w-full" onClick={() => onReject(service.id)}>RECHAZAR</Button>
                     </div>
-                    {/* Barra de progreso fluida */}
+                    
+                    {/* Barra de progreso fluida por CSS puro */}
                     <div className="relative h-3 w-full overflow-hidden rounded-full bg-secondary mt-4">
                         <div 
-                          className="h-full bg-primary transition-all duration-75 ease-linear" 
-                          style={{ width: `${progress}%` }} 
+                          key={animationKey}
+                          className="h-full bg-primary w-full"
+                          style={{ 
+                            animation: `consumeBar ${SERVICE_TIMEOUT}ms linear forwards` 
+                          }}
                         />
                     </div>
+                    <style jsx>{`
+                      @keyframes consumeBar {
+                        from { width: 100%; }
+                        to { width: 0%; }
+                      }
+                    `}</style>
                 </CardContent>
             </Card>
         </div>
@@ -262,6 +248,9 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
 
   const isActive = ['accepted', 'arrived', 'started'].includes(service.status);
   if (!isActive) return null;
+
+  const canCancelAfterWait = service.status === 'arrived' && service.arrivedAt && 
+    (nowForCancel.getTime() - safeToDate(service.arrivedAt)!.getTime()) >= PASSENGER_WAIT_TIME_MS;
 
   return (
     <div className="fixed inset-0 z-[100] bg-black/80 flex items-center justify-center p-4 animate-in fade-in duration-300">

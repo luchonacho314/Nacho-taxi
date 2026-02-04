@@ -154,7 +154,7 @@ export default function DashboardPage() {
     const handleRejectService = useCallback((serviceId: string) => {
         if (!driverDocRef) return;
         setNotifiedId(null);
-        // Penalización: Mover al final de la cola
+        // Penalización: Mover al final de la cola actualizando onlineSince
         updateDocumentNonBlocking(driverDocRef, {
             onlineSince: serverTimestamp(),
         });
@@ -223,7 +223,7 @@ export default function DashboardPage() {
 
             isFirstSnapshot = false;
 
-            // Ordenamiento LIFO en cliente (el más reciente arriba)
+            // Ordenamiento LIFO en cliente (el más reciente arriba) basado en createdAt
             services.sort((a, b) => {
                 const dateA = safeToDate(a.createdAt || a.requestTime) || (a.clientCreatedAt ? new Date(a.clientCreatedAt) : null);
                 const dateB = safeToDate(b.createdAt || b.requestTime) || (b.clientCreatedAt ? new Date(b.clientCreatedAt) : null);
