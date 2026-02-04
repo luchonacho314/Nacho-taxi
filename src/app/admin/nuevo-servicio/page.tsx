@@ -112,6 +112,7 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
     useEffect(() => {
         if (!firestore) return;
         
+        // El ordenamiento principal se hace en el query, pero también lo reforzamos en el cliente para el estado local
         const q = query(collection(firestore, 'taxi_requests'), orderBy('requestTime', 'desc'));
         
         const unsubscribe = onSnapshot(q, (snapshot) => {
@@ -142,22 +143,23 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
         return () => unsubscribe();
     }, [firestore, toast]);
 
-    // Resetear a página 1 cuando cambie el número de servicios (nueva solicitud)
+    // Resetear a página 1 cuando cambie el número de servicios para ver el nuevo servicio en el tope
     useEffect(() => {
         setPageIndex(0);
     }, [requests.length]);
 
+    // Refuerzo de ordenamiento LIFO en el cliente para manejar latencia y serverTimestamps estimadas
     const sortedRequests = useMemo(() => {
         return [...requests].sort((a, b) => {
             const dateA = safeToDate(a.requestTime);
             const dateB = safeToDate(b.requestTime);
             
-            // PRIORIDAD MÁXIMA: Si no hay fecha (nuevo servicio local pendiente de sync), va de primero
+            // PRIORIDAD MÁXIMA: Si no hay fecha (nuevo servicio local pendiente de sync), va de primero (Posición #1)
             if (!dateA && dateB) return -1;
             if (dateA && !dateB) return 1;
             if (!dateA && !dateB) return b.id.localeCompare(a.id);
             
-            // ORDEN DESCENDENTE: El más reciente primero
+            // ORDEN DESCENDENTE: El más reciente solicitado primero
             if (dateB!.getTime() !== dateA!.getTime()) {
                 return dateB!.getTime() - dateA!.getTime();
             }
@@ -293,7 +295,7 @@ export default function NuevoServicioPage() {
             zone: selectedBusiness.zone,
             paymentMethod: values.paymentMethod,
             status: 'pending',
-            requestTime: serverTimestamp(),
+            requestTime: serverTimestamp(), // Campo clave para el ordenamiento cronológico
             driverId: null, driverName: null, driverVehiclePlate: null,
             platformCommission: settings.platformCommission,
             gateFee: selectedBusiness.gateFee ?? settings.gateFee,

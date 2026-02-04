@@ -109,6 +109,7 @@ export default function BusinessDashboardPage() {
     if (!user || !firestore) return;
   
     setIsLoadingRequests(true);
+    // Ordenamiento LIFO garantizado por la consulta de Firestore
     const q = query(
       collection(firestore, 'taxi_requests'),
       where('businessId', '==', user.uid),
@@ -121,7 +122,6 @@ export default function BusinessDashboardPage() {
            ...doc.data({ serverTimestamps: 'estimate' }) 
        }));
 
-      // Monitoreo de cambios para notificaciones
       snapshot.docChanges().forEach(change => {
           const svc = { id: change.doc.id, ...change.doc.data() };
           
@@ -133,6 +133,7 @@ export default function BusinessDashboardPage() {
               notifiedIdsRef.current.add(svc.id);
           }
 
+          // Los servicios completados o cancelados se ocultan después de un tiempo
           if (svc.status === 'completed' && !hiddenServices.includes(svc.id)) {
             setTimeout(() => setHiddenServices(prev => [...prev, svc.id]), 10000);
           }
@@ -163,6 +164,7 @@ export default function BusinessDashboardPage() {
     return () => unsubscribe();
   }, [user, firestore, toast, hiddenServices]);
 
+  // Refuerzo de ordenamiento LIFO local para manejar el estado 'estimate'
   const sortedTaxiRequests = useMemo(() => {
       return [...taxiRequests].sort((a, b) => {
           const dateA = safeToDate(a.requestTime);
@@ -173,7 +175,7 @@ export default function BusinessDashboardPage() {
           if (dateA && !dateB) return 1;
           if (!dateA && !dateB) return b.id.localeCompare(a.id);
           
-          // ORDEN DESCENDENTE: Más reciente primero
+          // ORDEN DESCENDENTE: Más reciente solicitado primero
           if (dateB!.getTime() !== dateA!.getTime()) {
               return dateB!.getTime() - dateA!.getTime();
           }
@@ -235,7 +237,7 @@ export default function BusinessDashboardPage() {
       zone: businessData.zone,
       paymentMethod: values.paymentMethod,
       status: 'pending',
-      requestTime: serverTimestamp(),
+      requestTime: serverTimestamp(), // Campo crítico para el orden LIFO
       driverId: null, driverName: null, driverVehiclePlate: null,
       platformCommission: settings.platformCommission,
       gateFee: businessData.gateFee ?? settings.gateFee,

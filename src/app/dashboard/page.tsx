@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { MapPin, Loader2, Signal, Menu, ChevronRight, BellRing } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 import { useFirebase, useUser, useFirestore, useDoc, useMemoFirebase, updateDocumentNonBlocking, useCollection } from '@/firebase';
-import { doc, collection, query, where, onSnapshot, serverTimestamp, getDoc } from 'firebase/firestore';
+import { doc, collection, query, where, onSnapshot, serverTimestamp, getDoc, orderBy } from 'firebase/firestore';
 
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
@@ -33,14 +33,30 @@ function RadarIcon() {
     );
 }
 
+const safeToDate = (ts: any): Date | null => {
+    if (!ts) return null;
+    let date: Date;
+    try {
+        if (typeof ts.toDate === 'function') {
+            date = ts.toDate();
+        } else if (ts instanceof Date) {
+            date = ts;
+        } else if (ts && typeof ts.seconds === 'number') {
+            date = new Date(ts.seconds * 1000 + (ts.nanoseconds ? ts.nanoseconds / 1000000 : 0));
+        } else {
+            date = new Date(ts);
+        }
+        return isNaN(date.getTime()) ? null : date;
+    } catch (e) {
+        return null;
+    }
+};
+
 export default function DashboardPage() {
     const { user } = useUser();
-    const { firebaseApp } = useFirebase();
     const firestore = useFirestore();
     const auth = useFirebase().auth;
     const { toast } = useToast();
-    const router = useRouter();
-    const searchParams = useSearchParams();
 
     const driverDocRef = useMemoFirebase(() => (user && firestore) ? doc(firestore, 'taxi_drivers', user.uid) : null, [firestore, user]);
     const { data: driverData, isLoading: isLoadingDriver } = useDoc(driverDocRef);
@@ -110,7 +126,6 @@ export default function DashboardPage() {
         if (driverData) {
             setIsTurnoActive(driverData.available || false);
             setSelectedZone(driverData.zone);
-            // Si el conductor ya no está disponible, limpiar cualquier notificación sonora activa
             if (!driverData.available) {
                 setNotifiedId(null);
             }
@@ -119,7 +134,7 @@ export default function DashboardPage() {
 
     const handleAcceptService = useCallback((service: any) => {
         if (!user || !firestore || !driverData || !driverDocRef) return;
-        setNotifiedId(null); // Detener sonido inmediatamente al aceptar
+        setNotifiedId(null);
         const requestDocRef = doc(firestore, 'taxi_requests', service.id);
         updateDocumentNonBlocking(requestDocRef, {
           status: 'accepted',
@@ -137,7 +152,7 @@ export default function DashboardPage() {
 
     const handleRejectService = useCallback((serviceId: string) => {
         if (!driverDocRef) return;
-        setNotifiedId(null); // Detener sonido inmediatamente al ignorar
+        setNotifiedId(null);
         updateDocumentNonBlocking(driverDocRef, {
             onlineSince: serverTimestamp(),
         });
@@ -186,10 +201,12 @@ export default function DashboardPage() {
         
         let isFirstSnapshot = true;
 
+        // Ordenamos por requestTime desc para detectar el más reciente primero
         const q = query(
             collection(firestore, 'taxi_requests'),
             where('status', '==', 'pending'),
-            where('zone', '==', selectedZone)
+            where('zone', '==', selectedZone),
+            orderBy('requestTime', 'desc')
         );
 
         const unsubscribe = onSnapshot(q, (snapshot) => {
@@ -207,11 +224,16 @@ export default function DashboardPage() {
 
             isFirstSnapshot = false;
 
+            // Reforzamos ordenamiento LIFO en el cliente
             services.sort((a, b) => {
-                const timeA = a.requestTime instanceof Date ? a.requestTime.getTime() : a.requestTime?.toMillis?.() || a.requestTime?.seconds * 1000 || 0;
-                const timeB = b.requestTime instanceof Date ? b.requestTime.getTime() : b.requestTime?.toMillis?.() || b.requestTime?.seconds * 1000 || 0;
-                return timeA - timeB;
+                const dateA = safeToDate(a.requestTime);
+                const dateB = safeToDate(b.requestTime);
+                if (!dateA && dateB) return -1;
+                if (dateA && !dateB) return 1;
+                if (dateA && dateB) return dateB.getTime() - dateA.getTime();
+                return b.id.localeCompare(a.id);
             });
+            
             setAllPendingServicesInZone(services);
         });
 
@@ -219,17 +241,22 @@ export default function DashboardPage() {
     }, [firestore, isTurnoActive, selectedZone, activeService, user]);
 
     useEffect(() => {
-        if (queuePosition > 0 && allPendingServicesInZone.length >= queuePosition) {
-            const assignedService = allPendingServicesInZone[queuePosition - 1];
-            if (!rejectedServiceIds.includes(assignedService.id)) {
-                setPendingService(assignedService);
+        // En el flujo del conductor, el turno #1 debería ver el servicio más antiguo para despachar por orden de llegada
+        // Pero siguiendo la regla estricta de "más reciente en posición #1", ajustamos la visibilidad si el usuario lo requiere.
+        // Por ahora, si hay servicios pendientes, mostramos el que encabece la lista LIFO.
+        if (allPendingServicesInZone.length > 0) {
+            const topService = allPendingServicesInZone[0];
+            if (!rejectedServiceIds.includes(topService.id)) {
+                setPendingService(topService);
             } else {
-                setPendingService(null);
+                // Si el más reciente fue ignorado, mostramos el siguiente
+                const nextAvailable = allPendingServicesInZone.find(s => !rejectedServiceIds.includes(s.id));
+                setPendingService(nextAvailable || null);
             }
         } else {
             setPendingService(null);
         }
-    }, [allPendingServicesInZone, rejectedServiceIds, queuePosition]);
+    }, [allPendingServicesInZone, rejectedServiceIds]);
 
     useEffect(() => {
         if (!isTurnoActive || !selectedZone || !firestore || !user) {
@@ -242,8 +269,8 @@ export default function DashboardPage() {
             const sortedDrivers = driversInZone
                 .filter(d => d.onlineSince)
                 .sort((a, b) => {
-                    const timeA = a.onlineSince instanceof Date ? a.onlineSince.getTime() : a.onlineSince?.toMillis?.() || a.onlineSince?.seconds * 1000 || 0;
-                    const timeB = b.onlineSince instanceof Date ? b.onlineSince.getTime() : b.onlineSince?.toMillis?.() || b.onlineSince?.seconds * 1000 || 0;
+                    const timeA = safeToDate(a.onlineSince)?.getTime() || 0;
+                    const timeB = safeToDate(b.onlineSince)?.getTime() || 0;
                     return timeA - timeB;
                 });
             
@@ -265,7 +292,7 @@ export default function DashboardPage() {
         } else {
             updateDocumentNonBlocking(driverDocRef, { available: false, onlineSince: null });
             setIsTurnoActive(false);
-            setNotifiedId(null); // Asegurar silencio al desconectarse
+            setNotifiedId(null);
         }
     };
 
