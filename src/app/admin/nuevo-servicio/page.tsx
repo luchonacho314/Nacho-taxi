@@ -3,7 +3,7 @@
 
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useFirestore, addDocumentNonBlocking, useCollection, useMemoFirebase, updateDocumentNonBlocking } from '@/firebase';
-import { collection, serverTimestamp, getDocs, query, doc, getDoc, onSnapshot, limit, orderBy } from 'firebase/firestore';
+import { collection, serverTimestamp, getDocs, query, doc, getDoc, onSnapshot, limit } from 'firebase/firestore';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -113,11 +113,11 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
     useEffect(() => {
         if (!firestore) return;
         
-        // CRITICAL FIX: explicit orderBy('createdAt', 'desc') to ensure LIFO on server side
+        // Blindaje de producción: Eliminamos orderBy de la consulta para evitar error de índice.
+        // El ordenamiento se hace en el cliente (useMemo) para máxima estabilidad.
         const q = query(
-            collection(firestore, 'taxi_requests'), 
-            orderBy('createdAt', 'desc'),
-            limit(100)
+            collection(firestore, 'taxi_requests'),
+            limit(150)
         );
         
         const unsubscribe = onSnapshot(q, (snapshot) => {
@@ -151,7 +151,7 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
         return () => unsubscribe();
     }, [firestore, toast]);
 
-    // Client-side robust LIFO sorting as a second layer of defense
+    // Ordenamiento LIFO robusto en cliente para evitar dependencia de índices de Firestore
     const sortedRequests = useMemo(() => {
         return [...requests].sort((a, b) => {
             const dateA = safeToDate(a.createdAt || a.requestTime) || (a.clientCreatedAt ? new Date(a.clientCreatedAt) : new Date(0));
@@ -177,7 +177,6 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
         return Math.ceil(requests.length / pageSize);
     }, [requests, pageSize]);
 
-    // Reset pagination when new services arrive to show them at top
     useEffect(() => {
         if (!isInitialLoadRef.current) {
             setPageIndex(0);
