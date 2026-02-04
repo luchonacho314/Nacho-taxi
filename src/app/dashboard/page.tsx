@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -7,9 +8,9 @@ import { MapPin, Loader2, Signal, Menu, ChevronRight, BellRing } from 'lucide-re
 import { useToast } from "@/hooks/use-toast";
 import { useFirebase, useUser, useFirestore, useDoc, useMemoFirebase, updateDocumentNonBlocking, useCollection } from '@/firebase';
 import { doc, collection, query, where, onSnapshot, serverTimestamp, getDoc } from 'firebase/firestore';
-import { getMessaging, getToken, onMessage } from 'firebase/messaging';
 
 import { Button } from '@/components/ui/button';
+import { Separator } from '@/components/ui/separator';
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel } from "@/components/ui/alert-dialog";
 import {
   DropdownMenu,
@@ -20,8 +21,6 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import { NewServiceOverlay } from '@/components/driver/new-service-overlay';
-
-const VAPID_KEY = "BOxgrYbtXaOOoNm6J4nGYr_QcrbleJ-qjzflOFYAYuLZu0WC-hzz3BkKK5hyYxegBUDy0GkG9gkb_j2GqNFeY6g";
 
 function RadarIcon() {
     return (
@@ -252,7 +251,7 @@ export default function DashboardPage() {
             <header className="bg-black h-20 px-6 flex items-center justify-between border-b border-white/10">
                 <div className="flex-1">
                     <h1 className="text-2xl font-black text-primary tracking-tighter uppercase">
-                        {driverData?.licensePlate || 'TSJ853'}
+                        {driverData?.licensePlate || '---'}
                     </h1>
                 </div>
                 
