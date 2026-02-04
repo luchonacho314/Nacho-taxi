@@ -1,28 +1,29 @@
-
+// Scripts necesarios para Firebase Messaging en segundo plano
 importScripts('https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js');
 importScripts('https://www.gstatic.com/firebasejs/10.7.1/firebase-messaging-compat.js');
 
+// Los valores de inicialización se obtienen automáticamente en Firebase App Hosting
+// pero este archivo es necesario para que el navegador registre el Service Worker de FCM.
 firebase.initializeApp({
-  apiKey: "AIzaSyDPhfZgXG3IYIGKNQY04JquF76iAKP2yPM",
-  authDomain: "studio-1405548484-fd117.firebaseapp.com",
-  projectId: "studio-1405548484-fd117",
-  storageBucket: "studio-1405548484-fd117.appspot.com",
-  messagingSenderId: "210784855157",
-  appId: "1:210784855157:web:ca9d70368a18f92de4043c"
+  messagingSenderId: "210784855157" // Reemplazar con el ID de tu proyecto si cambia
 });
 
 const messaging = firebase.messaging();
 
 messaging.onBackgroundMessage((payload) => {
-  console.log('[firebase-messaging-sw.js] Mensaje recibido en segundo plano:', payload);
+  console.log('[firebase-messaging-sw.js] Recibido mensaje en segundo plano:', payload);
   
-  const notificationTitle = payload.notification?.title || 'Nuevo Servicio';
+  const notificationTitle = payload.notification.title || 'Nacho Taxi: Nuevo Servicio';
   const notificationOptions = {
-    body: payload.notification?.body || 'Tienes una nueva solicitud de taxi.',
-    icon: '/logo.png', // Asegúrate de tener un icono en public/
-    tag: 'new-service',
+    body: payload.notification.body || 'Tienes una solicitud pendiente en tu zona.',
+    icon: 'https://placehold.co/192x192/000000/FFD700/png?text=N',
+    badge: 'https://placehold.co/96x96/000000/FFD700/png?text=N',
+    vibrate: [200, 100, 200, 100, 200, 100, 400],
+    tag: 'nuevo-servicio',
     renotify: true,
-    data: payload.data
+    data: {
+      url: '/dashboard'
+    }
   };
 
   self.registration.showNotification(notificationTitle, notificationOptions);
@@ -30,20 +31,7 @@ messaging.onBackgroundMessage((payload) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const serviceId = event.notification.data?.serviceId;
-  const urlToOpen = serviceId ? `/dashboard?action=accept&serviceId=${serviceId}` : '/dashboard';
-
   event.waitUntil(
-    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
-      for (var i = 0; i < windowClients.length; i++) {
-        var client = windowClients[i];
-        if (client.url.includes('/dashboard') && 'focus' in client) {
-          return client.focus();
-        }
-      }
-      if (clients.openWindow) {
-        return clients.openWindow(urlToOpen);
-      }
-    })
+    clients.openWindow(event.notification.data.url)
   );
 });

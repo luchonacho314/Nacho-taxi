@@ -1,0 +1,23 @@
+{
+  "name": "Nacho Taxi",
+  "short_name": "NachoTaxi",
+  "description": "Gestión de turnos para taxistas profesionales",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#FFD700",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "https://placehold.co/192x192/000000/FFD700/png?text=N",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "https://placehold.co/512x512/000000/FFD700/png?text=Nacho+Taxi",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
