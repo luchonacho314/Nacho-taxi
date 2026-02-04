@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -264,7 +263,7 @@ export default function DashboardPage() {
                         )}
                     >
                         <Signal className={cn("h-4 w-4", isTurnoActive ? "text-white fill-white" : "text-zinc-500")} />
-                        {isTurnoActive ? 'EN LÍNEA' : 'FUERA DE LÍNEA'}
+                        {isTurnoActive ? 'EN LÍNEA' : 'OCUPADO'}
                     </Button>
                 </div>
 
