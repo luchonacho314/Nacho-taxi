@@ -20,7 +20,7 @@ interface ServiceOverlayProps {
   audioRef: React.RefObject<HTMLAudioElement | null>;
 }
 
-const SERVICE_TIMEOUT = 30000;
+const SERVICE_TIMEOUT = 12000; // 12 segundos exactos
 const PASSENGER_WAIT_TIME_MS = 5 * 60 * 1000;
 
 const safeToDate = (ts: any): Date | null => {
@@ -99,7 +99,7 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
         const playTone = (freq: number, start: number) => {
             const osc = ctx.createOscillator();
             const gain = ctx.createGain();
-            osc.type = 'sawtooth';
+            osc.type = 'sawtooth'; // Onda tipo sierra para mayor intensidad
             osc.frequency.setValueAtTime(freq, ctx.currentTime + start);
             gain.gain.setValueAtTime(0.8, ctx.currentTime + start);
             gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + start + 0.4);

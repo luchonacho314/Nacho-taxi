@@ -153,6 +153,7 @@ export default function DashboardPage() {
     const handleRejectService = useCallback((serviceId: string) => {
         if (!driverDocRef) return;
         setNotifiedId(null);
+        // Actualizar onlineSince mueve al conductor al final de la cola
         updateDocumentNonBlocking(driverDocRef, {
             onlineSince: serverTimestamp(),
         });
@@ -201,7 +202,6 @@ export default function DashboardPage() {
         
         let isFirstSnapshot = true;
 
-        // Ordenamos por requestTime desc para detectar el más reciente primero
         const q = query(
             collection(firestore, 'taxi_requests'),
             where('status', '==', 'pending'),
@@ -224,7 +224,6 @@ export default function DashboardPage() {
 
             isFirstSnapshot = false;
 
-            // Reforzamos ordenamiento LIFO en el cliente
             services.sort((a, b) => {
                 const dateA = safeToDate(a.requestTime);
                 const dateB = safeToDate(b.requestTime);
@@ -241,22 +240,19 @@ export default function DashboardPage() {
     }, [firestore, isTurnoActive, selectedZone, activeService, user]);
 
     useEffect(() => {
-        // En el flujo del conductor, el turno #1 debería ver el servicio más antiguo para despachar por orden de llegada
-        // Pero siguiendo la regla estricta de "más reciente en posición #1", ajustamos la visibilidad si el usuario lo requiere.
-        // Por ahora, si hay servicios pendientes, mostramos el que encabece la lista LIFO.
-        if (allPendingServicesInZone.length > 0) {
+        // REGLA CLAVE: Solo el Turno #1 ve la solicitud para aceptar/rechazar
+        if (allPendingServicesInZone.length > 0 && queuePosition === 1) {
             const topService = allPendingServicesInZone[0];
             if (!rejectedServiceIds.includes(topService.id)) {
                 setPendingService(topService);
             } else {
-                // Si el más reciente fue ignorado, mostramos el siguiente
                 const nextAvailable = allPendingServicesInZone.find(s => !rejectedServiceIds.includes(s.id));
                 setPendingService(nextAvailable || null);
             }
         } else {
             setPendingService(null);
         }
-    }, [allPendingServicesInZone, rejectedServiceIds]);
+    }, [allPendingServicesInZone, rejectedServiceIds, queuePosition]);
 
     useEffect(() => {
         if (!isTurnoActive || !selectedZone || !firestore || !user) {
