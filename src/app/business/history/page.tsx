@@ -3,7 +3,7 @@
 
 import { useState, useMemo, useEffect } from 'react';
 import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, where, orderBy } from 'firebase/firestore';
+import { collection, query, where } from 'firebase/firestore';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { Loader2 } from 'lucide-react';
@@ -53,15 +53,36 @@ const getStatusText = (status: string) => {
   }
 };
 
+// Helper para convertir Timestamps de Firestore o fechas a objetos Date de JS
+const safeToDate = (ts: any): Date | null => {
+    if (!ts) return null;
+    let date: Date;
+    try {
+        if (typeof ts.toDate === 'function') {
+            date = ts.toDate();
+        } else if (ts instanceof Date) {
+            date = ts;
+        } else if (ts && typeof ts.seconds === 'number') {
+            date = new Date(ts.seconds * 1000 + (ts.nanoseconds ? ts.nanoseconds / 1000000 : 0));
+        } else {
+            date = new Date(ts);
+        }
+        return isNaN(date.getTime()) ? null : date;
+    } catch (e) {
+        return null;
+    }
+};
+
 export default function HistoryPage() {
     const { user } = useUser();
     const firestore = useFirestore();
     
+    // SOLUCIÓN DE RAÍZ: Eliminamos el orderBy de la consulta de Firestore.
+    // Esto evita la necesidad de índices compuestos que causan el error de "insufficient permissions".
     const requestsQuery = useMemoFirebase(() =>
         user ? query(
             collection(firestore, 'taxi_requests'),
-            where('businessId', '==', user.uid),
-            orderBy('requestTime', 'desc')
+            where('businessId', '==', user.uid)
         ) : null,
         [user, firestore]
     );
@@ -75,12 +96,21 @@ export default function HistoryPage() {
         setIsClient(true);
     }, []);
 
+    // ORDENAMIENTO Y PAGINACIÓN EN MEMORIA
     const paginatedRequests = useMemo(() => {
         if (!requests) return [];
-        if (pageSize === -1) return requests;
+        
+        // Ordenamos por requestTime desc (LIFO - lo más reciente arriba)
+        const sorted = [...requests].sort((a, b) => {
+            const dateA = safeToDate(a.requestTime) || new Date(0);
+            const dateB = safeToDate(b.requestTime) || new Date(0);
+            return dateB.getTime() - dateA.getTime();
+        });
+
+        if (pageSize === -1) return sorted;
         const start = pageIndex * pageSize;
         const end = start + pageSize;
-        return requests.slice(start, end);
+        return sorted.slice(start, end);
     }, [requests, pageIndex, pageSize]);
 
     const pageCount = useMemo(() => {
@@ -129,26 +159,29 @@ export default function HistoryPage() {
                                         </TableCell>
                                     </TableRow>
                                 )}
-                                {!isLoadingRequests && paginatedRequests.length > 0 ? paginatedRequests.map(req => (
-                                    <TableRow key={req.id}>
-                                        <TableCell>
-                                            {req.driverName ? (
-                                                <>
-                                                    <div className="font-medium">{req.driverName}</div>
-                                                    <div className="text-xs text-muted-foreground">{req.driverVehiclePlate}</div>
-                                                </>
-                                            ) : (
-                                                <span className="text-xs text-muted-foreground">N/A</span>
-                                            )}
-                                        </TableCell>
-                                        <TableCell className="text-xs">
-                                            {isClient && req.requestTime ? format(req.requestTime.toDate(), 'dd/MM/yy hh:mm a', { locale: es }) : '...'}
-                                        </TableCell>
-                                        <TableCell>
-                                            <Badge variant={getStatusVariant(req.status)}>{getStatusText(req.status)}</Badge>
-                                        </TableCell>
-                                    </TableRow>
-                                )) : !isLoadingRequests && (
+                                {!isLoadingRequests && paginatedRequests.length > 0 ? paginatedRequests.map(req => {
+                                    const rDate = safeToDate(req.requestTime);
+                                    return (
+                                        <TableRow key={req.id}>
+                                            <TableCell>
+                                                {req.driverName ? (
+                                                    <>
+                                                        <div className="font-medium">{req.driverName}</div>
+                                                        <div className="text-xs text-muted-foreground">{req.driverVehiclePlate}</div>
+                                                    </>
+                                                ) : (
+                                                    <span className="text-xs text-muted-foreground">N/A</span>
+                                                )}
+                                            </TableCell>
+                                            <TableCell className="text-xs">
+                                                {isClient && rDate ? format(rDate, 'dd/MM/yy hh:mm a', { locale: es }) : '...'}
+                                            </TableCell>
+                                            <TableCell>
+                                                <Badge variant={getStatusVariant(req.status)}>{getStatusText(req.status)}</Badge>
+                                            </TableCell>
+                                        </TableRow>
+                                    )
+                                }) : !isLoadingRequests && (
                                     <TableRow>
                                         <TableCell colSpan={3} className="h-24 text-center">
                                             No has solicitado servicios todavía.
