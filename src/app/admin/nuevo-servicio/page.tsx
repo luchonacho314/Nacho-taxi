@@ -117,6 +117,16 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
     
     const { data: requests, isLoading } = useCollection(q);
 
+    // ORDENAMIENTO LIFO ESTRICTO (Garantiza que el más reciente esté arriba incluso antes de confirmar el timestamp)
+    const sortedRequests = useMemo(() => {
+        if (!requests) return [];
+        return [...requests].sort((a, b) => {
+            const dateA = safeToDate(a.requestTime || a.createdAt) || (a.clientCreatedAt ? new Date(a.clientCreatedAt) : new Date(0));
+            const dateB = safeToDate(b.requestTime || b.createdAt) || (b.clientCreatedAt ? new Date(b.clientCreatedAt) : new Date(0));
+            return dateB.getTime() - dateA.getTime();
+        });
+    }, [requests]);
+
     const handleConfirmCancel = () => {
         if (!firestore || !requestToCancel) return;
         const requestDocRef = doc(firestore, 'taxi_requests', requestToCancel.id);
@@ -141,9 +151,9 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {requests && requests.map(req => {
+                        {sortedRequests.map(req => {
                             const isUnread = req.lastMessage && req.lastMessage.senderType !== 'admin';
-                            const rTime = safeToDate(req.requestTime || req.createdAt);
+                            const rTime = safeToDate(req.requestTime || req.createdAt) || (req.clientCreatedAt ? new Date(req.clientCreatedAt) : null);
                             return (
                                 <TableRow key={req.id}>
                                     <TableCell>
@@ -193,7 +203,7 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
                                 </TableRow>
                             );
                         })}
-                        {(!requests || requests.length === 0) && (
+                        {sortedRequests.length === 0 && (
                             <TableRow>
                                 <TableCell colSpan={5} className="h-24 text-center text-muted-foreground text-xs italic">
                                     Sin actividad reciente.
