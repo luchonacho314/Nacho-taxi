@@ -18,7 +18,9 @@ import {
   History, 
   Users, 
   PanelLeftClose, 
-  PanelLeftOpen 
+  PanelLeftOpen,
+  Sun,
+  Moon
 } from 'lucide-react';
 import { MobileFrame } from '@/components/ui/mobile-frame';
 import { cn } from '@/lib/utils';
@@ -50,6 +52,27 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [isAuthorized, setIsAuthorized] = useState<boolean | null>(null);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [theme, setTheme] = useState<'light' | 'dark'>('light');
+
+  useEffect(() => {
+    // Inicializar tema desde localStorage
+    const savedTheme = localStorage.getItem('admin-theme') as 'light' | 'dark' | null;
+    if (savedTheme) {
+      setTheme(savedTheme);
+      if (savedTheme === 'dark') document.documentElement.classList.add('dark');
+    }
+  }, []);
+
+  const toggleTheme = () => {
+    const newTheme = theme === 'light' ? 'dark' : 'light';
+    setTheme(newTheme);
+    localStorage.setItem('admin-theme', newTheme);
+    if (newTheme === 'dark') {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
+  };
 
   useEffect(() => {
     if (isUserLoading) return;
@@ -91,7 +114,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         className={cn(
           "flex items-center gap-4 rounded-xl px-4 py-4 text-sm font-black uppercase transition-all border-2 border-transparent",
           active 
-            ? "bg-primary text-black border-black shadow-[4px_4px_0px_rgba(0,0,0,1)]" 
+            ? "bg-primary text-black border-black shadow-[4px_4px_0px_rgba(0,0,0,1)] dark:shadow-[4px_4px_0px_rgba(255,215,0,0.3)]" 
             : "text-muted-foreground hover:bg-muted hover:text-primary",
           collapsed && "justify-center px-0 w-12 h-12 mx-auto"
         )}
@@ -126,7 +149,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 <NavItem key={item.href} item={item} collapsed={collapsed} />
             ))}
         </div>
-        <div className={cn("mt-auto border-t-2 border-black p-4 pt-6", collapsed && "p-2 border-none")}>
+        <div className={cn("mt-auto border-t-2 border-black dark:border-zinc-800 p-4 pt-6", collapsed && "p-2 border-none")}>
             <Button 
                 onClick={() => auth?.signOut()} 
                 variant="destructive" 
@@ -149,31 +172,41 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <div className="flex min-h-screen w-full items-center justify-center bg-zinc-100 dark:bg-zinc-950 p-4">
             <MobileFrame className="flex flex-col p-0 border-none">
                 <header className="sticky top-0 z-40 flex h-16 shrink-0 items-center justify-between border-b-4 border-black bg-primary px-4">
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-3 text-black">
                         <div className="relative flex h-10 w-10 items-center justify-center rounded-full border-2 border-black bg-white">
                             <span className="font-logo text-[10px] font-bold leading-none text-center text-black">Nacho<br/>taxi</span>
                         </div>
                         <h1 className="text-xl font-black font-headline tracking-tighter uppercase">ADMIN</h1>
                     </div>
                     
-                    <Sheet open={isMenuOpen} onOpenChange={setIsMenuOpen}>
-                        <SheetTrigger asChild>
-                            <Button variant="ghost" size="icon" className="h-12 w-12 text-black hover:bg-black/5">
-                                <Menu className="h-8 w-8" />
-                            </Button>
-                        </SheetTrigger>
-                        <SheetContent side="left" className="w-[300px] p-0 border-r-4 border-black bg-white">
-                            <SheetHeader className="p-6 border-b-4 border-black bg-primary">
-                                <SheetTitle className="flex items-center gap-3 font-black text-2xl tracking-tighter uppercase text-black">
-                                    <div className="relative flex h-10 w-10 items-center justify-center rounded-full border-2 border-black bg-white">
-                                        <span className="font-logo text-[10px] font-bold leading-none text-black">Nacho<br/>taxi</span>
-                                    </div>
-                                    MENÚ
-                                </SheetTitle>
-                            </SheetHeader>
-                            <NavContent />
-                        </SheetContent>
-                    </Sheet>
+                    <div className="flex items-center gap-1">
+                        <Button 
+                          variant="ghost" 
+                          size="icon" 
+                          onClick={toggleTheme}
+                          className="h-12 w-12 text-black hover:bg-black/5"
+                        >
+                          {theme === 'dark' ? <Sun className="h-6 w-6" /> : <Moon className="h-6 w-6" />}
+                        </Button>
+                        <Sheet open={isMenuOpen} onOpenChange={setIsMenuOpen}>
+                            <SheetTrigger asChild>
+                                <Button variant="ghost" size="icon" className="h-12 w-12 text-black hover:bg-black/5">
+                                    <Menu className="h-8 w-8" />
+                                </Button>
+                            </SheetTrigger>
+                            <SheetContent side="left" className="w-[300px] p-0 border-r-4 border-black dark:border-zinc-800 bg-white dark:bg-zinc-950">
+                                <SheetHeader className="p-6 border-b-4 border-black bg-primary">
+                                    <SheetTitle className="flex items-center gap-3 font-black text-2xl tracking-tighter uppercase text-black">
+                                        <div className="relative flex h-10 w-10 items-center justify-center rounded-full border-2 border-black bg-white">
+                                            <span className="font-logo text-[10px] font-bold leading-none text-black">Nacho<br/>taxi</span>
+                                        </div>
+                                        MENÚ
+                                    </SheetTitle>
+                                </SheetHeader>
+                                <NavContent />
+                            </SheetContent>
+                        </Sheet>
+                    </div>
                 </header>
                 <main className="flex-1 overflow-y-auto bg-background">{children}</main>
             </MobileFrame>
@@ -181,27 +214,37 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </div>
 
         {/* DESKTOP VIEW */}
-        <div className="hidden md:flex min-h-screen w-full">
+        <div className="hidden md:flex min-h-screen w-full bg-background">
             <aside className={cn(
-              "flex-shrink-0 border-r-4 border-black bg-white flex flex-col shadow-[10px_0_0_rgba(0,0,0,0.05)] transition-all duration-300",
+              "flex-shrink-0 border-r-4 border-black dark:border-zinc-800 bg-white dark:bg-zinc-950 flex flex-col shadow-[10px_0_0_rgba(0,0,0,0.05)] transition-all duration-300",
               isCollapsed ? "w-20" : "w-64"
             )}>
                 <div className="flex h-20 items-center justify-between border-b-4 border-black px-4 bg-primary overflow-hidden">
                     {!isCollapsed && <span className="font-black text-2xl tracking-tighter uppercase text-black truncate">NACHO TAXI</span>}
-                    <Button 
-                      variant="ghost" 
-                      size="icon" 
-                      onClick={() => setIsCollapsed(!isCollapsed)}
-                      className="text-black hover:bg-black/10 shrink-0"
-                    >
-                      {isCollapsed ? <PanelLeftOpen className="h-6 w-6" /> : <PanelLeftClose className="h-6 w-6" />}
-                    </Button>
+                    <div className="flex items-center gap-1">
+                        <Button 
+                          variant="ghost" 
+                          size="icon" 
+                          onClick={toggleTheme}
+                          className="text-black hover:bg-black/10 shrink-0 h-10 w-10"
+                        >
+                          {theme === 'dark' ? <Sun className="h-6 w-6" /> : <Moon className="h-6 w-6" />}
+                        </Button>
+                        <Button 
+                          variant="ghost" 
+                          size="icon" 
+                          onClick={() => setIsCollapsed(!isCollapsed)}
+                          className="text-black hover:bg-black/10 shrink-0 h-10 w-10"
+                        >
+                          {isCollapsed ? <PanelLeftOpen className="h-6 w-6" /> : <PanelLeftClose className="h-6 w-6" />}
+                        </Button>
+                    </div>
                 </div>
                 <nav className="flex-1 overflow-y-auto overflow-x-hidden">
                     <NavContent collapsed={isCollapsed} />
                 </nav>
             </aside>
-            <main className="flex-1 p-8 overflow-auto bg-zinc-50 dark:bg-zinc-950 transition-all duration-300">
+            <main className="flex-1 p-8 overflow-auto bg-zinc-50 dark:bg-zinc-900 transition-all duration-300">
                 <div className={cn(
                   "mx-auto animate-in fade-in duration-500",
                   isCollapsed ? "max-w-full px-4" : "max-w-7xl"
