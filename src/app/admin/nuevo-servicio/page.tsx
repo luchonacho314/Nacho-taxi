@@ -106,7 +106,7 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
         setIsClient(true);
     }, []);
 
-    // Consulta estándar en tiempo real ordenada por los más recientes (LIFO)
+    // Consulta en tiempo real con ordenamiento por servidor
     const q = useMemoFirebase(() => 
         firestore ? query(
             collection(firestore, 'taxi_requests'), 
@@ -117,7 +117,7 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
     
     const { data: requests, isLoading } = useCollection(q);
 
-    // ORDENAMIENTO LIFO ESTRICTO (Garantiza que el más reciente esté arriba incluso antes de confirmar el timestamp)
+    // ORDENAMIENTO LIFO ABSOLUTO: Asegura que lo más reciente esté arriba pase lo que pase
     const sortedRequests = useMemo(() => {
         if (!requests) return [];
         return [...requests].sort((a, b) => {
@@ -139,15 +139,15 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
 
     return (
         <div className="h-full flex flex-col overflow-hidden">
-            <ScrollArea className="flex-1 border rounded-md">
+            <ScrollArea className="flex-1 border-2 rounded-xl shadow-inner">
                 <Table>
-                    <TableHeader className="bg-muted/50 sticky top-0 z-10">
+                    <TableHeader className="bg-muted/50 sticky top-0 z-10 border-b-2">
                         <TableRow>
-                            <TableHead className="font-bold text-[10px] uppercase">Portería / Origen</TableHead>
-                            <TableHead className="font-bold text-[10px] uppercase">Conductor / Placa</TableHead>
-                            <TableHead className="font-bold text-[10px] uppercase">Fecha y Hora</TableHead>
-                            <TableHead className="font-bold text-[10px] uppercase text-center">Estado</TableHead>
-                            <TableHead className="font-bold text-[10px] uppercase text-right">Acciones</TableHead>
+                            <TableHead className="font-black text-[10px] uppercase">Portería / Origen</TableHead>
+                            <TableHead className="font-black text-[10px] uppercase">Conductor / Placa</TableHead>
+                            <TableHead className="font-black text-[10px] uppercase">Fecha</TableHead>
+                            <TableHead className="font-black text-[10px] uppercase text-center">Estado</TableHead>
+                            <TableHead className="font-black text-[10px] uppercase text-right">Acciones</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -155,24 +155,24 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
                             const isUnread = req.lastMessage && req.lastMessage.senderType !== 'admin';
                             const rTime = safeToDate(req.requestTime || req.createdAt) || (req.clientCreatedAt ? new Date(req.clientCreatedAt) : null);
                             return (
-                                <TableRow key={req.id}>
+                                <TableRow key={req.id} className="hover:bg-muted/30">
                                     <TableCell>
-                                        <div className="font-bold text-xs uppercase truncate max-w-[150px]">{req.businessName}</div>
-                                        <div className="text-[10px] text-muted-foreground truncate max-w-[150px]">{req.pickupLocation}</div>
+                                        <div className="font-black text-xs uppercase truncate max-w-[120px]">{req.businessName}</div>
+                                        <div className="text-[9px] font-bold text-muted-foreground truncate max-w-[120px]">{req.pickupLocation}</div>
                                     </TableCell>
                                     <TableCell>
                                         {req.driverName ? (
                                             <>
-                                                <div className="font-bold text-xs uppercase truncate">{req.driverName}</div>
-                                                <Badge variant="outline" className="text-[9px] h-4 mt-0.5 px-1">{req.driverVehiclePlate}</Badge>
+                                                <div className="font-black text-xs uppercase truncate">{req.driverName}</div>
+                                                <Badge variant="outline" className="text-[9px] font-bold h-4 mt-0.5 px-1 border-black">{req.driverVehiclePlate}</Badge>
                                             </>
-                                        ) : <span className="text-[10px] italic text-muted-foreground uppercase">Sin asignar</span>}
+                                        ) : <span className="text-[10px] font-bold italic text-muted-foreground uppercase opacity-50">Sin asignar</span>}
                                     </TableCell>
-                                    <TableCell className="text-[10px] font-medium uppercase whitespace-nowrap">
-                                        {isClient && rTime ? format(rTime, 'dd/MM/yy - HH:mm', { locale: es }) : '...'}
+                                    <TableCell className="text-[9px] font-bold uppercase whitespace-nowrap">
+                                        {isClient && rTime ? format(rTime, 'dd/MM HH:mm', { locale: es }) : '...'}
                                     </TableCell>
                                     <TableCell className="text-center">
-                                        <Badge variant={getStatusVariant(req.status)} className="text-[9px] uppercase font-black px-2 py-0.5 whitespace-nowrap">
+                                        <Badge variant={getStatusVariant(req.status)} className="text-[9px] uppercase font-black px-2 py-0.5 whitespace-nowrap border-2">
                                             {getStatusText(req.status)}
                                         </Badge>
                                     </TableCell>
@@ -183,7 +183,7 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
                                                     variant="outline" 
                                                     size="sm" 
                                                     onClick={() => onOpenChat(req)} 
-                                                    className={cn("h-8 px-2 text-[10px] font-bold uppercase", isUnread && "border-primary text-primary animate-pulse")}
+                                                    className={cn("h-7 px-2 text-[9px] font-black uppercase border-2", isUnread && "border-primary text-primary animate-pulse")}
                                                 >
                                                     <MessageSquare className="mr-1 h-3 w-3" /> CHAT
                                                 </Button>
@@ -193,9 +193,9 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
                                                     variant="destructive" 
                                                     size="sm" 
                                                     onClick={() => setRequestToCancel(req)} 
-                                                    className="h-8 px-2 text-[10px] font-bold uppercase"
+                                                    className="h-7 px-2 text-[9px] font-black uppercase border-2"
                                                 >
-                                                    <XCircle className="mr-1 h-3 w-3" /> CANCELAR
+                                                    <XCircle className="mr-1 h-3 w-3" /> ANULAR
                                                 </Button>
                                             )}
                                         </div>
@@ -214,14 +214,14 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
                 </Table>
             </ScrollArea>
             <AlertDialog open={!!requestToCancel} onOpenChange={(open) => !open && setRequestToCancel(null)}>
-                <AlertDialogContent>
+                <AlertDialogContent className="border-4 border-destructive">
                     <AlertDialogHeader>
-                        <AlertDialogTitle>¿Confirmar cancelación?</AlertDialogTitle>
-                        <AlertDialogDescription>Esta acción anulará el servicio inmediatamente.</AlertDialogDescription>
+                        <AlertDialogTitle className="text-2xl font-black uppercase">¿Confirmar anulación?</AlertDialogTitle>
+                        <AlertDialogDescription className="font-bold">Esta acción cancelará el servicio inmediatamente.</AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
-                        <AlertDialogCancel>Volver</AlertDialogCancel>
-                        <AlertDialogAction onClick={handleConfirmCancel} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Sí, Cancelar</AlertDialogAction>
+                        <AlertDialogCancel className="font-bold">VOLVER</AlertDialogCancel>
+                        <AlertDialogAction onClick={handleConfirmCancel} className="bg-destructive text-white font-black hover:bg-destructive/90">SÍ, ANULAR</AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
@@ -302,49 +302,49 @@ export default function NuevoServicioPage() {
 
     return (
         <div className="relative h-full">
-            <div className="p-4 h-full flex flex-col">
-                <h1 className="text-2xl font-bold font-headline mb-4">Despachar Servicio</h1>
+            <div className="p-4 h-full flex flex-col space-y-4">
+                <h1 className="text-3xl font-black font-headline tracking-tighter uppercase">Despachar Servicio</h1>
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 flex-1 overflow-hidden">
-                    <Card className="flex flex-col">
-                        <CardHeader><CardTitle>Solicitar Servicio</CardTitle></CardHeader>
-                        <CardContent className="flex-1 overflow-y-auto">
+                    <Card className="flex flex-col border-2 shadow-lg">
+                        <CardHeader className="bg-muted/20 border-b-2"><CardTitle className="uppercase font-black text-xl">Solicitar Servicio</CardTitle></CardHeader>
+                        <CardContent className="flex-1 overflow-y-auto p-6">
                             <Form {...form}>
                                 <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
                                     <FormField control={form.control} name="businessId" render={({ field }) => (
                                         <FormItem>
-                                            <FormLabel>Portería / Negocio</FormLabel>
-                                            <Input placeholder="Buscar por nombre..." onChange={(e) => { setSearchTerm(e.target.value); if(e.target.value === '') field.onChange(''); }} value={searchTerm} className="mb-2" />
+                                            <FormLabel className="font-black uppercase text-xs">Portería / Negocio</FormLabel>
+                                            <Input placeholder="Escribe para buscar..." onChange={(e) => { setSearchTerm(e.target.value); if(e.target.value === '') field.onChange(''); }} value={searchTerm} className="mb-2 border-2" />
                                             <Select onValueChange={(v) => { field.onChange(v); const b = businesses.find(x => x.id === v); if(b) setSearchTerm(b.name); }} value={field.value}>
-                                                <FormControl><SelectTrigger><SelectValue placeholder={isLoadingBusinesses ? "Cargando..." : "Selecciona portería"} /></SelectTrigger></FormControl>
-                                                <SelectContent>{filteredBusinesses.map(b => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}</SelectContent>
+                                                <FormControl><SelectTrigger className="border-2 font-bold"><SelectValue placeholder={isLoadingBusinesses ? "Cargando..." : "Selecciona portería"} /></SelectTrigger></FormControl>
+                                                <SelectContent>{filteredBusinesses.map(b => <SelectItem key={b.id} value={b.id} className="font-bold">{b.name}</SelectItem>)}</SelectContent>
                                             </Select>
                                             <FormMessage />
                                         </FormItem>
                                     )} />
                                     <FormField control={form.control} name="pickupLocation" render={({ field }) => (
-                                        <FormItem><FormLabel>Dirección</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>
+                                        <FormItem><FormLabel className="font-black uppercase text-xs">Dirección de Origen</FormLabel><FormControl><Input {...field} className="border-2 font-bold" /></FormControl><FormMessage /></FormItem>
                                     )} />
                                     <FormField control={form.control} name="paymentMethod" render={({ field }) => (
                                         <FormItem>
-                                            <FormLabel>Pago</FormLabel>
+                                            <FormLabel className="font-black uppercase text-xs">Método de Pago</FormLabel>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl>
-                                                <SelectContent><SelectItem value="Efectivo">Efectivo</SelectItem><SelectItem value="Transferencia">Transferencia</SelectItem><SelectItem value="Corporativo">Corporativo</SelectItem></SelectContent>
+                                                <FormControl><SelectTrigger className="border-2 font-bold"><SelectValue /></SelectTrigger></FormControl>
+                                                <SelectContent><SelectItem value="Efectivo" className="font-bold">Efectivo</SelectItem><SelectItem value="Transferencia" className="font-bold">Transferencia</SelectItem><SelectItem value="Corporativo" className="font-bold">Corporativo</SelectItem></SelectContent>
                                             </Select>
                                             <FormMessage />
                                         </FormItem>
                                     )} />
-                                    <Button type="submit" className="w-full h-12 text-lg font-bold" disabled={isSending || !selectedBusinessId}>
-                                        {isSending ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <Send className="mr-2 h-5 w-5" />}
-                                        SOLICITAR SERVICIO
+                                    <Button type="submit" className="w-full h-16 text-xl font-black uppercase border-b-4 border-black active:border-b-0 transition-all" disabled={isSending || !selectedBusinessId}>
+                                        {isSending ? <Loader2 className="mr-2 h-6 w-6 animate-spin" /> : <Send className="mr-2 h-6 w-6" />}
+                                        SOLICITAR TAXI
                                     </Button>
                                 </form>
                             </Form>
                         </CardContent>
                     </Card>
-                    <Card className="flex flex-col overflow-hidden">
-                        <CardHeader><CardTitle>Actividad Reciente</CardTitle></CardHeader>
-                        <CardContent className="flex-1 flex flex-col overflow-hidden px-4 pb-4 pt-0">
+                    <Card className="flex flex-col overflow-hidden border-2 shadow-lg">
+                        <CardHeader className="bg-black text-white border-b-2"><CardTitle className="uppercase font-black text-xl">Actividad Reciente</CardTitle></CardHeader>
+                        <CardContent className="flex-1 flex flex-col overflow-hidden px-4 pb-4 pt-4">
                             <RecentActivity onOpenChat={(s) => { setSelectedService(s); setChattingServiceId(s.id); }} />
                         </CardContent>
                     </Card>
@@ -352,13 +352,13 @@ export default function NuevoServicioPage() {
             </div>
             {chattingServiceId && (
                 <div className="absolute inset-0 z-50 flex h-full w-full flex-col bg-background animate-in slide-in-from-right-full duration-300">
-                    <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center border-b bg-card px-4">
-                        <Button variant="ghost" size="icon" onClick={() => setChattingServiceId(null)}><ArrowLeft className="h-5 w-5" /></Button>
+                    <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center border-b-4 border-black bg-primary px-4">
+                        <Button variant="ghost" size="icon" onClick={() => setChattingServiceId(null)} className="text-black"><ArrowLeft className="h-6 w-6" /></Button>
                         <div className="flex-1 text-center">
-                            <h1 className="text-lg font-semibold">Chat de Servicio</h1>
-                            {selectedService && <p className="text-xs text-muted-foreground truncate">{selectedService.businessName} &bull; {selectedService.driverName || 'Buscando...'}</p>}
+                            <h1 className="text-xl font-black uppercase tracking-tighter">Chat Administrativo</h1>
+                            {selectedService && <p className="text-[10px] font-black uppercase truncate text-black/70">{selectedService.businessName} &bull; {selectedService.driverName || 'Sin asignar'}</p>}
                         </div>
-                        <div className="w-9" />
+                        <div className="w-10" />
                     </header>
                     <div className="flex-1 overflow-hidden"><ChatWindow taxiRequestId={chattingServiceId} currentUserType="admin" /></div>
                 </div>
