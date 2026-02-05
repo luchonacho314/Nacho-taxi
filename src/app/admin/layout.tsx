@@ -4,19 +4,13 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { Building, Car, CreditCard, Home, MessageSquare, Menu, Sun, Moon, LogOut, Settings, Send, Loader2, History, Users } from 'lucide-react';
+import { Building, Car, CreditCard, Home, MessageSquare, Menu, LogOut, Settings, Send, Loader2, History, Users, X } from 'lucide-react';
 import { MobileFrame } from '@/components/ui/mobile-frame';
 import { cn } from '@/lib/utils';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Button } from '@/components/ui/button';
 import { useUser, useFirestore, useAuth } from '@/firebase';
 import { doc, getDoc } from 'firebase/firestore';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 
 const menuItems = [
   { href: '/admin/dashboard', label: 'Panel', icon: Home },
@@ -38,13 +32,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const auth = useAuth();
   
   const [isAuthorized, setIsAuthorized] = useState<boolean | null>(null);
-  const [isDarkMode, setIsDarkMode] = useState(false);
-
-  useEffect(() => {
-    const isDark = localStorage.getItem('darkMode') === 'true';
-    if (isDark) document.documentElement.classList.add('dark');
-    setIsDarkMode(isDark);
-  }, []);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
 
   useEffect(() => {
     if (isUserLoading) return;
@@ -69,15 +57,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     checkRole();
   }, [user, isUserLoading, router, firestore]);
 
-  const toggleDarkMode = () => {
-    setIsDarkMode(prev => {
-        const next = !prev;
-        document.documentElement.classList.toggle('dark', next);
-        localStorage.setItem('darkMode', String(next));
-        return next;
-    });
-  };
-
   if (isUserLoading || isAuthorized === null) {
     return (
       <div className="flex h-screen w-full items-center justify-center bg-background">
@@ -86,75 +65,90 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     );
   }
 
+  const NavContent = () => (
+    <div className="flex flex-col h-full py-4">
+        <div className="space-y-1 px-2">
+            {menuItems.map((item) => (
+                <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setIsMenuOpen(false)}
+                    className={cn(
+                        "flex items-center gap-3 rounded-lg px-3 py-3 text-sm font-bold uppercase transition-all hover:bg-muted hover:text-primary",
+                        pathname === item.href ? "bg-primary text-black" : "text-muted-foreground"
+                    )}
+                >
+                    <item.icon className="h-5 w-5" />
+                    {item.label}
+                </Link>
+            ))}
+        </div>
+        <div className="mt-auto border-t p-4 pt-6">
+            <Button 
+                onClick={() => auth?.signOut()} 
+                variant="destructive" 
+                className="w-full justify-start gap-3 font-black uppercase h-12"
+            >
+                <LogOut className="h-5 w-5" />
+                Cerrar Sesión
+            </Button>
+        </div>
+    </div>
+  );
+
   return (
      <>
+        {/* MOBILE VIEW */}
         <div className="md:hidden">
             <div className="flex min-h-screen w-full items-center justify-center bg-zinc-100 dark:bg-zinc-950 p-4">
             <MobileFrame className="flex flex-col p-0">
-                <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between border-b bg-card px-4">
+                <header className="sticky top-0 z-40 flex h-16 shrink-0 items-center justify-between border-b bg-card px-4">
                     <div className="flex items-center gap-3">
                         <div className="relative flex h-9 w-9 items-center justify-center rounded-full border-2 border-foreground bg-muted">
                             <span className="font-logo text-[10px] font-bold leading-none text-center">Nacho<br/>taxi</span>
                         </div>
-                        <h1 className="text-lg font-semibold font-headline">ADMIN</h1>
+                        <h1 className="text-lg font-black font-headline tracking-tighter uppercase">ADMIN</h1>
                     </div>
-                    <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon"><Menu className="h-6 w-6" /></Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                            {menuItems.map((item) => (
-                                <DropdownMenuItem key={item.href} asChild className={cn(pathname === item.href && "bg-accent")}>
-                                    <Link href={item.href} className="flex items-center">
-                                        <item.icon className="mr-2 h-4 w-4" />
-                                        <span>{item.label}</span>
-                                    </Link>
-                                </DropdownMenuItem>
-                            ))}
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem onClick={toggleDarkMode}>
-                                <span>{isDarkMode ? 'Modo Claro' : 'Modo Oscuro'}</span>
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => auth?.signOut()}>
-                                <LogOut className="mr-2 h-4 w-4" />
-                                <span>Salir</span>
-                            </DropdownMenuItem>
-                        </DropdownMenuContent>
-                    </DropdownMenu>
+                    
+                    <Sheet open={isMenuOpen} onOpenChange={setIsMenuOpen}>
+                        <SheetTrigger asChild>
+                            <Button variant="ghost" size="icon" className="h-12 w-12 text-primary">
+                                <Menu className="h-8 w-8" />
+                            </Button>
+                        </SheetTrigger>
+                        <SheetContent side="left" className="w-[280px] p-0 border-r-4 border-primary">
+                            <SheetHeader className="p-6 border-b bg-muted/30">
+                                <SheetTitle className="flex items-center gap-3 font-black text-2xl tracking-tighter uppercase">
+                                    <div className="relative flex h-10 w-10 items-center justify-center rounded-full border-2 border-black bg-primary">
+                                        <span className="font-logo text-[10px] font-bold leading-none text-black">Nacho<br/>taxi</span>
+                                    </div>
+                                    MENÚ
+                                </SheetTitle>
+                            </SheetHeader>
+                            <NavContent />
+                        </SheetContent>
+                    </Sheet>
                 </header>
                 <main className="flex-1 overflow-y-auto bg-background">{children}</main>
             </MobileFrame>
             </div>
         </div>
 
+        {/* DESKTOP VIEW */}
         <div className="hidden md:flex min-h-screen w-full">
-            <aside className="w-64 flex-shrink-0 border-r bg-card flex flex-col">
-                <div className="flex h-16 items-center border-b px-6">
-                    <span className="font-bold">ADMINISTRACIÓN</span>
+            <aside className="w-64 flex-shrink-0 border-r-4 border-black bg-card flex flex-col shadow-[10px_0_0_rgba(0,0,0,0.02)]">
+                <div className="flex h-20 items-center border-b-4 border-black px-6 bg-primary">
+                    <span className="font-black text-2xl tracking-tighter uppercase text-black">NACHO TAXI</span>
                 </div>
-                <nav className="flex-1 space-y-1 p-4">
-                    {menuItems.map((item) => (
-                        <Link
-                            key={item.href}
-                            href={item.href}
-                            className={cn(
-                                "flex items-center gap-3 rounded-lg px-3 py-2 text-muted-foreground transition-all hover:text-primary",
-                                pathname === item.href && "bg-muted text-primary"
-                            )}
-                        >
-                            <item.icon className="h-4 w-4" />
-                            {item.label}
-                        </Link>
-                    ))}
+                <nav className="flex-1 overflow-y-auto pt-4">
+                    <NavContent />
                 </nav>
-                <div className="mt-auto border-t p-4">
-                    <Button onClick={() => auth?.signOut()} variant="ghost" className="w-full justify-start gap-3">
-                        <LogOut className="h-4 w-4" />
-                        <span>Cerrar Sesión</span>
-                    </Button>
-                </div>
             </aside>
-            <main className="flex-1 p-6 overflow-auto bg-muted/30">{children}</main>
+            <main className="flex-1 p-8 overflow-auto bg-zinc-50 dark:bg-zinc-950">
+                <div className="max-w-7xl mx-auto">
+                    {children}
+                </div>
+            </main>
         </div>
      </>
   );

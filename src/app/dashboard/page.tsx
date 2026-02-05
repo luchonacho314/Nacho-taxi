@@ -4,7 +4,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { MapPin, Loader2, Signal, Menu, ChevronRight, BellRing, AlertCircle, XCircle } from 'lucide-react';
+import { MapPin, Loader2, Signal, Menu, ChevronRight, BellRing, AlertCircle, XCircle, LogOut, History, CreditCard, User, MessageSquare } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 import { useFirebase, useUser, useFirestore, useDoc, useMemoFirebase, updateDocumentNonBlocking, useCollection } from '@/firebase';
 import { doc, collection, query, where, onSnapshot, serverTimestamp } from 'firebase/firestore';
@@ -12,13 +12,7 @@ import { doc, collection, query, where, onSnapshot, serverTimestamp } from 'fire
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel } from "@/components/ui/alert-dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import { NewServiceOverlay } from '@/components/driver/new-service-overlay';
 
@@ -53,6 +47,14 @@ const safeToDate = (ts: any): Date | null => {
     }
 };
 
+const menuItems = [
+  { href: '/dashboard', label: 'Turno', icon: Signal },
+  { href: '/dashboard/history', label: 'Historial', icon: History },
+  { href: '/dashboard/messages', label: 'Mensajes', icon: MessageSquare },
+  { href: '/dashboard/wallet', label: 'Billetera', icon: CreditCard },
+  { href: '/dashboard/profile', label: 'Perfil', icon: User },
+];
+
 export default function DashboardPage() {
     const { user } = useUser();
     const firestore = useFirestore();
@@ -78,6 +80,7 @@ export default function DashboardPage() {
     
     const [showInsufficientBalanceDialog, setShowInsufficientBalanceDialog] = useState(false);
     const [isSelectingZone, setIsSelectingZone] = useState(false);
+    const [isMenuOpen, setIsMenuOpen] = useState(false);
 
     const [activeService, setActiveService] = useState<any | null>(null);
     const [allPendingServicesInZone, setAllPendingServicesInZone] = useState<any[]>([]);
@@ -161,17 +164,12 @@ export default function DashboardPage() {
 
     const handleRejectService = useCallback((serviceId: string) => {
         if (!driverDocRef) return;
-        
-        // Bloqueo local inmediato para que desaparezca de la pantalla
         setPendingService(null);
         setNotifiedId(null);
         setRejectedServiceIds(prev => [...prev, serviceId]);
-        
-        // ROTACIÓN DE TURNO ATÓMICA EN FIRESTORE
         updateDocumentNonBlocking(driverDocRef, {
             onlineSince: serverTimestamp(),
         });
-        
         toast({ title: "Turno pasado", description: "Has sido movido al final de la cola." });
     }, [driverDocRef, toast]);
 
@@ -261,7 +259,6 @@ export default function DashboardPage() {
     }, [firestore, isTurnoActive, selectedZone, activeService, user]);
 
     useEffect(() => {
-        // EXCLUSIVIDAD: Solo el conductor en Posición 1 ve el servicio
         if (allPendingServicesInZone.length > 0 && queuePosition === 1) {
             const availableService = allPendingServicesInZone.find(s => !rejectedServiceIds.includes(s.id));
             setPendingService(availableService || null);
@@ -325,6 +322,37 @@ export default function DashboardPage() {
 
     if (isLoadingDriver) return <div className="flex h-screen items-center justify-center bg-black"><Loader2 className="h-10 w-10 animate-spin text-primary" /></div>;
 
+    const NavContent = () => (
+        <div className="flex flex-col h-full bg-zinc-950 py-6">
+            <div className="space-y-2 px-4">
+                {menuItems.map((item) => (
+                    <Link
+                        key={item.href}
+                        href={item.href}
+                        onClick={() => setIsMenuOpen(false)}
+                        className={cn(
+                            "flex items-center gap-4 rounded-2xl px-4 py-4 text-lg font-black uppercase transition-all",
+                            pathname === item.href ? "bg-primary text-black" : "bg-zinc-900 text-white"
+                        )}
+                    >
+                        <item.icon className="h-6 w-6" />
+                        {item.label}
+                    </Link>
+                ))}
+            </div>
+            <div className="mt-auto p-4 border-t border-white/10">
+                <Button 
+                    onClick={() => auth?.signOut()} 
+                    variant="destructive" 
+                    className="w-full justify-start gap-4 font-black uppercase h-16 rounded-2xl text-lg"
+                >
+                    <LogOut className="h-6 w-6" />
+                    SALIR APP
+                </Button>
+            </div>
+        </div>
+    );
+
     return (
         <div className="flex flex-col h-screen bg-black overflow-hidden font-sans">
             <header className="bg-black h-20 px-6 flex items-center justify-between border-b border-white/10">
@@ -348,21 +376,19 @@ export default function DashboardPage() {
                 </div>
 
                 <div className="flex-1 flex justify-end">
-                    <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon" className="text-primary hover:bg-white/5">
-                                <Menu className="h-8 w-8" />
+                    <Sheet open={isMenuOpen} onOpenChange={setIsMenuOpen}>
+                        <SheetTrigger asChild>
+                            <Button variant="ghost" size="icon" className="text-primary hover:bg-white/5 h-12 w-12">
+                                <Menu className="h-10 w-10" />
                             </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-56 bg-zinc-900 border-zinc-800 text-white">
-                            <DropdownMenuItem asChild><Link href="/dashboard/history" className="w-full">Historial</Link></DropdownMenuItem>
-                            <DropdownMenuItem asChild><Link href="/dashboard/wallet" className="w-full">Billetera</Link></DropdownMenuItem>
-                            <DropdownMenuItem asChild><Link href="/dashboard/profile" className="w-full">Perfil</Link></DropdownMenuItem>
-                            <DropdownMenuItem asChild><Link href="/dashboard/messages" className="w-full">Mensajes</Link></DropdownMenuItem>
-                            <DropdownMenuSeparator className="bg-zinc-800" />
-                            <DropdownMenuItem onClick={() => auth?.signOut()} className="text-destructive">Salir</DropdownMenuItem>
-                        </DropdownMenuContent>
-                    </DropdownMenu>
+                        </SheetTrigger>
+                        <SheetContent side="right" className="w-full sm:w-[350px] p-0 border-l-4 border-primary bg-zinc-950">
+                            <SheetHeader className="p-8 border-b border-white/10 bg-zinc-900">
+                                <SheetTitle className="text-primary font-black text-3xl tracking-tighter uppercase">COMANDOS</SheetTitle>
+                            </SheetHeader>
+                            <NavContent />
+                        </SheetContent>
+                    </Sheet>
                 </div>
             </header>
 
