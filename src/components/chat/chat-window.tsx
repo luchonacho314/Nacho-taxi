@@ -2,7 +2,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { Send, Loader2 } from 'lucide-react';
+import { Send, Loader2, MessageCircle } from 'lucide-react';
 import { useUser, useFirestore, useCollection, useMemoFirebase, addDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase';
 import { collection, query, orderBy, serverTimestamp, doc } from 'firebase/firestore';
 
@@ -118,7 +118,7 @@ export function ChatWindow({ taxiRequestId, currentUserType }: ChatWindowProps) 
                 >
                   <p className="text-sm font-medium leading-relaxed">{msg.text}</p>
                   <p className={cn("text-[9px] mt-1 text-right font-black uppercase", isSender ? 'text-white/50' : 'text-zinc-400')}>
-                    {msg.timestamp ? format(msg.timestamp.toDate(), 'hh:mm a') : '...'}
+                    {msg.timestamp && typeof msg.timestamp.toDate === 'function' ? format(msg.timestamp.toDate(), 'hh:mm a') : '...'}
                   </p>
                 </div>
               </div>

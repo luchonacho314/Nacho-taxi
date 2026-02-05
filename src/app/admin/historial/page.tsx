@@ -197,7 +197,7 @@ export default function HistorialPage() {
                 <Card 
                     className={cn(
                         "cursor-pointer transition-all hover:border-primary/50 border-2", 
-                        dateFilter === 'day' ? "border-primary bg-primary/10 shadow-md" : "border-transparent"
+                        dateFilter === 'day' ? "border-primary bg-primary/10 shadow-md" : "border-zinc-200 bg-white"
                     )} 
                     onClick={() => setDateFilter('day')}
                 >
@@ -215,7 +215,7 @@ export default function HistorialPage() {
                 <Card 
                     className={cn(
                         "cursor-pointer transition-all hover:border-blue-500/50 border-2", 
-                        dateFilter === 'week' ? "border-blue-500 bg-blue-500/10 shadow-md" : "border-transparent"
+                        dateFilter === 'week' ? "border-blue-500 bg-blue-500/10 shadow-md" : "border-zinc-200 bg-white"
                     )} 
                     onClick={() => setDateFilter('week')}
                 >
@@ -233,7 +233,7 @@ export default function HistorialPage() {
                 <Card 
                     className={cn(
                         "cursor-pointer transition-all hover:border-purple-500/50 border-2", 
-                        dateFilter === 'month' ? "border-purple-500 bg-purple-500/10 shadow-md" : "border-transparent"
+                        dateFilter === 'month' ? "border-purple-500 bg-purple-500/10 shadow-md" : "border-zinc-200 bg-white"
                     )} 
                     onClick={() => setDateFilter('month')}
                 >
@@ -251,7 +251,7 @@ export default function HistorialPage() {
                 <Card 
                     className={cn(
                         "cursor-pointer transition-all hover:border-zinc-500/50 border-2", 
-                        dateFilter === 'all' ? "border-zinc-500 bg-zinc-500/10 shadow-md" : "border-transparent"
+                        dateFilter === 'all' ? "border-zinc-500 bg-zinc-500/10 shadow-md" : "border-zinc-200 bg-white"
                     )} 
                     onClick={() => setDateFilter('all')}
                 >
