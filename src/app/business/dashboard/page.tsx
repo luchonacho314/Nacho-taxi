@@ -5,7 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import * as z from 'zod';
 import { collection, query, where, serverTimestamp, getDocs, doc, getDoc, onSnapshot } from 'firebase/firestore';
-import { Clock, CarTaxiFront, Plus, Loader2, MessageSquare, X, ArrowLeft, AlertCircle } from 'lucide-react';
+import { Clock, CarTaxiFront, Plus, Loader2, MessageSquare, X, ArrowLeft, AlertCircle, XCircle } from 'lucide-react';
 
 import { useUser, useFirestore, addDocumentNonBlocking, updateDocumentNonBlocking, useDoc } from '@/firebase';
 import { Button } from '@/components/ui/button';
@@ -134,6 +134,7 @@ export default function BusinessDashboardPage() {
           if (svc.status === 'completed' && !hiddenServices.includes(svc.id)) {
             setTimeout(() => setHiddenServices(prev => [...prev, svc.id]), 10000);
           }
+          
           if (svc.status === 'cancelled' && svc.cancelledBy === 'driver' && !hiddenServices.includes(svc.id)){
               setCancelledByDriverService(svc);
               setTimeout(() => {
@@ -161,7 +162,6 @@ export default function BusinessDashboardPage() {
     return () => unsubscribe();
   }, [user, firestore, toast, hiddenServices]);
 
-  // Lógica LIFO: El servicio más reciente siempre arriba
   const sortedTaxiRequests = useMemo(() => {
       return [...taxiRequests].sort((a, b) => {
           const dateA = safeToDate(a.createdAt || a.requestTime) || (a.clientCreatedAt ? new Date(a.clientCreatedAt) : new Date(0));
@@ -178,9 +178,15 @@ export default function BusinessDashboardPage() {
   const visibleServices = useMemo(() => {
     return sortedTaxiRequests.filter(service => {
       if (hiddenServices.includes(service.id)) return false;
-      if (service.status === 'cancelled' && service.id !== cancelledByDriverService?.id) return false;
-      return true;
-    }).filter(service => !['completed', 'cancelled'].includes(service.status));
+      
+      // Mostrar servicios activos
+      if (['pending', 'accepted', 'arrived', 'started'].includes(service.status)) return true;
+      
+      // Mostrar si fue cancelado por el conductor recientemente
+      if (service.status === 'cancelled' && service.cancelledBy === 'driver' && service.id === cancelledByDriverService?.id) return true;
+      
+      return false;
+    });
   }, [sortedTaxiRequests, hiddenServices, cancelledByDriverService]);
 
 
@@ -295,6 +301,23 @@ export default function BusinessDashboardPage() {
         <div className="space-y-4">
           {isLoadingRequests && <div className="text-center"><Loader2 className="mx-auto h-6 w-6 animate-spin text-primary" /></div>}
           {visibleServices && visibleServices.map((service) => {
+              // Pantalla específica para cancelación por parte del conductor
+              if (service.status === 'cancelled' && service.cancelledBy === 'driver') {
+                return (
+                  <Card key={service.id} className="bg-destructive/10 shadow-sm flex flex-col border-4 border-destructive overflow-hidden animate-in zoom-in-95 duration-300">
+                    <CardContent className="p-4 text-center space-y-2">
+                      <div className="flex items-center justify-center gap-2 text-destructive font-black uppercase">
+                        <XCircle className="h-6 w-6" />
+                        <span>Cancelado por el conductor</span>
+                      </div>
+                      <p className="text-sm font-bold text-muted-foreground">
+                        {service.driverName || 'El conductor'} ({service.driverVehiclePlate || '---'}) ha cancelado el servicio.
+                      </p>
+                    </CardContent>
+                  </Card>
+                );
+              }
+
               const requestTime = safeToDate(service.createdAt || service.requestTime) || (service.clientCreatedAt ? new Date(service.clientCreatedAt) : null);
               const timeElapsedMs = requestTime ? now.getTime() - requestTime.getTime() : 0;
               const isTimedOut = service.status === 'pending' && timeElapsedMs > 120000;
