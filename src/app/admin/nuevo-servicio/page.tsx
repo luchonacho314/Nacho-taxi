@@ -103,16 +103,16 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
     const [requests, setRequests] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [requestToCancel, setRequestToCancel] = useState<any | null>(null);
-
-    const notifiedRef = useRef<Set<string>>(new Set());
+    const [isClient, setIsClient] = useState(false);
 
     const [pageIndex, setPageIndex] = useState(0);
     const [pageSize, setPageSize] = useState(5);
 
     useEffect(() => {
+        setIsClient(true);
         if (!firestore) return;
         
-        const q = query(collection(firestore, 'taxi_requests'), limit(150));
+        const q = query(collection(firestore, 'taxi_requests'), limit(100));
         
         const unsubscribe = onSnapshot(q, (snapshot) => {
             const data = snapshot.docs.map(doc => ({ 
@@ -138,6 +138,12 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
         });
     }, [requests]);
 
+    useEffect(() => {
+        if (requests.length > 0) {
+            setPageIndex(0);
+        }
+    }, [requests.length]);
+
     const paginatedRequests = useMemo(() => {
         if (pageSize === -1) return sortedRequests;
         const start = pageIndex * pageSize;
@@ -161,32 +167,81 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
     if (isLoading) return <div className="flex items-center justify-center h-full"><Loader2 className="h-6 w-6 animate-spin" /></div>;
 
     return (
-        <div className="h-full flex flex-col">
+        <div className="h-full flex flex-col overflow-hidden">
             <ScrollArea className="flex-1">
                 <Table>
-                    <TableHeader><TableRow><TableHead>Portería</TableHead><TableHead>Estado</TableHead><TableHead>Fecha</TableHead><TableHead className="text-right">Acciones</TableHead></TableRow></TableHeader>
+                    <TableHeader className="bg-muted/50 sticky top-0 z-10">
+                        <TableRow>
+                            <TableHead className="font-bold text-[10px] uppercase">Portería / Origen</TableHead>
+                            <TableHead className="font-bold text-[10px] uppercase">Conductor</TableHead>
+                            <TableHead className="font-bold text-[10px] uppercase text-center">Estado</TableHead>
+                            <TableHead className="font-bold text-[10px] uppercase text-right">Acciones</TableHead>
+                        </TableRow>
+                    </TableHeader>
                     <TableBody>
                         {paginatedRequests.map(req => {
                             const isUnread = req.lastMessage && req.lastMessage.senderType !== 'admin';
                             const rTime = safeToDate(req.createdAt || req.requestTime);
                             return (
                                 <TableRow key={req.id}>
-                                    <TableCell><div className="font-medium">{req.businessName}</div>{req.driverName && <div className="text-xs text-muted-foreground">{req.driverName}</div>}</TableCell>
-                                    <TableCell><Badge variant={getStatusVariant(req.status)}>{getStatusText(req.status)}</Badge></TableCell>
-                                    <TableCell className="text-xs">{rTime ? formatDistanceToNow(rTime, { locale: es, addSuffix: false }) : '...'}</TableCell>
+                                    <TableCell>
+                                        <div className="font-bold text-[11px] uppercase truncate max-w-[100px]">{req.businessName}</div>
+                                        <div className="text-[9px] text-muted-foreground truncate max-w-[100px]">{req.pickupLocation}</div>
+                                    </TableCell>
+                                    <TableCell>
+                                        {req.driverName ? (
+                                            <div className="space-y-0.5">
+                                                <div className="font-bold text-[10px] uppercase truncate max-w-[80px]">{req.driverName}</div>
+                                                <div className="text-[9px] text-muted-foreground">{req.driverVehiclePlate}</div>
+                                            </div>
+                                        ) : <span className="text-[10px] italic text-muted-foreground">Buscando...</span>}
+                                    </TableCell>
+                                    <TableCell className="text-center">
+                                        <Badge variant={getStatusVariant(req.status)} className="text-[9px] uppercase font-black px-1.5 py-0 whitespace-nowrap">
+                                            {getStatusText(req.status)}
+                                        </Badge>
+                                    </TableCell>
                                     <TableCell className="text-right">
-                                        <div className="flex justify-end gap-1">
-                                            {['accepted', 'arrived', 'started'].includes(req.status) && <Button variant="ghost" size="icon" onClick={() => onOpenChat(req)} className={cn("h-8 w-8", isUnread && "text-primary animate-pulse")}><MessageSquare className="h-4 w-4" /></Button>}
-                                            {['pending', 'accepted', 'arrived', 'started'].includes(req.status) && <Button variant="ghost" size="icon" onClick={() => setRequestToCancel(req)} className="h-8 w-8"><XCircle className="h-4 w-4 text-destructive" /></Button>}
+                                        <div className="flex justify-end gap-0.5">
+                                            {['accepted', 'arrived', 'started'].includes(req.status) && (
+                                                <Button variant="ghost" size="icon" onClick={() => onOpenChat(req)} className={cn("h-7 w-7", isUnread && "text-primary animate-pulse")}>
+                                                    <MessageSquare className="h-3.5 w-3.5" />
+                                                </Button>
+                                            )}
+                                            {['pending', 'accepted', 'arrived', 'started'].includes(req.status) && (
+                                                <Button variant="ghost" size="icon" onClick={() => setRequestToCancel(req)} className="h-7 w-7">
+                                                    <XCircle className="h-3.5 w-3.5 text-destructive" />
+                                                </Button>
+                                            )}
                                         </div>
                                     </TableCell>
                                 </TableRow>
                             );
                         })}
+                        {paginatedRequests.length === 0 && (
+                            <TableRow>
+                                <TableCell colSpan={4} className="h-24 text-center text-muted-foreground text-xs italic">
+                                    Sin actividad reciente.
+                                </TableCell>
+                            </TableRow>
+                        )}
                     </TableBody>
                 </Table>
             </ScrollArea>
-            <DataTablePagination pageIndex={pageIndex} pageCount={pageCount} pageSize={pageSize} setPageSize={setPageSize} setPageIndex={setPageIndex} previousPage={() => setPageIndex(p => p - 1)} nextPage={() => setPageIndex(p => p + 1)} canPreviousPage={pageIndex > 0} canNextPage={pageIndex < pageCount - 1} totalRows={requests.length} />
+            <div className="p-2 border-t mt-auto">
+                <DataTablePagination 
+                    pageIndex={pageIndex} 
+                    pageCount={pageCount} 
+                    pageSize={pageSize} 
+                    setPageSize={setPageSize} 
+                    setPageIndex={setPageIndex} 
+                    previousPage={() => setPageIndex(p => p - 1)} 
+                    nextPage={() => setPageIndex(p => p + 1)} 
+                    canPreviousPage={pageIndex > 0} 
+                    canNextPage={pageIndex < pageCount - 1} 
+                    totalRows={requests.length} 
+                />
+            </div>
             <AlertDialog open={!!requestToCancel} onOpenChange={(open) => !open && setRequestToCancel(null)}>
                 <AlertDialogContent>
                     <AlertDialogHeader><AlertDialogTitle>¿Confirmar cancelación?</AlertDialogTitle><AlertDialogDescription>Esta acción anulará el servicio inmediatamente.</AlertDialogDescription></AlertDialogHeader>
@@ -272,10 +327,10 @@ export default function NuevoServicioPage() {
         <div className="relative h-full">
             <div className="p-4 h-full flex flex-col">
                 <h1 className="text-2xl font-bold font-headline mb-4">Despachar Servicio</h1>
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 flex-1">
-                    <Card>
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 flex-1 overflow-hidden">
+                    <Card className="flex flex-col">
                         <CardHeader><CardTitle>Solicitar Servicio</CardTitle></CardHeader>
-                        <CardContent>
+                        <CardContent className="flex-1 overflow-y-auto">
                             <Form {...form}>
                                 <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
                                     <FormField control={form.control} name="businessId" render={({ field }) => (
@@ -312,7 +367,7 @@ export default function NuevoServicioPage() {
                     </Card>
                     <Card className="flex flex-col overflow-hidden">
                         <CardHeader><CardTitle>Actividad Reciente</CardTitle></CardHeader>
-                        <CardContent className="flex-1 flex flex-col overflow-hidden">
+                        <CardContent className="flex-1 flex flex-col overflow-hidden p-0">
                             <RecentActivity onOpenChat={(s) => { setSelectedService(s); setChattingServiceId(s.id); }} />
                         </CardContent>
                     </Card>
