@@ -8,7 +8,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { Loader2, Send, XCircle, MessageSquare, ArrowLeft } from 'lucide-react';
-import { formatDistanceToNow } from 'date-fns';
+import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -174,6 +174,7 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
                         <TableRow>
                             <TableHead className="font-bold text-[10px] uppercase">Portería / Origen</TableHead>
                             <TableHead className="font-bold text-[10px] uppercase">Conductor / Placa</TableHead>
+                            <TableHead className="font-bold text-[10px] uppercase">Fecha</TableHead>
                             <TableHead className="font-bold text-[10px] uppercase text-center">Estado</TableHead>
                             <TableHead className="font-bold text-[10px] uppercase text-right">Acciones</TableHead>
                         </TableRow>
@@ -181,19 +182,23 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
                     <TableBody>
                         {paginatedRequests.map(req => {
                             const isUnread = req.lastMessage && req.lastMessage.senderType !== 'admin';
+                            const rTime = safeToDate(req.requestTime || req.createdAt);
                             return (
                                 <TableRow key={req.id}>
                                     <TableCell>
-                                        <div className="font-bold text-[11px] uppercase truncate max-w-[100px]">{req.businessName}</div>
-                                        <div className="text-[9px] text-muted-foreground truncate max-w-[100px]">{req.pickupLocation}</div>
+                                        <div className="font-bold text-[11px] uppercase truncate">{req.businessName}</div>
+                                        <div className="text-[9px] text-muted-foreground truncate">{req.pickupLocation}</div>
                                     </TableCell>
                                     <TableCell>
                                         {req.driverName ? (
                                             <>
-                                                <div className="font-bold text-[10px] uppercase truncate max-w-[80px]">{req.driverName}</div>
+                                                <div className="font-bold text-[10px] uppercase truncate">{req.driverName}</div>
                                                 <Badge variant="outline" className="text-[8px] h-3.5 mt-0.5 px-1">{req.driverVehiclePlate}</Badge>
                                             </>
-                                        ) : <span className="text-[10px] italic text-muted-foreground">Buscando...</span>}
+                                        ) : <span className="text-[9px] italic text-muted-foreground uppercase">Sin asignar</span>}
+                                    </TableCell>
+                                    <TableCell className="text-[9px] font-medium uppercase whitespace-nowrap">
+                                        {isClient && rTime ? format(rTime, 'dd/MM/yy - HH:mm', { locale: es }) : '...'}
                                     </TableCell>
                                     <TableCell className="text-center">
                                         <Badge variant={getStatusVariant(req.status)} className="text-[9px] uppercase font-black px-1.5 py-0 whitespace-nowrap">
@@ -219,7 +224,7 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
                         })}
                         {paginatedRequests.length === 0 && (
                             <TableRow>
-                                <TableCell colSpan={4} className="h-24 text-center text-muted-foreground text-xs italic">
+                                <TableCell colSpan={5} className="h-24 text-center text-muted-foreground text-xs italic">
                                     Sin actividad reciente.
                                 </TableCell>
                             </TableRow>
