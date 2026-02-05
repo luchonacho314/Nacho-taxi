@@ -1,11 +1,12 @@
+
 "use client";
 
 import { useState, useMemo, useEffect } from 'react';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, orderBy } from 'firebase/firestore';
-import { format } from 'date-fns';
+import { collection, query } from 'firebase/firestore';
+import { format, startOfDay, startOfWeek, startOfMonth, isAfter } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { Loader2, Building, Car, X, Search } from 'lucide-react';
+import { Loader2, Building, Car, X, Search, Calendar as CalendarIcon } from 'lucide-react';
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -14,7 +15,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { DataTablePagination } from '@/components/ui/data-table-pagination';
-
+import { cn } from '@/lib/utils';
 
 const getStatusVariant = (status: string) => {
   switch (status) {
@@ -54,7 +55,6 @@ const getStatusText = (status: string) => {
   }
 };
 
-// Helper to safely convert Firestore Timestamp or other date formats to Date
 const safeToDate = (ts: any) => {
     if (!ts) return null;
     let date: Date;
@@ -73,37 +73,37 @@ const safeToDate = (ts: any) => {
 export default function HistorialPage() {
     const firestore = useFirestore();
     
-    // Data fetching
-    const requestsQuery = useMemoFirebase(() =>
-        firestore ? query(collection(firestore, 'taxi_requests'), orderBy('requestTime', 'desc')) : null,
-        [firestore]
-    );
-    const { data: requests, isLoading: isLoadingRequests } = useCollection(requestsQuery);
-
-    const businessesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'businesses') : null, [firestore]);
-    const { data: businesses, isLoading: isLoadingBusinesses } = useCollection(businessesQuery);
-
-    const driversQuery = useMemoFirebase(() => firestore ? collection(firestore, 'taxi_drivers') : null, [firestore]);
-    const { data: drivers, isLoading: isLoadingDrivers } = useCollection(driversQuery);
-    
-    // State for search and filtering
+    // Filtros de estado
+    const [dateFilter, setDateFilter] = useState<'all' | 'day' | 'week' | 'month'>('all');
     const [searchTerm, setSearchTerm] = useState('');
     const [selectedFilter, setSelectedFilter] = useState<{id: string, name: string, type: 'business' | 'driver'} | null>(null);
     const [showSuggestions, setShowSuggestions] = useState(false);
     
-    const [isClient, setIsClient] = useState(false);
-
-    // Pagination state
+    // Paginación
     const [pageIndex, setPageIndex] = useState(0);
-    const [pageSize, setPageSize] = useState(5);
+    const [pageSize, setPageSize] = useState(10);
+    const [isClient, setIsClient] = useState(false);
 
     useEffect(() => {
         setIsClient(true);
     }, []);
 
-    // Suggestions logic
+    // Consulta base (sin orderBy para evitar errores de índices/permisos)
+    const requestsQuery = useMemoFirebase(() =>
+        firestore ? query(collection(firestore, 'taxi_requests')) : null,
+        [firestore]
+    );
+    const { data: requests, isLoading: isLoadingRequests } = useCollection(requestsQuery);
+
+    const businessesQuery = useMemoFirebase(() => firestore ? collection(firestore, 'businesses') : null, [firestore]);
+    const { data: businesses } = useCollection(businessesQuery);
+
+    const driversQuery = useMemoFirebase(() => firestore ? collection(firestore, 'taxi_drivers') : null, [firestore]);
+    const { data: drivers } = useCollection(driversQuery);
+
+    // Lógica de sugerencias para el buscador
     const suggestions = useMemo(() => {
-        if (!searchTerm) return [];
+        if (!searchTerm || searchTerm.length < 2) return [];
         const lowercasedTerm = searchTerm.toLowerCase();
         
         const businessSuggestions = (businesses || [])
@@ -120,61 +120,61 @@ export default function HistorialPage() {
         return [...businessSuggestions, ...driverSuggestions].slice(0, 10);
     }, [searchTerm, businesses, drivers]);
 
-
-    // Filtering logic for the table
+    // FILTRADO Y ORDENAMIENTO COMPLETO EN MEMORIA (BLINDAJE DE RAÍZ)
     const { filteredRequests, completedCount, cancelledCount } = useMemo(() => {
         if (!requests) return { filteredRequests: [], completedCount: 0, cancelledCount: 0 };
         
-        if (!selectedFilter) {
-             return { filteredRequests: requests, completedCount: requests.filter(req => req.status === 'completed').length, cancelledCount: requests.filter(req => req.status === 'cancelled').length };
+        let result = [...requests];
+
+        // 1. Filtro por Fecha
+        if (dateFilter !== 'all') {
+            const now = new Date();
+            let limitDate: Date;
+            if (dateFilter === 'day') limitDate = startOfDay(now);
+            else if (dateFilter === 'week') limitDate = startOfWeek(now, { weekStartsOn: 1 });
+            else limitDate = startOfMonth(now);
+
+            result = result.filter(req => {
+                const reqDate = safeToDate(req.requestTime);
+                return reqDate && isAfter(reqDate, limitDate);
+            });
         }
 
-        const filtered = requests.filter(req => {
-            if (selectedFilter.type === 'business') {
-                return req.businessId === selectedFilter.id;
-            }
-            if (selectedFilter.type === 'driver') {
-                return req.driverId === selectedFilter.id;
-            }
-            return false;
+        // 2. Filtro por Entidad (Portería o Conductor)
+        if (selectedFilter) {
+            result = result.filter(req => {
+                if (selectedFilter.type === 'business') return req.businessId === selectedFilter.id;
+                if (selectedFilter.type === 'driver') return req.driverId === selectedFilter.id;
+                return false;
+            });
+        }
+
+        // 3. Ordenamiento LIFO (Más recientes primero)
+        result.sort((a, b) => {
+            const dateA = safeToDate(a.requestTime) || new Date(0);
+            const dateB = safeToDate(b.requestTime) || new Date(0);
+            return dateB.getTime() - dateA.getTime();
         });
 
-        const completed = filtered.filter(req => req.status === 'completed').length;
-        const cancelled = filtered.filter(req => req.status === 'cancelled').length;
+        const completed = result.filter(req => req.status === 'completed').length;
+        const cancelled = result.filter(req => req.status === 'cancelled').length;
 
-        return { filteredRequests: filtered, completedCount: completed, cancelledCount: cancelled };
+        return { filteredRequests: result, completedCount: completed, cancelledCount: cancelled };
 
-    }, [requests, selectedFilter]);
+    }, [requests, selectedFilter, dateFilter]);
 
     useEffect(() => {
         setPageIndex(0);
-    }, [selectedFilter]);
+    }, [selectedFilter, dateFilter]);
 
     const paginatedRequests = useMemo(() => {
-        if (pageSize === -1) return filteredRequests;
         const start = pageIndex * pageSize;
-        const end = start + pageSize;
-        return filteredRequests.slice(start, end);
+        return filteredRequests.slice(start, start + pageSize);
     }, [filteredRequests, pageIndex, pageSize]);
 
-    const pageCount = useMemo(() => {
-        if (pageSize === -1) return 1;
-        if (filteredRequests.length === 0) return 0;
-        return Math.ceil(filteredRequests.length / pageSize);
-    }, [filteredRequests.length, pageSize]);
+    const pageCount = Math.ceil(filteredRequests.length / (pageSize || 1));
 
-    const canPreviousPage = pageIndex > 0;
-    const canNextPage = pageIndex < pageCount - 1;
-
-    const nextPage = () => {
-        if (canNextPage) setPageIndex(pageIndex + 1);
-    };
-
-    const previousPage = () => {
-        if (canPreviousPage) setPageIndex(pageIndex - 1);
-    };
-
-    const handleSelectSuggestion = (suggestion: {id: string, name: string, type: 'business' | 'driver', licensePlate?: string, address?: string}) => {
+    const handleSelectSuggestion = (suggestion: any) => {
         setSelectedFilter({ id: suggestion.id, name: suggestion.name, type: suggestion.type });
         setSearchTerm(suggestion.name);
         setShowSuggestions(false);
@@ -185,132 +185,137 @@ export default function HistorialPage() {
         setSearchTerm('');
     };
 
-    const isLoading = isLoadingRequests || isLoadingBusinesses || isLoadingDrivers;
+    const isLoading = isLoadingRequests;
 
     return (
-        <div className="p-4 h-full flex flex-col">
-            <div className="space-y-1 mb-4">
+        <div className="p-4 h-full flex flex-col space-y-4">
+            <div className="space-y-1">
                 <h1 className="text-2xl font-bold font-headline tracking-tight">Historial de Servicios</h1>
-                <p className="text-muted-foreground">Consulta el registro completo de todos los servicios solicitados en la plataforma.</p>
+                <p className="text-muted-foreground">Registro centralizado de toda la operación.</p>
             </div>
-            <Card className="flex-1 flex flex-col overflow-hidden">
-                <CardHeader>
-                    <CardTitle>Todos los Servicios</CardTitle>
-                    <CardDescription>
-                        Busca por portería, conductor o placa para filtrar el historial.
-                    </CardDescription>
-                </CardHeader>
-                <CardContent className="flex-1 flex flex-col overflow-hidden">
-                     <div className="mb-4 space-y-4">
-                        <div className="relative">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                            <Input
-                                placeholder="Buscar por portería o conductor..."
-                                value={searchTerm}
-                                onChange={(e) => {
-                                    setSearchTerm(e.target.value);
-                                    if (!showSuggestions) setShowSuggestions(true);
-                                    if(e.target.value === '') {
-                                        clearFilter();
-                                    }
-                                }}
-                                onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
-                                onFocus={() => searchTerm && setShowSuggestions(true)}
-                                className="pl-10"
-                            />
-                             {showSuggestions && suggestions.length > 0 && (
-                                <div className="absolute z-10 w-full mt-1 bg-card border rounded-md shadow-lg max-h-60 overflow-y-auto">
-                                    <ul className="py-1">
-                                        {suggestions.map(s => (
-                                            <li
-                                                key={s.id}
-                                                className="px-3 py-2 cursor-pointer hover:bg-accent"
-                                                onMouseDown={() => handleSelectSuggestion(s)}
-                                            >
-                                                <div className="flex items-center gap-3">
-                                                     {s.type === 'business' ? <Building className="h-4 w-4 text-muted-foreground" /> : <Car className="h-4 w-4 text-muted-foreground" />}
-                                                     <div>
-                                                        <p className="font-medium">{s.name}</p>
-                                                        <p className="text-xs text-muted-foreground">{s.type === 'driver' ? s.licensePlate : s.address}</p>
-                                                     </div>
-                                                </div>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                </div>
-                            )}
-                        </div>
 
-                        {selectedFilter && (
-                            <Card>
-                                <CardContent className="p-4 flex justify-between items-center">
-                                    <div>
-                                        <p className="text-sm text-muted-foreground">Mostrando resultados para:</p>
-                                        <p className="font-bold">{selectedFilter.name}</p>
-                                        <div className="flex gap-4 mt-1 text-sm">
-                                            <p><span className="font-semibold">{completedCount}</span> Finalizados</p>
-                                            <p><span className="font-semibold">{cancelledCount}</span> Cancelados</p>
-                                        </div>
-                                    </div>
-                                    <Button variant="ghost" size="icon" onClick={clearFilter}>
-                                        <X className="h-4 w-4" />
-                                        <span className="sr-only">Limpiar filtro</span>
-                                    </Button>
-                                </CardContent>
-                            </Card>
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                <Card className={cn("cursor-pointer transition-all", dateFilter === 'day' && "border-primary bg-primary/5")} onClick={() => setDateFilter('day')}>
+                    <CardContent className="p-4 flex items-center gap-3">
+                        <div className="rounded-full bg-primary/10 p-2 text-primary"><CalendarIcon className="h-4 w-4" /></div>
+                        <div><p className="text-xs font-medium text-muted-foreground uppercase">Hoy</p><p className="text-lg font-bold">Día</p></div>
+                    </CardContent>
+                </Card>
+                <Card className={cn("cursor-pointer transition-all", dateFilter === 'week' && "border-primary bg-primary/5")} onClick={() => setDateFilter('week')}>
+                    <CardContent className="p-4 flex items-center gap-3">
+                        <div className="rounded-full bg-blue-100 p-2 text-blue-600 dark:bg-blue-900/30"><CalendarIcon className="h-4 w-4" /></div>
+                        <div><p className="text-xs font-medium text-muted-foreground uppercase">Últimos 7 días</p><p className="text-lg font-bold">Semana</p></div>
+                    </CardContent>
+                </Card>
+                <Card className={cn("cursor-pointer transition-all", dateFilter === 'month' && "border-primary bg-primary/5")} onClick={() => setDateFilter('month')}>
+                    <CardContent className="p-4 flex items-center gap-3">
+                        <div className="rounded-full bg-purple-100 p-2 text-purple-600 dark:bg-purple-900/30"><CalendarIcon className="h-4 w-4" /></div>
+                        <div><p className="text-xs font-medium text-muted-foreground uppercase">Este mes</p><p className="text-lg font-bold">Mes</p></div>
+                    </CardContent>
+                </Card>
+                <Card className={cn("cursor-pointer transition-all", dateFilter === 'all' && "border-primary bg-primary/5")} onClick={() => setDateFilter('all')}>
+                    <CardContent className="p-4 flex items-center gap-3">
+                        <div className="rounded-full bg-zinc-100 p-2 text-zinc-600 dark:bg-zinc-800"><CalendarIcon className="h-4 w-4" /></div>
+                        <div><p className="text-xs font-medium text-muted-foreground uppercase">Registro total</p><p className="text-lg font-bold">Todo</p></div>
+                    </CardContent>
+                </Card>
+            </div>
+
+            <Card className="flex-1 flex flex-col overflow-hidden shadow-lg border-2">
+                <CardHeader className="pb-2">
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                        <div>
+                            <CardTitle>Listado de Servicios</CardTitle>
+                            <CardDescription>Visualización en tiempo real de despachos.</CardDescription>
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <Badge variant="outline" className="h-8">{filteredRequests.length} Registros</Badge>
+                            <Badge variant="success" className="h-8">{completedCount} Finalizados</Badge>
+                            <Badge variant="destructive" className="h-8">{cancelledCount} Cancelados</Badge>
+                        </div>
+                    </div>
+                </CardHeader>
+                <CardContent className="flex-1 flex flex-col overflow-hidden space-y-4 pt-4">
+                    <div className="relative">
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                        <Input
+                            placeholder="Buscar portería, conductor o placa..."
+                            value={searchTerm}
+                            onChange={(e) => {
+                                setSearchTerm(e.target.value);
+                                if (!showSuggestions) setShowSuggestions(true);
+                                if(e.target.value === '') clearFilter();
+                            }}
+                            onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
+                            onFocus={() => searchTerm && setShowSuggestions(true)}
+                            className="pl-10 h-12 text-lg"
+                        />
+                        {showSuggestions && suggestions.length > 0 && (
+                            <div className="absolute z-50 w-full mt-1 bg-card border-2 rounded-xl shadow-2xl max-h-60 overflow-y-auto">
+                                <ul className="py-2">
+                                    {suggestions.map(s => (
+                                        <li key={s.id} className="px-4 py-3 cursor-pointer hover:bg-accent flex items-center gap-3" onMouseDown={() => handleSelectSuggestion(s)}>
+                                            {s.type === 'business' ? <Building className="h-5 w-5 text-primary" /> : <Car className="h-5 w-5 text-primary" />}
+                                            <div>
+                                                <p className="font-bold">{s.name}</p>
+                                                <p className="text-xs text-muted-foreground uppercase">{s.type === 'driver' ? s.licensePlate : s.address}</p>
+                                            </div>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
                         )}
                     </div>
 
-                    <ScrollArea className="flex-1">
+                    {selectedFilter && (
+                        <div className="flex items-center justify-between bg-primary/10 border-2 border-primary/20 p-3 rounded-lg animate-in fade-in">
+                            <div className="flex items-center gap-3">
+                                {selectedFilter.type === 'business' ? <Building className="h-5 w-5 text-primary" /> : <Car className="h-5 w-5 text-primary" />}
+                                <p className="font-black text-primary uppercase">Filtrando por: {selectedFilter.name}</p>
+                            </div>
+                            <Button variant="ghost" size="icon" onClick={clearFilter} className="text-primary hover:bg-primary/20"><X className="h-5 w-5" /></Button>
+                        </div>
+                    )}
+
+                    <ScrollArea className="flex-1 border rounded-lg bg-card">
                         <Table>
-                            <TableHeader>
+                            <TableHeader className="bg-muted/50 sticky top-0 z-10">
                                 <TableRow>
-                                    <TableHead>Portería</TableHead>
-                                    <TableHead>Conductor</TableHead>
-                                    <TableHead>Fecha</TableHead>
-                                    <TableHead>Estado</TableHead>
+                                    <TableHead className="font-bold">Portería / Origen</TableHead>
+                                    <TableHead className="font-bold">Conductor / Placa</TableHead>
+                                    <TableHead className="font-bold">Fecha y Hora</TableHead>
+                                    <TableHead className="font-bold text-center">Estado</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {isLoading && (
-                                    <TableRow>
-                                        <TableCell colSpan={4} className="h-24 text-center">
-                                            <Loader2 className="mx-auto h-6 w-6 animate-spin text-muted-foreground" />
-                                        </TableCell>
-                                    </TableRow>
-                                )}
-                                {!isLoading && paginatedRequests.length > 0 ? paginatedRequests.map(req => {
+                                {isLoading ? (
+                                    <TableRow><TableCell colSpan={4} className="h-40 text-center"><Loader2 className="mx-auto h-8 w-8 animate-spin text-primary" /><p className="mt-2 text-sm font-medium">Cargando historial...</p></TableCell></TableRow>
+                                ) : paginatedRequests.length > 0 ? paginatedRequests.map(req => {
                                     const rTime = safeToDate(req.requestTime);
                                     return (
-                                        <TableRow key={req.id}>
+                                        <TableRow key={req.id} className="hover:bg-muted/30">
                                             <TableCell>
-                                                <div className="font-medium">{req.businessName}</div>
-                                                <div className="text-xs text-muted-foreground">{req.pickupLocation}</div>
+                                                <div className="font-bold text-sm uppercase">{req.businessName}</div>
+                                                <div className="text-xs text-muted-foreground truncate max-w-[200px]">{req.pickupLocation}</div>
                                             </TableCell>
                                             <TableCell>
                                                 {req.driverName ? (
                                                     <>
-                                                        <div className="font-medium">{req.driverName}</div>
-                                                        <div className="text-xs text-muted-foreground">{req.driverVehiclePlate}</div>
+                                                        <div className="font-bold text-sm uppercase">{req.driverName}</div>
+                                                        <Badge variant="outline" className="font-mono text-[10px] mt-1">{req.driverVehiclePlate}</Badge>
                                                     </>
-                                                ) : (
-                                                    <span className="text-xs text-muted-foreground">N/A</span>
-                                                )}
+                                                ) : <span className="text-xs italic text-muted-foreground">Sin asignar</span>}
                                             </TableCell>
-                                            <TableCell className="text-xs">
-                                                {isClient && rTime ? format(rTime, 'dd/MM/yy hh:mm a', { locale: es }) : '...'}
+                                            <TableCell className="text-[11px] font-medium uppercase">
+                                                {isClient && rTime ? format(rTime, 'dd/MM/yy - hh:mm a', { locale: es }) : '...'}
                                             </TableCell>
-                                            <TableCell>
-                                                <Badge variant={getStatusVariant(req.status)}>{getStatusText(req.status)}</Badge>
+                                            <TableCell className="text-center">
+                                                <Badge variant={getStatusVariant(req.status)} className="font-black uppercase text-[10px]">{getStatusText(req.status)}</Badge>
                                             </TableCell>
                                         </TableRow>
                                     )
-                                }) : !isLoading && (
-                                    <TableRow>
-                                        <TableCell colSpan={4} className="h-24 text-center">
-                                            {selectedFilter ? 'No se encontraron servicios para esta selección.' : 'No hay servicios en el historial.'}
-                                        </TableCell>
-                                    </TableRow>
+                                }) : (
+                                    <TableRow><TableCell colSpan={4} className="h-40 text-center text-muted-foreground">No se encontraron servicios con los filtros aplicados.</TableCell></TableRow>
                                 )}
                             </TableBody>
                         </Table>
@@ -321,10 +326,10 @@ export default function HistorialPage() {
                         pageSize={pageSize}
                         setPageSize={setPageSize}
                         setPageIndex={setPageIndex}
-                        previousPage={previousPage}
-                        nextPage={nextPage}
-                        canPreviousPage={canPreviousPage}
-                        canNextPage={canNextPage}
+                        previousPage={() => setPageIndex(p => p - 1)}
+                        nextPage={() => setPageIndex(p => p + 1)}
+                        canPreviousPage={pageIndex > 0}
+                        canNextPage={pageIndex < pageCount - 1}
                         totalRows={filteredRequests.length}
                     />
                 </CardContent>
