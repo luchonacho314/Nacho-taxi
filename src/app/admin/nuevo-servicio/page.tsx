@@ -1,9 +1,9 @@
 
 "use client";
 
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useFirestore, addDocumentNonBlocking, useCollection, useMemoFirebase, updateDocumentNonBlocking } from '@/firebase';
-import { collection, serverTimestamp, getDocs, query, doc, getDoc, onSnapshot, limit, orderBy } from 'firebase/firestore';
+import { collection, serverTimestamp, getDocs, query, doc, getDoc, limit, orderBy } from 'firebase/firestore';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -11,7 +11,7 @@ import { Loader2, Send, XCircle, MessageSquare, ArrowLeft } from 'lucide-react';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import {
   Form,
@@ -43,7 +43,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { DataTablePagination } from '@/components/ui/data-table-pagination';
 import { ChatWindow } from '@/components/chat/chat-window';
 import { cn } from '@/lib/utils';
 
@@ -100,50 +99,23 @@ const safeToDate = (ts: any): Date | null => {
 function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) {
     const firestore = useFirestore();
     const { toast } = useToast();
-    const [requests, setRequests] = useState<any[]>([]);
-    const [isLoading, setIsLoading] = useState(true);
     const [requestToCancel, setRequestToCancel] = useState<any | null>(null);
     const [isClient, setIsClient] = useState(false);
 
-    const [pageIndex, setPageIndex] = useState(0);
-    const [pageSize, setPageSize] = useState(5);
-
     useEffect(() => {
         setIsClient(true);
-        if (!firestore) return;
-        
-        // ORDENAMIENTO LIFO DESDE EL SERVIDOR PARA PARIDAD TOTAL
-        const q = query(
+    }, []);
+
+    // Consulta estándar en tiempo real ordenada por los más recientes (LIFO)
+    const q = useMemoFirebase(() => 
+        firestore ? query(
             collection(firestore, 'taxi_requests'), 
             orderBy('requestTime', 'desc'),
-            limit(100)
-        );
-        
-        const unsubscribe = onSnapshot(q, (snapshot) => {
-            const data = snapshot.docs.map(doc => ({ 
-                id: doc.id, 
-                ...doc.data({ serverTimestamps: 'estimate' }) 
-            }));
-            
-            setRequests(data);
-            setIsLoading(false);
-        }, (err) => {
-            console.error("Error en actividades recientes:", err);
-            setIsLoading(false);
-        });
-
-        return () => unsubscribe();
-    }, [firestore]);
-
-    const paginatedRequests = useMemo(() => {
-        const start = pageIndex * pageSize;
-        return requests.slice(start, start + pageSize);
-    }, [requests, pageIndex, pageSize]);
-
-    const pageCount = useMemo(() => {
-        if (!requests || requests.length === 0) return 0;
-        return Math.ceil(requests.length / pageSize);
-    }, [requests, pageSize]);
+            limit(50)
+        ) : null
+    , [firestore]);
+    
+    const { data: requests, isLoading } = useCollection(q);
 
     const handleConfirmCancel = () => {
         if (!firestore || !requestToCancel) return;
@@ -153,7 +125,7 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
         setRequestToCancel(null);
     };
 
-    if (isLoading) return <div className="flex items-center justify-center h-full"><Loader2 className="h-6 w-6 animate-spin" /></div>;
+    if (isLoading) return <div className="flex items-center justify-center h-40"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
 
     return (
         <div className="h-full flex flex-col overflow-hidden">
@@ -169,24 +141,24 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {paginatedRequests.map(req => {
+                        {requests && requests.map(req => {
                             const isUnread = req.lastMessage && req.lastMessage.senderType !== 'admin';
                             const rTime = safeToDate(req.requestTime || req.createdAt);
                             return (
                                 <TableRow key={req.id}>
                                     <TableCell>
-                                        <div className="font-bold text-[11px] uppercase truncate max-w-[140px]">{req.businessName}</div>
-                                        <div className="text-[9px] text-muted-foreground truncate max-w-[140px]">{req.pickupLocation}</div>
+                                        <div className="font-bold text-xs uppercase truncate max-w-[150px]">{req.businessName}</div>
+                                        <div className="text-[10px] text-muted-foreground truncate max-w-[150px]">{req.pickupLocation}</div>
                                     </TableCell>
                                     <TableCell>
                                         {req.driverName ? (
                                             <>
-                                                <div className="font-bold text-[10px] uppercase truncate">{req.driverName}</div>
-                                                <Badge variant="outline" className="text-[8px] h-3.5 mt-0.5 px-1">{req.driverVehiclePlate}</Badge>
+                                                <div className="font-bold text-xs uppercase truncate">{req.driverName}</div>
+                                                <Badge variant="outline" className="text-[9px] h-4 mt-0.5 px-1">{req.driverVehiclePlate}</Badge>
                                             </>
-                                        ) : <span className="text-[9px] italic text-muted-foreground uppercase">Sin asignar</span>}
+                                        ) : <span className="text-[10px] italic text-muted-foreground uppercase">Sin asignar</span>}
                                     </TableCell>
-                                    <TableCell className="text-[9px] font-medium uppercase whitespace-nowrap">
+                                    <TableCell className="text-[10px] font-medium uppercase whitespace-nowrap">
                                         {isClient && rTime ? format(rTime, 'dd/MM/yy - HH:mm', { locale: es }) : '...'}
                                     </TableCell>
                                     <TableCell className="text-center">
@@ -195,15 +167,25 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
                                         </Badge>
                                     </TableCell>
                                     <TableCell className="text-right">
-                                        <div className="flex justify-end gap-0.5">
+                                        <div className="flex justify-end gap-1">
                                             {['accepted', 'arrived', 'started'].includes(req.status) && (
-                                                <Button variant="ghost" size="icon" onClick={() => onOpenChat(req)} className={cn("h-7 w-7", isUnread && "text-primary animate-pulse")}>
-                                                    <MessageSquare className="h-3.5 w-3.5" />
+                                                <Button 
+                                                    variant="outline" 
+                                                    size="sm" 
+                                                    onClick={() => onOpenChat(req)} 
+                                                    className={cn("h-8 px-2 text-[10px] font-bold uppercase", isUnread && "border-primary text-primary animate-pulse")}
+                                                >
+                                                    <MessageSquare className="mr-1 h-3 w-3" /> CHAT
                                                 </Button>
                                             )}
                                             {['pending', 'accepted', 'arrived', 'started'].includes(req.status) && (
-                                                <Button variant="ghost" size="icon" onClick={() => setRequestToCancel(req)} className="h-7 w-7">
-                                                    <XCircle className="h-3.5 w-3.5 text-destructive" />
+                                                <Button 
+                                                    variant="destructive" 
+                                                    size="sm" 
+                                                    onClick={() => setRequestToCancel(req)} 
+                                                    className="h-8 px-2 text-[10px] font-bold uppercase"
+                                                >
+                                                    <XCircle className="mr-1 h-3 w-3" /> CANCELAR
                                                 </Button>
                                             )}
                                         </div>
@@ -211,7 +193,7 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
                                 </TableRow>
                             );
                         })}
-                        {paginatedRequests.length === 0 && (
+                        {(!requests || requests.length === 0) && (
                             <TableRow>
                                 <TableCell colSpan={5} className="h-24 text-center text-muted-foreground text-xs italic">
                                     Sin actividad reciente.
@@ -221,24 +203,16 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
                     </TableBody>
                 </Table>
             </ScrollArea>
-            <div className="p-2 border-t mt-auto">
-                <DataTablePagination 
-                    pageIndex={pageIndex} 
-                    pageCount={pageCount} 
-                    pageSize={pageSize} 
-                    setPageSize={setPageSize} 
-                    setPageIndex={setPageIndex} 
-                    previousPage={() => setPageIndex(p => p - 1)} 
-                    nextPage={() => setPageIndex(p => p + 1)} 
-                    canPreviousPage={pageIndex > 0} 
-                    canNextPage={pageIndex < pageCount - 1} 
-                    totalRows={requests.length} 
-                />
-            </div>
             <AlertDialog open={!!requestToCancel} onOpenChange={(open) => !open && setRequestToCancel(null)}>
                 <AlertDialogContent>
-                    <AlertDialogHeader><AlertDialogTitle>¿Confirmar cancelación?</AlertDialogTitle><AlertDialogDescription>Esta acción anulará el servicio inmediatamente.</AlertDialogDescription></AlertDialogHeader>
-                    <AlertDialogFooter><AlertDialogCancel>Volver</AlertDialogCancel><AlertDialogAction onClick={handleConfirmCancel} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Sí, Cancelar</AlertDialogAction></AlertDialogFooter>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>¿Confirmar cancelación?</AlertDialogTitle>
+                        <AlertDialogDescription>Esta acción anulará el servicio inmediatamente.</AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Volver</AlertDialogCancel>
+                        <AlertDialogAction onClick={handleConfirmCancel} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Sí, Cancelar</AlertDialogAction>
+                    </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
         </div>
