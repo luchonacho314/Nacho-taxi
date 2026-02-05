@@ -3,7 +3,7 @@
 
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useFirestore, addDocumentNonBlocking, useCollection, useMemoFirebase, updateDocumentNonBlocking } from '@/firebase';
-import { collection, serverTimestamp, getDocs, query, doc, getDoc, onSnapshot, limit } from 'firebase/firestore';
+import { collection, serverTimestamp, getDocs, query, doc, getDoc, onSnapshot, limit, orderBy } from 'firebase/firestore';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -112,7 +112,12 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
         setIsClient(true);
         if (!firestore) return;
         
-        const q = query(collection(firestore, 'taxi_requests'), limit(100));
+        // ORDENAMIENTO LIFO DESDE EL SERVIDOR PARA PARIDAD TOTAL
+        const q = query(
+            collection(firestore, 'taxi_requests'), 
+            orderBy('requestTime', 'desc'),
+            limit(100)
+        );
         
         const unsubscribe = onSnapshot(q, (snapshot) => {
             const data = snapshot.docs.map(doc => ({ 
@@ -130,29 +135,13 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
         return () => unsubscribe();
     }, [firestore]);
 
-    const sortedRequests = useMemo(() => {
-        return [...requests].sort((a, b) => {
-            const dateA = safeToDate(a.createdAt || a.requestTime) || (a.clientCreatedAt ? new Date(a.clientCreatedAt) : new Date(0));
-            const dateB = safeToDate(b.createdAt || b.requestTime) || (b.clientCreatedAt ? new Date(b.clientCreatedAt) : new Date(0));
-            return dateB.getTime() - dateA.getTime();
-        });
-    }, [requests]);
-
-    useEffect(() => {
-        if (requests.length > 0) {
-            setPageIndex(0);
-        }
-    }, [requests.length]);
-
     const paginatedRequests = useMemo(() => {
-        if (pageSize === -1) return sortedRequests;
         const start = pageIndex * pageSize;
-        return sortedRequests.slice(start, start + pageSize);
-    }, [sortedRequests, pageIndex, pageSize]);
+        return requests.slice(start, start + pageSize);
+    }, [requests, pageIndex, pageSize]);
 
     const pageCount = useMemo(() => {
         if (!requests || requests.length === 0) return 0;
-        if (pageSize === -1) return 1;
         return Math.ceil(requests.length / pageSize);
     }, [requests, pageSize]);
 
@@ -168,13 +157,13 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
 
     return (
         <div className="h-full flex flex-col overflow-hidden">
-            <ScrollArea className="flex-1">
+            <ScrollArea className="flex-1 border rounded-md">
                 <Table>
                     <TableHeader className="bg-muted/50 sticky top-0 z-10">
                         <TableRow>
                             <TableHead className="font-bold text-[10px] uppercase">Portería / Origen</TableHead>
                             <TableHead className="font-bold text-[10px] uppercase">Conductor / Placa</TableHead>
-                            <TableHead className="font-bold text-[10px] uppercase">Fecha</TableHead>
+                            <TableHead className="font-bold text-[10px] uppercase">Fecha y Hora</TableHead>
                             <TableHead className="font-bold text-[10px] uppercase text-center">Estado</TableHead>
                             <TableHead className="font-bold text-[10px] uppercase text-right">Acciones</TableHead>
                         </TableRow>
@@ -186,8 +175,8 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
                             return (
                                 <TableRow key={req.id}>
                                     <TableCell>
-                                        <div className="font-bold text-[11px] uppercase truncate">{req.businessName}</div>
-                                        <div className="text-[9px] text-muted-foreground truncate">{req.pickupLocation}</div>
+                                        <div className="font-bold text-[11px] uppercase truncate max-w-[140px]">{req.businessName}</div>
+                                        <div className="text-[9px] text-muted-foreground truncate max-w-[140px]">{req.pickupLocation}</div>
                                     </TableCell>
                                     <TableCell>
                                         {req.driverName ? (
@@ -201,7 +190,7 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
                                         {isClient && rTime ? format(rTime, 'dd/MM/yy - HH:mm', { locale: es }) : '...'}
                                     </TableCell>
                                     <TableCell className="text-center">
-                                        <Badge variant={getStatusVariant(req.status)} className="text-[9px] uppercase font-black px-1.5 py-0 whitespace-nowrap">
+                                        <Badge variant={getStatusVariant(req.status)} className="text-[9px] uppercase font-black px-2 py-0.5 whitespace-nowrap">
                                             {getStatusText(req.status)}
                                         </Badge>
                                     </TableCell>
@@ -249,7 +238,7 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
             <AlertDialog open={!!requestToCancel} onOpenChange={(open) => !open && setRequestToCancel(null)}>
                 <AlertDialogContent>
                     <AlertDialogHeader><AlertDialogTitle>¿Confirmar cancelación?</AlertDialogTitle><AlertDialogDescription>Esta acción anulará el servicio inmediatamente.</AlertDialogDescription></AlertDialogHeader>
-                    <AlertDialogFooter><AlertDialogCancel>Volver</AlertDialogCancel><AlertDialogAction onClick={handleConfirmCancel}>Sí, Cancelar</AlertDialogAction></AlertDialogFooter>
+                    <AlertDialogFooter><AlertDialogCancel>Volver</AlertDialogCancel><AlertDialogAction onClick={handleConfirmCancel} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Sí, Cancelar</AlertDialogAction></AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
         </div>
@@ -371,7 +360,7 @@ export default function NuevoServicioPage() {
                     </Card>
                     <Card className="flex flex-col overflow-hidden">
                         <CardHeader><CardTitle>Actividad Reciente</CardTitle></CardHeader>
-                        <CardContent className="flex-1 flex flex-col overflow-hidden p-0">
+                        <CardContent className="flex-1 flex flex-col overflow-hidden px-4 pb-4 pt-0">
                             <RecentActivity onOpenChat={(s) => { setSelectedService(s); setChattingServiceId(s.id); }} />
                         </CardContent>
                     </Card>
