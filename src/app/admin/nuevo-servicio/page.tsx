@@ -20,9 +20,6 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
-} from "@/form";
-import {
-  Form as FormProvider,
 } from "@/components/ui/form";
 import {
   Select,
@@ -315,7 +312,7 @@ export default function NuevoServicioPage() {
                     <Card className="flex flex-col border-2 shadow-lg">
                         <CardHeader className="bg-muted/20 border-b-2"><CardTitle className="uppercase font-black text-xl">Solicitar Servicio</CardTitle></CardHeader>
                         <CardContent className="flex-1 overflow-y-auto p-6">
-                            <FormProvider {...form}>
+                            <Form {...form}>
                                 <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
                                     <FormField control={form.control} name="businessId" render={({ field }) => (
                                         <FormItem>
@@ -346,7 +343,7 @@ export default function NuevoServicioPage() {
                                         SOLICITAR TAXI
                                     </Button>
                                 </form>
-                            </FormProvider>
+                            </Form>
                         </CardContent>
                     </Card>
                     <Card className="flex flex-col overflow-hidden border-2 shadow-lg">
