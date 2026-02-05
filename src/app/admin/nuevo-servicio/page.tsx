@@ -7,7 +7,7 @@ import { collection, serverTimestamp, getDocs, query, doc, getDoc, limit, orderB
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { Loader2, Send, XCircle, MessageSquare, ArrowLeft } from 'lucide-react';
+import { Loader2, Send, XCircle, MessageSquare, ArrowLeft, MessageCircle } from 'lucide-react';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 
@@ -20,6 +20,9 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
+} from "@/form";
+import {
+  Form as FormProvider,
 } from "@/components/ui/form";
 import {
   Select,
@@ -43,6 +46,12 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { ChatWindow } from '@/components/chat/chat-window';
 import { cn } from '@/lib/utils';
 
@@ -106,7 +115,6 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
         setIsClient(true);
     }, []);
 
-    // Consulta en tiempo real con ordenamiento por servidor
     const q = useMemoFirebase(() => 
         firestore ? query(
             collection(firestore, 'taxi_requests'), 
@@ -117,7 +125,6 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
     
     const { data: requests, isLoading } = useCollection(q);
 
-    // ORDENAMIENTO LIFO ABSOLUTO: Asegura que lo más reciente esté arriba pase lo que pase
     const sortedRequests = useMemo(() => {
         if (!requests) return [];
         return [...requests].sort((a, b) => {
@@ -308,7 +315,7 @@ export default function NuevoServicioPage() {
                     <Card className="flex flex-col border-2 shadow-lg">
                         <CardHeader className="bg-muted/20 border-b-2"><CardTitle className="uppercase font-black text-xl">Solicitar Servicio</CardTitle></CardHeader>
                         <CardContent className="flex-1 overflow-y-auto p-6">
-                            <Form {...form}>
+                            <FormProvider {...form}>
                                 <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
                                     <FormField control={form.control} name="businessId" render={({ field }) => (
                                         <FormItem>
@@ -335,11 +342,11 @@ export default function NuevoServicioPage() {
                                         </FormItem>
                                     )} />
                                     <Button type="submit" className="w-full h-16 text-xl font-black uppercase border-b-4 border-black active:border-b-0 transition-all" disabled={isSending || !selectedBusinessId}>
-                                        {isSending ? <Loader2 className="mr-2 h-6 w-6 animate-spin" /> : <Send className="mr-2 h-6 w-6" />}
+                                        {isSending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
                                         SOLICITAR TAXI
                                     </Button>
                                 </form>
-                            </Form>
+                            </FormProvider>
                         </CardContent>
                     </Card>
                     <Card className="flex flex-col overflow-hidden border-2 shadow-lg">
@@ -350,19 +357,27 @@ export default function NuevoServicioPage() {
                     </Card>
                 </div>
             </div>
-            {chattingServiceId && (
-                <div className="absolute inset-0 z-50 flex h-full w-full flex-col bg-background animate-in slide-in-from-right-full duration-300">
-                    <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center border-b-4 border-black bg-primary px-4">
-                        <Button variant="ghost" size="icon" onClick={() => setChattingServiceId(null)} className="text-black"><ArrowLeft className="h-6 w-6" /></Button>
-                        <div className="flex-1 text-center">
-                            <h1 className="text-xl font-black uppercase tracking-tighter">Chat Administrativo</h1>
-                            {selectedService && <p className="text-[10px] font-black uppercase truncate text-black/70">{selectedService.businessName} &bull; {selectedService.driverName || 'Sin asignar'}</p>}
-                        </div>
-                        <div className="w-10" />
-                    </header>
-                    <div className="flex-1 overflow-hidden"><ChatWindow taxiRequestId={chattingServiceId} currentUserType="admin" /></div>
-                </div>
-            )}
+
+            <Sheet open={!!chattingServiceId} onOpenChange={(open) => !open && setChattingServiceId(null)}>
+                <SheetContent side="right" className="w-full sm:max-w-md p-0 flex flex-col border-l-4 border-black bg-white">
+                    <SheetHeader className="p-6 border-b-4 border-black bg-primary">
+                        <SheetTitle className="flex items-center gap-3 font-black text-2xl tracking-tighter uppercase text-black">
+                            <MessageCircle className="h-6 w-6" />
+                            CHAT DESPACHO
+                        </SheetTitle>
+                        {selectedService && (
+                            <div className="text-[10px] font-black uppercase text-black/70">
+                                {selectedService.businessName} &bull; {selectedService.driverName || 'Sin asignar'}
+                            </div>
+                        )}
+                    </SheetHeader>
+                    <div className="flex-1 overflow-hidden relative">
+                        {chattingServiceId && (
+                            <ChatWindow taxiRequestId={chattingServiceId} currentUserType="admin" />
+                        )}
+                    </div>
+                </SheetContent>
+            </Sheet>
         </div>
     );
 }

@@ -71,7 +71,8 @@ export function ChatWindow({ taxiRequestId, currentUserType }: ChatWindowProps) 
         lastMessage: {
             text: newMessage,
             senderId: user.uid,
-            timestamp: serverTimestamp()
+            timestamp: serverTimestamp(),
+            senderType: currentUserType
         }
     });
 
@@ -88,11 +89,11 @@ export function ChatWindow({ taxiRequestId, currentUserType }: ChatWindowProps) 
   }
 
   if (isLoading) {
-      return <div className="flex h-full items-center justify-center"><Loader2 className="h-6 w-6 animate-spin" /></div>
+      return <div className="flex h-full items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>
   }
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col bg-zinc-50">
       <ScrollArea className="flex-1" ref={scrollAreaRef}>
         <div className="p-4 space-y-4">
           {messages && messages.map((msg) => {
@@ -103,47 +104,52 @@ export function ChatWindow({ taxiRequestId, currentUserType }: ChatWindowProps) 
                 className={cn("flex items-end gap-2", isSender ? 'justify-end' : 'justify-start')}
               >
                 {!isSender && (
-                  <Avatar className="h-8 w-8">
-                    <AvatarFallback>{getFallback(msg.senderType)}</AvatarFallback>
+                  <Avatar className="h-8 w-8 border-2 border-black">
+                    <AvatarFallback className="bg-primary text-black font-black text-[10px]">{getFallback(msg.senderType)}</AvatarFallback>
                   </Avatar>
                 )}
                 <div
                   className={cn(
-                    "max-w-[75%] rounded-lg px-3 py-2",
-                    isSender ? 'bg-primary text-primary-foreground' : 'bg-muted'
+                    "max-w-[85%] rounded-2xl px-4 py-2 shadow-sm border-2",
+                    isSender 
+                        ? 'bg-black text-white border-black rounded-br-none' 
+                        : 'bg-white text-black border-zinc-200 rounded-bl-none'
                   )}
                 >
-                  <p className="text-sm">{msg.text}</p>
-                  <p className={cn("text-xs mt-1 text-right", isSender ? 'text-primary-foreground/70' : 'text-muted-foreground')}>
-                    {msg.timestamp ? format(msg.timestamp.toDate(), 'p') : '...'}
+                  <p className="text-sm font-medium leading-relaxed">{msg.text}</p>
+                  <p className={cn("text-[9px] mt-1 text-right font-black uppercase", isSender ? 'text-white/50' : 'text-zinc-400')}>
+                    {msg.timestamp ? format(msg.timestamp.toDate(), 'hh:mm a') : '...'}
                   </p>
                 </div>
-                {isSender && (
-                  <Avatar className="h-8 w-8">
-                    <AvatarFallback>{getFallback(msg.senderType)}</AvatarFallback>
-                  </Avatar>
-                )}
               </div>
             );
           })}
            {messages?.length === 0 && !isLoading && (
-              <div className="text-center text-muted-foreground py-16">
-                  <p>Aún no hay mensajes. ¡Inicia la conversación!</p>
+              <div className="text-center text-muted-foreground py-16 px-8">
+                  <MessageCircle className="h-12 w-12 mx-auto mb-4 opacity-20" />
+                  <p className="text-sm font-bold uppercase">Sin mensajes</p>
+                  <p className="text-xs">Inicia la conversación con el conductor o la portería.</p>
               </div>
             )}
         </div>
       </ScrollArea>
-      <div className="border-t bg-card p-2">
+      <div className="border-t-4 border-black bg-white p-4 sticky bottom-0">
         <form onSubmit={handleSendMessage} className="flex items-center gap-2">
           <Input
             type="text"
             placeholder="Escribe un mensaje..."
-            className="flex-1"
+            className="flex-1 h-12 border-2 border-zinc-300 font-bold focus-visible:ring-primary"
             value={newMessage}
             onChange={(e) => setNewMessage(e.target.value)}
+            autoComplete="off"
             disabled={!user}
           />
-          <Button type="submit" size="icon" disabled={!newMessage.trim() || !user}>
+          <Button 
+            type="submit" 
+            size="icon" 
+            className="h-12 w-12 rounded-xl bg-primary text-black hover:bg-primary/90 border-2 border-black shadow-[2px_2px_0px_rgba(0,0,0,1)] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all"
+            disabled={!newMessage.trim() || !user}
+          >
             <Send className="h-5 w-5" />
             <span className="sr-only">Enviar</span>
           </Button>
