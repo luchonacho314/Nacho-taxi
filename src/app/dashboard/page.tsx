@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -161,15 +162,17 @@ export default function DashboardPage() {
     const handleRejectService = useCallback((serviceId: string) => {
         if (!driverDocRef) return;
         
+        // Bloqueo local inmediato
         setPendingService(null);
         setNotifiedId(null);
         setRejectedServiceIds(prev => [...prev, serviceId]);
         
+        // ROTACIÓN DE TURNO: Se actualiza onlineSince para ir al final de la cola
         updateDocumentNonBlocking(driverDocRef, {
             onlineSince: serverTimestamp(),
         });
         
-        toast({ title: "Turno pasado", description: "Has sido movido al final de la cola." });
+        toast({ title: "Turno pasado", description: "Has sido movido al final de la cola por no responder." });
     }, [driverDocRef, toast]);
 
     useEffect(() => {
@@ -258,6 +261,7 @@ export default function DashboardPage() {
     }, [firestore, isTurnoActive, selectedZone, activeService, user]);
 
     useEffect(() => {
+        // EXCLUSIVIDAD: Solo el Turno 1 ve el servicio
         if (allPendingServicesInZone.length > 0 && queuePosition === 1) {
             const availableService = allPendingServicesInZone.find(s => !rejectedServiceIds.includes(s.id));
             setPendingService(availableService || null);
@@ -421,22 +425,22 @@ export default function DashboardPage() {
             <AlertDialog open={isSelectingZone} onOpenChange={setIsSelectingZone}>
                 <AlertDialogContent className="bg-black border-zinc-800 text-white max-w-[90vw] rounded-[2rem] p-6 shadow-2xl">
                     <AlertDialogHeader>
-                        <AlertDialogTitle className="text-2xl font-black text-primary uppercase tracking-tighter">Selecciona tu Zona</AlertDialogTitle>
-                        <AlertDialogDescription className="text-zinc-400 font-medium">
+                        <AlertDialogTitle className="text-3xl font-black text-primary uppercase tracking-tighter text-center">Selecciona tu Zona</AlertDialogTitle>
+                        <AlertDialogDescription className="text-zinc-400 font-bold text-center">
                             Elige la zona donde vas a operar tu turno.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
-                    <div className="grid gap-3 py-6 max-h-[50vh] overflow-y-auto pr-2">
+                    <div className="grid gap-4 py-6 max-h-[50vh] overflow-y-auto pr-2">
                         {isLoadingZones ? <div className="py-10 flex justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div> : (
                             zones?.map((zone: any) => (
                                 <Button 
                                     key={zone.id} 
                                     variant="ghost" 
                                     className={cn(
-                                        "justify-start h-16 rounded-2xl text-xl font-black border-2 transition-all",
+                                        "justify-start h-20 rounded-2xl text-2xl font-black border-2 transition-all",
                                         selectedZone === zone.name 
-                                            ? "border-primary text-primary bg-zinc-900 shadow-[0_0_15px_rgba(255,215,0,0.2)]" 
-                                            : "border-zinc-800 text-white bg-black hover:bg-zinc-900 hover:border-zinc-700"
+                                            ? "border-primary text-primary bg-zinc-900 shadow-[0_0_20px_rgba(255,215,0,0.3)]" 
+                                            : "border-zinc-800 text-white bg-zinc-950 hover:bg-zinc-900 hover:border-zinc-700"
                                     )}
                                     onClick={() => {
                                         setSelectedZone(zone.name);
@@ -446,14 +450,14 @@ export default function DashboardPage() {
                                         setIsSelectingZone(false);
                                     }}
                                 >
-                                    <MapPin className={cn("mr-3 h-6 w-6", selectedZone === zone.name ? "text-primary" : "text-zinc-500")} />
+                                    <MapPin className={cn("mr-4 h-8 w-8", selectedZone === zone.name ? "text-primary" : "text-zinc-600")} />
                                     {zone.name}
                                 </Button>
                             ))
                         )}
                     </div>
                     <AlertDialogFooter>
-                        <AlertDialogCancel className="bg-zinc-900 border-zinc-800 text-white rounded-xl h-12 font-bold hover:bg-zinc-800 transition-colors">Cancelar</AlertDialogCancel>
+                        <AlertDialogCancel className="bg-zinc-900 border-zinc-800 text-white rounded-2xl h-14 text-lg font-black hover:bg-zinc-800 transition-colors">CERRAR</AlertDialogCancel>
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>

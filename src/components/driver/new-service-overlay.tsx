@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
@@ -81,7 +82,7 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
   const [animationKey, setAnimationKey] = useState(0);
   const [nowForCancel, setNowForCancel] = useState(new Date());
   const [isExpired, setIsExpired] = useState(false);
-  const lastPlayedIdRef = useRef<string | null>(null);
+  const lastProcessedIdRef = useRef<string | null>(null);
   const alertIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
@@ -125,20 +126,24 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
     if ('vibrate' in navigator) navigator.vibrate(0);
   }, [audioRef]);
 
-  // TEMPORIZADOR BLINDADO: Se ejecuta una sola vez por cada ID de servicio único.
+  // CORRECCIÓN DE RAÍZ: Temporizador de 12 segundos mandatorio.
   useEffect(() => {
+    // Si no hay servicio o no está pendiente, detenemos todo.
     if (!service || service.status !== 'pending') {
       stopAllAudio();
       setIsExpired(false);
+      lastProcessedIdRef.current = null;
       return;
     }
 
-    if (service.id !== lastPlayedIdRef.current) {
+    // Iniciamos el ciclo solo si es un servicio nuevo
+    if (service.id !== lastProcessedIdRef.current) {
         stopAllAudio();
-        setAnimationKey(prev => prev + 1);
         setIsExpired(false);
-        lastPlayedIdRef.current = service.id;
+        setAnimationKey(prev => prev + 1);
+        lastProcessedIdRef.current = service.id;
         
+        // Ejecución de alertas sonoras
         let audioStarted = false;
         if (audioRef.current) {
           audioRef.current.volume = 1.0;
@@ -158,14 +163,18 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
 
         if ('vibrate' in navigator) navigator.vibrate([1000, 500, 1000]);
         
-        // Timer de despacho automático forzado
+        // TIMER CRÍTICO: 12 segundos exactos para rechazo automático
         const timeoutId = setTimeout(() => {
+          console.log("Servicio expirado por tiempo (12s). Pasando turno.");
           setIsExpired(true);
+          stopAllAudio();
           onReject(service.id);
-          lastPlayedIdRef.current = null;
         }, SERVICE_TIMEOUT);
 
-        return () => clearTimeout(timeoutId);
+        return () => {
+          clearTimeout(timeoutId);
+          stopAllAudio();
+        };
     }
   }, [service?.id, service?.status, onReject, stopAllAudio, playHighIntensityAlert, audioRef]);
 
