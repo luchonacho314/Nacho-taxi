@@ -51,6 +51,7 @@ import {
 } from "@/components/ui/sheet";
 import { ChatWindow } from '@/components/chat/chat-window';
 import { cn } from '@/lib/utils';
+import { DataTablePagination } from '@/components/ui/data-table-pagination';
 
 
 const formSchema = z.object({
@@ -108,6 +109,10 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
     const [requestToCancel, setRequestToCancel] = useState<any | null>(null);
     const [isClient, setIsClient] = useState(false);
 
+    // Pagination state
+    const [pageIndex, setPageIndex] = useState(0);
+    const [pageSize, setPageSize] = useState(10);
+
     useEffect(() => {
         setIsClient(true);
     }, []);
@@ -116,7 +121,7 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
         firestore ? query(
             collection(firestore, 'taxi_requests'), 
             orderBy('requestTime', 'desc'),
-            limit(50)
+            limit(200) // Fetch up to 200 recent services
         ) : null
     , [firestore]);
     
@@ -131,6 +136,19 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
         });
     }, [requests]);
 
+    const paginatedRequests = useMemo(() => {
+        if (pageSize === -1) return sortedRequests;
+        const start = pageIndex * pageSize;
+        const end = start + pageSize;
+        return sortedRequests.slice(start, end);
+    }, [sortedRequests, pageIndex, pageSize]);
+
+    const pageCount = useMemo(() => {
+        if (pageSize === -1) return 1;
+        if (sortedRequests.length === 0) return 0;
+        return Math.ceil(sortedRequests.length / pageSize);
+    }, [sortedRequests.length, pageSize]);
+
     const handleConfirmCancel = () => {
         if (!firestore || !requestToCancel) return;
         const requestDocRef = doc(firestore, 'taxi_requests', requestToCancel.id);
@@ -143,7 +161,7 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
 
     return (
         <div className="h-full flex flex-col overflow-hidden">
-            <ScrollArea className="flex-1 border-2 rounded-xl shadow-inner">
+            <ScrollArea className="flex-1 border-2 rounded-xl shadow-inner mb-2">
                 <Table>
                     <TableHeader className="bg-muted/50 sticky top-0 z-10 border-b-2">
                         <TableRow>
@@ -155,7 +173,7 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {sortedRequests.map(req => {
+                        {paginatedRequests.map(req => {
                             const isUnread = req.lastMessage && req.lastMessage.senderType !== 'admin';
                             const rTime = safeToDate(req.requestTime || req.createdAt) || (req.clientCreatedAt ? new Date(req.clientCreatedAt) : null);
                             return (
@@ -207,7 +225,7 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
                                 </TableRow>
                             );
                         })}
-                        {sortedRequests.length === 0 && (
+                        {paginatedRequests.length === 0 && (
                             <TableRow>
                                 <TableCell colSpan={5} className="h-24 text-center text-muted-foreground text-xs italic">
                                     Sin actividad reciente.
@@ -217,6 +235,20 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
                     </TableBody>
                 </Table>
             </ScrollArea>
+
+            <DataTablePagination
+                pageIndex={pageIndex}
+                pageCount={pageCount}
+                pageSize={pageSize}
+                setPageSize={setPageSize}
+                setPageIndex={setPageIndex}
+                previousPage={() => setPageIndex(p => Math.max(0, p - 1))}
+                nextPage={() => setPageIndex(p => Math.min(pageCount - 1, p + 1))}
+                canPreviousPage={pageIndex > 0}
+                canNextPage={pageIndex < pageCount - 1}
+                totalRows={sortedRequests.length}
+            />
+
             <AlertDialog open={!!requestToCancel} onOpenChange={(open) => !open && setRequestToCancel(null)}>
                 <AlertDialogContent className="border-4 border-destructive">
                     <AlertDialogHeader>
