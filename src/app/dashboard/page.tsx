@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -420,22 +421,24 @@ export default function DashboardPage() {
             </footer>
 
             <AlertDialog open={isSelectingZone} onOpenChange={setIsSelectingZone}>
-                <AlertDialogContent className="bg-zinc-900 border-zinc-800 text-white max-w-[90vw] rounded-3xl">
+                <AlertDialogContent className="bg-zinc-950 border-zinc-800 text-white max-w-[90vw] rounded-[2rem] p-6 shadow-2xl">
                     <AlertDialogHeader>
-                        <AlertDialogTitle>Selecciona tu Zona</AlertDialogTitle>
-                        <AlertDialogDescription className="text-zinc-400">
+                        <AlertDialogTitle className="text-2xl font-black text-primary uppercase tracking-tighter">Selecciona tu Zona</AlertDialogTitle>
+                        <AlertDialogDescription className="text-zinc-400 font-medium">
                             Elige la zona donde vas a operar tu turno.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
-                    <div className="grid gap-3 py-4 max-h-60 overflow-y-auto pr-2">
-                        {isLoadingZones ? <Loader2 className="h-6 w-6 animate-spin mx-auto text-primary" /> : (
+                    <div className="grid gap-3 py-6 max-h-[50vh] overflow-y-auto pr-2">
+                        {isLoadingZones ? <Loader2 className="h-8 w-8 animate-spin mx-auto text-primary" /> : (
                             zones?.map((zone: any) => (
                                 <Button 
                                     key={zone.id} 
-                                    variant="outline" 
+                                    variant="ghost" 
                                     className={cn(
-                                        "justify-start h-12 rounded-xl text-lg font-bold",
-                                        selectedZone === zone.name ? "border-primary text-primary bg-primary/5" : "border-zinc-800 text-zinc-300"
+                                        "justify-start h-16 rounded-2xl text-xl font-black border-2 transition-all",
+                                        selectedZone === zone.name 
+                                            ? "border-primary text-primary bg-primary/10 shadow-[0_0_15px_rgba(255,215,0,0.2)]" 
+                                            : "border-zinc-800 text-zinc-100 bg-zinc-900/40 hover:bg-zinc-800 hover:border-zinc-700"
                                     )}
                                     onClick={() => {
                                         setSelectedZone(zone.name);
@@ -445,13 +448,14 @@ export default function DashboardPage() {
                                         setIsSelectingZone(false);
                                     }}
                                 >
+                                    <MapPin className={cn("mr-3 h-6 w-6", selectedZone === zone.name ? "text-primary" : "text-zinc-500")} />
                                     {zone.name}
                                 </Button>
                             ))
                         )}
                     </div>
                     <AlertDialogFooter>
-                        <AlertDialogCancel className="bg-zinc-800 border-zinc-700 text-white rounded-xl">Cancelar</AlertDialogCancel>
+                        <AlertDialogCancel className="bg-zinc-800 border-zinc-700 text-white rounded-xl h-12 font-bold hover:bg-zinc-700 transition-colors">Cancelar</AlertDialogCancel>
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
