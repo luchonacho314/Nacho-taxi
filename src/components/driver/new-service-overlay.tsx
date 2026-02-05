@@ -81,6 +81,7 @@ function WaitingTimer({ arrivedAt }: { arrivedAt: any }) {
 export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, onReject, onUpdateStatus, audioRef }: ServiceOverlayProps) {
   const [animationKey, setAnimationKey] = useState(0);
   const [nowForCancel, setNowForCancel] = useState(new Date());
+  const [isExpired, setIsExpired] = useState(false);
   const lastPlayedIdRef = useRef<string | null>(null);
   const alertIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -140,21 +141,20 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
     };
   }, [stopAllAudio, clearLogicTimeout]);
 
-  // Lógica de alerta y tiempo límite de 12 segundos
   useEffect(() => {
-    // Si no hay servicio pendiente o el servicio cambió a otro estado, detener todo
     if (!service || service.status !== 'pending') {
       stopAllAudio();
       clearLogicTimeout();
       lastPlayedIdRef.current = null;
+      setIsExpired(false);
       return;
     }
 
-    // Iniciar lógica solo si es un nuevo ID de servicio
     if (service.id !== lastPlayedIdRef.current) {
         stopAllAudio();
         clearLogicTimeout();
         setAnimationKey(prev => prev + 1);
+        setIsExpired(false);
         
         let audioStarted = false;
         if (audioRef.current) {
@@ -175,8 +175,8 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
 
         if ('vibrate' in navigator) navigator.vibrate([1000, 500, 1000]);
         
-        // CORRECCIÓN: Asegurar que el tiempo pase el servicio al siguiente conductor sin excepción
         timeoutRef.current = setTimeout(() => {
+          setIsExpired(true);
           onReject(service.id);
           lastPlayedIdRef.current = null;
         }, SERVICE_TIMEOUT);
@@ -191,9 +191,8 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
     window.open(url, '_blank', 'noopener,noreferrer');
   };
 
-  if (!service) return null;
+  if (!service || isExpired) return null;
 
-  // Pantalla gigante de cancelación
   if (service.status === 'cancelled') {
     return (
         <div className="fixed inset-0 z-[100] bg-black/90 flex items-center justify-center p-4 animate-in fade-in duration-500">
@@ -222,7 +221,6 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
   const isUnread = service.lastMessage && service.lastMessage.senderId !== driverData?.id;
   const rTime = safeToDate(service.requestTime);
 
-  // Pantalla de Nuevo Servicio con barra de 12 segundos fluida
   if (service.status === 'pending') {
     return (
         <div className="fixed inset-0 z-[100] bg-black/80 flex items-center justify-center p-4 animate-in fade-in duration-300">
@@ -241,10 +239,9 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
                     <div><p className="text-xs text-muted-foreground uppercase font-bold">Pago</p><p className="uppercase font-bold text-primary text-xl">{service.paymentMethod}</p></div>
                     <div className="pt-4 space-y-2">
                         <Button size="lg" className="w-full h-16 text-xl font-bold" onClick={() => { stopAllAudio(); clearLogicTimeout(); onAccept(service); }}>ACEPTAR</Button>
-                        <Button size="lg" variant="destructive" className="w-full" onClick={() => { stopAllAudio(); clearLogicTimeout(); onReject(service.id); }}>RECHAZAR</Button>
+                        <Button size="lg" variant="destructive" className="w-full" onClick={() => { stopAllAudio(); clearLogicTimeout(); setIsExpired(true); onReject(service.id); }}>RECHAZAR</Button>
                     </div>
                     
-                    {/* Barra de progreso fluida */}
                     <div className="relative h-3 w-full overflow-hidden rounded-full bg-secondary mt-4">
                         <div 
                           key={animationKey}

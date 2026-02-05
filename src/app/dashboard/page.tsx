@@ -143,6 +143,7 @@ export default function DashboardPage() {
     const handleAcceptService = useCallback((service: any) => {
         if (!user || !firestore || !driverData || !driverDocRef) return;
         setNotifiedId(null);
+        setPendingService(null);
         const requestDocRef = doc(firestore, 'taxi_requests', service.id);
         updateDocumentNonBlocking(requestDocRef, {
           status: 'accepted',
@@ -161,17 +162,15 @@ export default function DashboardPage() {
     const handleRejectService = useCallback((serviceId: string) => {
         if (!driverDocRef) return;
         
-        // LIMPIEZA INMEDIATA DE INTERFAZ: Forzar el cierre del overlay
+        // LIMPIEZA INMEDIATA: Forzar el cierre y registrar el rechazo
         setPendingService(null);
         setNotifiedId(null);
+        setRejectedServiceIds(prev => [...prev, serviceId]);
         
-        // Penalización: Ir al final de la cola (actualizando onlineSince)
+        // Penalización: Ir al final de la cola
         updateDocumentNonBlocking(driverDocRef, {
             onlineSince: serverTimestamp(),
         });
-        
-        // Registrar como rechazado para que no vuelva a aparecer inmediatamente
-        setRejectedServiceIds(prev => [...prev, serviceId]);
         
         toast({ title: "Turno pasado", description: "Has sido movido al final de la cola." });
     }, [driverDocRef, toast]);
@@ -221,6 +220,7 @@ export default function DashboardPage() {
         if (!isTurnoActive || !!activeService || !selectedZone || !firestore || !user) {
             setAllPendingServicesInZone([]);
             setNotifiedId(null);
+            setPendingService(null);
             return;
         }
         
@@ -247,7 +247,6 @@ export default function DashboardPage() {
 
             isFirstSnapshot = false;
 
-            // ORDEN FIFO: El pasajero que lleva más tiempo esperando es el primero en la lista
             services.sort((a, b) => {
                 const dateA = safeToDate(a.createdAt || a.requestTime) || (a.clientCreatedAt ? new Date(a.clientCreatedAt) : new Date(0));
                 const dateB = safeToDate(b.createdAt || b.requestTime) || (b.clientCreatedAt ? new Date(b.clientCreatedAt) : new Date(0));
@@ -263,13 +262,8 @@ export default function DashboardPage() {
 
     useEffect(() => {
         if (allPendingServicesInZone.length > 0 && queuePosition === 1) {
-            const topService = allPendingServicesInZone[0];
-            if (!rejectedServiceIds.includes(topService.id)) {
-                setPendingService(topService);
-            } else {
-                const nextAvailable = allPendingServicesInZone.find(s => !rejectedServiceIds.includes(s.id));
-                setPendingService(nextAvailable || null);
-            }
+            const availableService = allPendingServicesInZone.find(s => !rejectedServiceIds.includes(s.id));
+            setPendingService(availableService || null);
         } else {
             setPendingService(null);
         }
@@ -307,10 +301,12 @@ export default function DashboardPage() {
             if (balance <= 0) { setShowInsufficientBalanceDialog(true); return; }
             updateDocumentNonBlocking(driverDocRef, { available: true, zone: selectedZone, onlineSince: serverTimestamp() });
             setIsTurnoActive(true);
+            setRejectedServiceIds([]); // Reiniciar rechazos al entrar en turno
         } else {
             updateDocumentNonBlocking(driverDocRef, { available: false, onlineSince: null });
             setIsTurnoActive(false);
             setNotifiedId(null);
+            setRejectedServiceIds([]);
         }
     };
 
