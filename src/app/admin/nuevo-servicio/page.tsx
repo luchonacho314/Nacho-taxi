@@ -174,6 +174,7 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
         return Math.ceil(requests.length / pageSize);
     }, [requests, pageSize]);
 
+    // EFECTO CRÍTICO: Si llega un nuevo servicio, ir a la página 1 para que aparezca arriba
     useEffect(() => {
         if (!isInitialLoadRef.current) {
             setPageIndex(0);
@@ -353,7 +354,7 @@ export default function NuevoServicioPage() {
                                     )} />
                                     <FormField control={form.control} name="paymentMethod" render={({ field }) => (
                                         <FormItem>
-                                            <FormLabel>Método de Pago</FormLabel>
+                                            <FormLabel>Método de Pago</Label>
                                             <Select onValueChange={field.onChange} value={field.value}>
                                                 <FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl>
                                                 <SelectContent>
