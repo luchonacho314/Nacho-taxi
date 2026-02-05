@@ -152,7 +152,6 @@ export default function DashboardPage() {
         });
         updateDocumentNonBlocking(driverDocRef, {
             available: false,
-            // Blindaje de turno: Guardar el tiempo original
             originalOnlineSince: driverData.onlineSince,
             onlineSince: null,
         });
@@ -161,12 +160,19 @@ export default function DashboardPage() {
 
     const handleRejectService = useCallback((serviceId: string) => {
         if (!driverDocRef) return;
+        
+        // LIMPIEZA INMEDIATA DE INTERFAZ: Forzar el cierre del overlay
+        setPendingService(null);
         setNotifiedId(null);
-        // Penalización: Ir al final de la cola
+        
+        // Penalización: Ir al final de la cola (actualizando onlineSince)
         updateDocumentNonBlocking(driverDocRef, {
             onlineSince: serverTimestamp(),
         });
+        
+        // Registrar como rechazado para que no vuelva a aparecer inmediatamente
         setRejectedServiceIds(prev => [...prev, serviceId]);
+        
         toast({ title: "Turno pasado", description: "Has sido movido al final de la cola." });
     }, [driverDocRef, toast]);
 
@@ -182,7 +188,6 @@ export default function DashboardPage() {
             
             snapshot.docChanges().forEach(change => {
                 const svc = { id: change.doc.id, ...change.doc.data() };
-                // Recuperar turno si el usuario cancela
                 if (change.type === 'modified' && svc.status === 'cancelled' && !hiddenCancelledServices.includes(svc.id)) {
                     if (svc.cancelledBy === 'business' || svc.cancelledBy === 'admin') {
                         setCancelledByUserService(svc);
@@ -190,7 +195,6 @@ export default function DashboardPage() {
                             const latestData = driverDataRef.current;
                             updateDocumentNonBlocking(driverDocRef, {
                                 available: true,
-                                // Restaurar el tiempo original para volver al Turno 1
                                 onlineSince: latestData?.originalOnlineSince || serverTimestamp(),
                                 originalOnlineSince: null
                             });
@@ -243,11 +247,12 @@ export default function DashboardPage() {
 
             isFirstSnapshot = false;
 
+            // ORDEN FIFO: El pasajero que lleva más tiempo esperando es el primero en la lista
             services.sort((a, b) => {
                 const dateA = safeToDate(a.createdAt || a.requestTime) || (a.clientCreatedAt ? new Date(a.clientCreatedAt) : new Date(0));
                 const dateB = safeToDate(b.createdAt || b.requestTime) || (b.clientCreatedAt ? new Date(b.clientCreatedAt) : new Date(0));
-                if (dateB.getTime() !== dateA.getTime()) return dateB.getTime() - dateA.getTime();
-                return b.id.localeCompare(a.id);
+                if (dateA.getTime() !== dateB.getTime()) return dateA.getTime() - dateB.getTime();
+                return a.id.localeCompare(b.id);
             });
             
             setAllPendingServicesInZone(services);

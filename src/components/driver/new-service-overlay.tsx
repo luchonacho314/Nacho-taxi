@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
@@ -141,6 +142,7 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
 
   // Lógica de alerta y tiempo límite de 12 segundos
   useEffect(() => {
+    // Si no hay servicio pendiente o el servicio cambió a otro estado, detener todo
     if (!service || service.status !== 'pending') {
       stopAllAudio();
       clearLogicTimeout();
@@ -148,6 +150,7 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
       return;
     }
 
+    // Iniciar lógica solo si es un nuevo ID de servicio
     if (service.id !== lastPlayedIdRef.current) {
         stopAllAudio();
         clearLogicTimeout();
@@ -172,6 +175,7 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
 
         if ('vibrate' in navigator) navigator.vibrate([1000, 500, 1000]);
         
+        // CORRECCIÓN: Asegurar que el tiempo pase el servicio al siguiente conductor sin excepción
         timeoutRef.current = setTimeout(() => {
           onReject(service.id);
           lastPlayedIdRef.current = null;
@@ -236,8 +240,8 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
                     <div><p className="text-xs text-muted-foreground uppercase font-bold">Origen</p><p className="font-semibold">{service.pickupLocation}</p></div>
                     <div><p className="text-xs text-muted-foreground uppercase font-bold">Pago</p><p className="uppercase font-bold text-primary text-xl">{service.paymentMethod}</p></div>
                     <div className="pt-4 space-y-2">
-                        <Button size="lg" className="w-full h-16 text-xl font-bold" onClick={() => onAccept(service)}>ACEPTAR</Button>
-                        <Button size="lg" variant="destructive" className="w-full" onClick={() => onReject(service.id)}>RECHAZAR</Button>
+                        <Button size="lg" className="w-full h-16 text-xl font-bold" onClick={() => { stopAllAudio(); clearLogicTimeout(); onAccept(service); }}>ACEPTAR</Button>
+                        <Button size="lg" variant="destructive" className="w-full" onClick={() => { stopAllAudio(); clearLogicTimeout(); onReject(service.id); }}>RECHAZAR</Button>
                     </div>
                     
                     {/* Barra de progreso fluida */}
