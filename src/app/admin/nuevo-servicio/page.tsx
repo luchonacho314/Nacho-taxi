@@ -102,23 +102,17 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
     const { toast } = useToast();
     const [requests, setRequests] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(true);
-    const [isClient, setIsClient] = useState(false);
     const [requestToCancel, setRequestToCancel] = useState<any | null>(null);
 
     const notifiedRef = useRef<Set<string>>(new Set());
-    const isInitialLoadRef = useRef(true);
 
     const [pageIndex, setPageIndex] = useState(0);
     const [pageSize, setPageSize] = useState(5);
 
     useEffect(() => {
-        setIsClient(true);
         if (!firestore) return;
         
-        const q = query(
-            collection(firestore, 'taxi_requests'),
-            limit(150)
-        );
+        const q = query(collection(firestore, 'taxi_requests'), limit(150));
         
         const unsubscribe = onSnapshot(q, (snapshot) => {
             const data = snapshot.docs.map(doc => ({ 
@@ -126,21 +120,6 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
                 ...doc.data({ serverTimestamps: 'estimate' }) 
             }));
             
-            snapshot.docChanges().forEach(change => {
-                const svc = { id: change.doc.id, ...change.doc.data() };
-                if (!isInitialLoadRef.current && svc.status === 'accepted' && !notifiedRef.current.has(svc.id)) {
-                    toast({ title: "Servicio Aceptado", description: `Portería: ${svc.businessName} - Conductor: ${svc.driverName}` });
-                    notifiedRef.current.add(svc.id);
-                }
-            });
-
-            if (isInitialLoadRef.current) {
-                snapshot.docs.forEach(d => {
-                    if (d.data().status === 'accepted') notifiedRef.current.add(d.id);
-                });
-                isInitialLoadRef.current = false;
-            }
-
             setRequests(data);
             setIsLoading(false);
         }, (err) => {
@@ -149,18 +128,13 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
         });
 
         return () => unsubscribe();
-    }, [firestore, toast]);
+    }, [firestore]);
 
     const sortedRequests = useMemo(() => {
         return [...requests].sort((a, b) => {
             const dateA = safeToDate(a.createdAt || a.requestTime) || (a.clientCreatedAt ? new Date(a.clientCreatedAt) : new Date(0));
             const dateB = safeToDate(b.createdAt || b.requestTime) || (b.clientCreatedAt ? new Date(b.clientCreatedAt) : new Date(0));
-            
-            if (dateB.getTime() !== dateA.getTime()) {
-                return dateB.getTime() - dateA.getTime();
-            }
-            
-            return b.id.localeCompare(a.id);
+            return dateB.getTime() - dateA.getTime();
         });
     }, [requests]);
 
@@ -176,12 +150,6 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
         return Math.ceil(requests.length / pageSize);
     }, [requests, pageSize]);
 
-    useEffect(() => {
-        if (!isInitialLoadRef.current) {
-            setPageIndex(0);
-        }
-    }, [requests.length]);
-
     const handleConfirmCancel = () => {
         if (!firestore || !requestToCancel) return;
         const requestDocRef = doc(firestore, 'taxi_requests', requestToCancel.id);
@@ -196,52 +164,33 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
         <div className="h-full flex flex-col">
             <ScrollArea className="flex-1">
                 <Table>
-                    <TableHeader><TableRow><TableHead>Portería</TableHead><TableHead>Estado</TableHead><TableHead>Hace</TableHead><TableHead className="text-right">Acciones</TableHead></TableRow></TableHeader>
+                    <TableHeader><TableRow><TableHead>Portería</TableHead><TableHead>Estado</TableHead><TableHead>Fecha</TableHead><TableHead className="text-right">Acciones</TableHead></TableRow></TableHeader>
                     <TableBody>
-                        {paginatedRequests.length > 0 ? paginatedRequests.map(req => {
+                        {paginatedRequests.map(req => {
                             const isUnread = req.lastMessage && req.lastMessage.senderType !== 'admin';
                             const rTime = safeToDate(req.createdAt || req.requestTime);
                             return (
                                 <TableRow key={req.id}>
-                                    <TableCell><div className="font-medium">{req.businessName}</div>{req.driverName && <div className="text-xs text-muted-foreground">{req.driverName} &bull; {req.driverVehiclePlate}</div>}</TableCell>
+                                    <TableCell><div className="font-medium">{req.businessName}</div>{req.driverName && <div className="text-xs text-muted-foreground">{req.driverName}</div>}</TableCell>
                                     <TableCell><Badge variant={getStatusVariant(req.status)}>{getStatusText(req.status)}</Badge></TableCell>
-                                    <TableCell className="text-xs text-muted-foreground">
-                                        {isClient && rTime ? formatDistanceToNow(rTime, { locale: es, addSuffix: false }) : 'Ahora'}
-                                    </TableCell>
+                                    <TableCell className="text-xs">{rTime ? formatDistanceToNow(rTime, { locale: es, addSuffix: false }) : '...'}</TableCell>
                                     <TableCell className="text-right">
-                                        <div className="flex justify-end items-center gap-1">
+                                        <div className="flex justify-end gap-1">
                                             {['accepted', 'arrived', 'started'].includes(req.status) && <Button variant="ghost" size="icon" onClick={() => onOpenChat(req)} className={cn("h-8 w-8", isUnread && "text-primary animate-pulse")}><MessageSquare className="h-4 w-4" /></Button>}
                                             {['pending', 'accepted', 'arrived', 'started'].includes(req.status) && <Button variant="ghost" size="icon" onClick={() => setRequestToCancel(req)} className="h-8 w-8"><XCircle className="h-4 w-4 text-destructive" /></Button>}
                                         </div>
                                     </TableCell>
                                 </TableRow>
                             );
-                        }) : <TableRow><TableCell colSpan={4} className="h-24 text-center">No hay actividad reciente.</TableCell></TableRow>}
+                        })}
                     </TableBody>
                 </Table>
             </ScrollArea>
-            <DataTablePagination 
-                pageIndex={pageIndex} 
-                pageCount={pageCount} 
-                pageSize={pageSize} 
-                setPageSize={setPageSize} 
-                setPageIndex={setPageIndex} 
-                previousPage={() => setPageIndex(p => p - 1)} 
-                nextPage={() => setPageIndex(p => p + 1)} 
-                canPreviousPage={pageIndex > 0} 
-                canNextPage={pageIndex < pageCount - 1} 
-                totalRows={requests.length} 
-            />
+            <DataTablePagination pageIndex={pageIndex} pageCount={pageCount} pageSize={pageSize} setPageSize={setPageSize} setPageIndex={setPageIndex} previousPage={() => setPageIndex(p => p - 1)} nextPage={() => setPageIndex(p => p + 1)} canPreviousPage={pageIndex > 0} canNextPage={pageIndex < pageCount - 1} totalRows={requests.length} />
             <AlertDialog open={!!requestToCancel} onOpenChange={(open) => !open && setRequestToCancel(null)}>
                 <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>¿Confirmar cancelación?</AlertDialogTitle>
-                        <AlertDialogDescription>Esta acción anulará el servicio inmediatamente.</AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel>Volver</AlertDialogCancel>
-                        <AlertDialogAction onClick={handleConfirmCancel}>Sí, Cancelar</AlertDialogAction>
-                    </AlertDialogFooter>
+                    <AlertDialogHeader><AlertDialogTitle>¿Confirmar cancelación?</AlertDialogTitle><AlertDialogDescription>Esta acción anulará el servicio inmediatamente.</AlertDialogDescription></AlertDialogHeader>
+                    <AlertDialogFooter><AlertDialogCancel>Volver</AlertDialogCancel><AlertDialogAction onClick={handleConfirmCancel}>Sí, Cancelar</AlertDialogAction></AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
         </div>
@@ -268,18 +217,13 @@ export default function NuevoServicioPage() {
         if (!firestore) return;
         async function fetchData() {
             try {
-                // Obtener configuraciones en paralelo
                 const [settingsSnap, bSnapshot] = await Promise.all([
                     getDoc(doc(firestore, 'platform_settings', 'main')),
                     getDocs(query(collection(firestore, 'businesses'), limit(100)))
                 ]);
-
                 if (settingsSnap.exists()) {
                     const data = settingsSnap.data();
-                    setSettings({
-                        platformCommission: data.defaultPlatformCommission || 2000,
-                        gateFee: data.defaultGateFee || 900
-                    });
+                    setSettings({ platformCommission: data.defaultPlatformCommission || 2000, gateFee: data.defaultGateFee || 900 });
                 }
                 setBusinesses(bSnapshot.docs.map(d => ({ id: d.id, ...d.data() })));
             } catch (error) {
@@ -308,23 +252,15 @@ export default function NuevoServicioPage() {
         setIsSending(true);
         const now = new Date();
         const newRequest = {
-            businessId: selectedBusiness.id,
-            businessName: selectedBusiness.name,
-            pickupLocation: values.pickupLocation,
-            zone: selectedBusiness.zone,
-            paymentMethod: values.paymentMethod,
-            status: 'pending',
-            createdAt: serverTimestamp(),
-            requestTime: serverTimestamp(),
-            clientCreatedAt: now.toISOString(),
-            driverId: null, driverName: null, driverVehiclePlate: null,
-            platformCommission: settings.platformCommission,
-            gateFee: selectedBusiness.gateFee ?? settings.gateFee,
+            businessId: selectedBusiness.id, businessName: selectedBusiness.name, pickupLocation: values.pickupLocation,
+            zone: selectedBusiness.zone, paymentMethod: values.paymentMethod, status: 'pending', createdAt: serverTimestamp(), requestTime: serverTimestamp(),
+            clientCreatedAt: now.toISOString(), driverId: null, driverName: null, driverVehiclePlate: null,
+            platformCommission: settings.platformCommission, gateFee: selectedBusiness.gateFee ?? settings.gateFee,
             corporatePaidOut: false, gateFeePaidOut: false,
         };
         addDocumentNonBlocking(collection(firestore, 'taxi_requests'), newRequest)
           .then(() => {
-            toast({ title: "Servicio Solicitado", description: "Buscando conductor en la zona..." });
+            toast({ title: "Servicio Solicitado", description: "Buscando conductor..." });
             form.reset({ businessId: '', pickupLocation: '', paymentMethod: 'Efectivo' });
             setSearchTerm('');
           }).catch ((e: any) => {
@@ -335,10 +271,7 @@ export default function NuevoServicioPage() {
     return (
         <div className="relative h-full">
             <div className="p-4 h-full flex flex-col">
-                <div className="space-y-1 mb-4">
-                    <h1 className="text-2xl font-bold font-headline tracking-tight">Despachar Servicio</h1>
-                    <p className="text-muted-foreground">Solicita un nuevo taxi manualmente para una portería.</p>
-                </div>
+                <h1 className="text-2xl font-bold font-headline mb-4">Despachar Servicio</h1>
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 flex-1">
                     <Card>
                         <CardHeader><CardTitle>Solicitar Servicio</CardTitle></CardHeader>
@@ -357,25 +290,21 @@ export default function NuevoServicioPage() {
                                         </FormItem>
                                     )} />
                                     <FormField control={form.control} name="pickupLocation" render={({ field }) => (
-                                        <FormItem><FormLabel>Dirección de Recogida</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>
+                                        <FormItem><FormLabel>Dirección</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>
                                     )} />
                                     <FormField control={form.control} name="paymentMethod" render={({ field }) => (
                                         <FormItem>
-                                            <FormLabel>Método de Pago</Label>
+                                            <FormLabel>Pago</FormLabel>
                                             <Select onValueChange={field.onChange} value={field.value}>
                                                 <FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl>
-                                                <SelectContent>
-                                                    <SelectItem value="Efectivo">Efectivo</SelectItem>
-                                                    <SelectItem value="Transferencia">Transferencia</SelectItem>
-                                                    <SelectItem value="Corporativo">Corporativo</SelectItem>
-                                                </SelectContent>
+                                                <SelectContent><SelectItem value="Efectivo">Efectivo</SelectItem><SelectItem value="Transferencia">Transferencia</SelectItem><SelectItem value="Corporativo">Corporativo</SelectItem></SelectContent>
                                             </Select>
                                             <FormMessage />
                                         </FormItem>
                                     )} />
                                     <Button type="submit" className="w-full h-12 text-lg font-bold" disabled={isSending || !selectedBusinessId}>
                                         {isSending ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <Send className="mr-2 h-5 w-5" />}
-                                        Solicitar Servicio
+                                        SOLICITAR SERVICIO
                                     </Button>
                                 </form>
                             </Form>

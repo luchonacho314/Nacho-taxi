@@ -3,7 +3,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { Building, Car, CreditCard, Home, MessageSquare, Menu, Sun, Moon, LogOut, Settings, Send, Loader2, History, Users } from 'lucide-react';
 import { MobileFrame } from '@/components/ui/mobile-frame';
 import { cn } from '@/lib/utils';
@@ -39,27 +39,21 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   
   const [isAuthorized, setIsAuthorized] = useState<boolean | null>(null);
   const [isDarkMode, setIsDarkMode] = useState(false);
-  const [isClient, setIsClient] = useState(false);
-  const checkInProgress = useRef(false);
 
   useEffect(() => {
-    setIsClient(true);
     const isDark = localStorage.getItem('darkMode') === 'true';
     if (isDark) document.documentElement.classList.add('dark');
     setIsDarkMode(isDark);
   }, []);
 
   useEffect(() => {
-    if (isUserLoading || !isClient) return;
-    
+    if (isUserLoading) return;
     if (!user) {
       router.replace('/login');
       return;
     }
 
     async function checkRole() {
-      if (checkInProgress.current || isAuthorized !== null) return;
-      checkInProgress.current = true;
       try {
         const docSnap = await getDoc(doc(firestore, 'admins', user!.uid));
         if (docSnap.exists()) {
@@ -70,13 +64,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       } catch (e) {
         console.error("Auth check failed", e);
         router.replace('/login');
-      } finally {
-        checkInProgress.current = false;
       }
     }
-    
     checkRole();
-  }, [user, isUserLoading, router, firestore, isAuthorized, isClient]);
+  }, [user, isUserLoading, router, firestore]);
 
   const toggleDarkMode = () => {
     setIsDarkMode(prev => {
@@ -87,17 +78,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     });
   };
 
-  // Pantalla de carga unificada
-  if (!isClient || isUserLoading || isAuthorized === null) {
+  if (isUserLoading || isAuthorized === null) {
     return (
-      <div className="flex h-screen w-full flex-col items-center justify-center bg-background space-y-4">
-        <div className="relative flex h-16 w-16 items-center justify-center rounded-full border-4 border-primary bg-muted animate-pulse">
-            <span className="font-logo text-[10px] font-bold leading-none text-center">Nacho<br/>taxi</span>
-        </div>
-        <div className="flex items-center gap-2 text-muted-foreground animate-pulse">
-            <Loader2 className="h-4 w-4 animate-spin" />
-            <span className="text-sm font-bold uppercase tracking-widest">Iniciando Panel...</span>
-        </div>
+      <div className="flex h-screen w-full items-center justify-center bg-background">
+        <Loader2 className="h-10 w-10 animate-spin text-primary" />
       </div>
     );
   }
