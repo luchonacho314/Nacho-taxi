@@ -173,7 +173,7 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
                     <TableHeader className="bg-muted/50 sticky top-0 z-10">
                         <TableRow>
                             <TableHead className="font-bold text-[10px] uppercase">Portería / Origen</TableHead>
-                            <TableHead className="font-bold text-[10px] uppercase">Conductor</TableHead>
+                            <TableHead className="font-bold text-[10px] uppercase">Conductor / Placa</TableHead>
                             <TableHead className="font-bold text-[10px] uppercase text-center">Estado</TableHead>
                             <TableHead className="font-bold text-[10px] uppercase text-right">Acciones</TableHead>
                         </TableRow>
@@ -181,7 +181,6 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
                     <TableBody>
                         {paginatedRequests.map(req => {
                             const isUnread = req.lastMessage && req.lastMessage.senderType !== 'admin';
-                            const rTime = safeToDate(req.createdAt || req.requestTime);
                             return (
                                 <TableRow key={req.id}>
                                     <TableCell>
@@ -190,10 +189,10 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
                                     </TableCell>
                                     <TableCell>
                                         {req.driverName ? (
-                                            <div className="space-y-0.5">
+                                            <>
                                                 <div className="font-bold text-[10px] uppercase truncate max-w-[80px]">{req.driverName}</div>
-                                                <div className="text-[9px] text-muted-foreground">{req.driverVehiclePlate}</div>
-                                            </div>
+                                                <Badge variant="outline" className="text-[8px] h-3.5 mt-0.5 px-1">{req.driverVehiclePlate}</Badge>
+                                            </>
                                         ) : <span className="text-[10px] italic text-muted-foreground">Buscando...</span>}
                                     </TableCell>
                                     <TableCell className="text-center">
