@@ -48,7 +48,6 @@
     --primary: 45 95% 51%;
     --primary-foreground: 240 10% 3.9%;
     --secondary: 0 0% 14.9%;
-    --secondary-foreground: 0 0% 98%;
     --muted: 0 0% 14.9%;
     --muted-foreground: 0 0% 63.9%;
     --accent: 0 0% 98%;
@@ -84,7 +83,7 @@
 }
 
 .bg-driver-pattern {
-  background-color: #ffffff;
-  background-image: linear-gradient(rgba(0, 0, 0, 0.05) 1px, transparent 1px);
+  background-color: #000000;
+  background-image: linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px);
   background-size: 100% 30px;
 }

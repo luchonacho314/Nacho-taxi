@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
@@ -150,11 +149,14 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
       return;
     }
 
+    // FIX DE RAÍZ: Solo iniciar el temporizador si el ID del servicio es NUEVO.
+    // Esto evita que el temporizador se reinicie por cambios externos en Firestore (otros servicios, estados, etc.)
     if (service.id !== lastPlayedIdRef.current) {
         stopAllAudio();
         clearLogicTimeout();
         setAnimationKey(prev => prev + 1);
         setIsExpired(false);
+        lastPlayedIdRef.current = service.id;
         
         let audioStarted = false;
         if (audioRef.current) {
@@ -175,15 +177,14 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
 
         if ('vibrate' in navigator) navigator.vibrate([1000, 500, 1000]);
         
+        // El temporizador es ahora absoluto para este ID de servicio
         timeoutRef.current = setTimeout(() => {
           setIsExpired(true);
           onReject(service.id);
           lastPlayedIdRef.current = null;
         }, SERVICE_TIMEOUT);
-
-        lastPlayedIdRef.current = service.id;
     }
-  }, [service, onReject, stopAllAudio, playHighIntensityAlert, clearLogicTimeout, audioRef]);
+  }, [service.id, service.status, onReject, stopAllAudio, playHighIntensityAlert, clearLogicTimeout, audioRef]);
 
   const openNavigation = (map: 'google' | 'waze') => {
     const address = encodeURIComponent(service.pickupLocation);
@@ -266,8 +267,9 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
   const isActive = ['accepted', 'arrived', 'started'].includes(service.status);
   if (!isActive) return null;
 
-  const canCancelAfterWait = service.status === 'arrived' && service.arrivedAt && 
-    (nowForCancel.getTime() - safeToDate(service.arrivedAt)!.getTime()) >= PASSENGER_WAIT_TIME_MS;
+  const arrivalDate = safeToDate(service.arrivedAt);
+  const canCancelAfterWait = service.status === 'arrived' && arrivalDate && 
+    (nowForCancel.getTime() - arrivalDate.getTime()) >= PASSENGER_WAIT_TIME_MS;
 
   return (
     <div className="fixed inset-0 z-[100] bg-black/80 flex items-center justify-center p-4 animate-in fade-in duration-300">

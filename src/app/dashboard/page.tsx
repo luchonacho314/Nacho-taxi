@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -162,12 +161,12 @@ export default function DashboardPage() {
     const handleRejectService = useCallback((serviceId: string) => {
         if (!driverDocRef) return;
         
-        // LIMPIEZA INMEDIATA: Forzar el cierre y registrar el rechazo
+        // LIMPIEZA INMEDIATA: Forzar el cierre y registrar el rechazo local
         setPendingService(null);
         setNotifiedId(null);
         setRejectedServiceIds(prev => [...prev, serviceId]);
         
-        // Penalización: Ir al final de la cola
+        // Penalización: Ir al final de la cola (esto hace que el servicio pase al siguiente automáticamente)
         updateDocumentNonBlocking(driverDocRef, {
             onlineSince: serverTimestamp(),
         });
@@ -247,6 +246,7 @@ export default function DashboardPage() {
 
             isFirstSnapshot = false;
 
+            // Orden FIFO para el despacho
             services.sort((a, b) => {
                 const dateA = safeToDate(a.createdAt || a.requestTime) || (a.clientCreatedAt ? new Date(a.clientCreatedAt) : new Date(0));
                 const dateB = safeToDate(b.createdAt || b.requestTime) || (b.clientCreatedAt ? new Date(b.clientCreatedAt) : new Date(0));
@@ -301,7 +301,7 @@ export default function DashboardPage() {
             if (balance <= 0) { setShowInsufficientBalanceDialog(true); return; }
             updateDocumentNonBlocking(driverDocRef, { available: true, zone: selectedZone, onlineSince: serverTimestamp() });
             setIsTurnoActive(true);
-            setRejectedServiceIds([]); // Reiniciar rechazos al entrar en turno
+            setRejectedServiceIds([]); 
         } else {
             updateDocumentNonBlocking(driverDocRef, { available: false, onlineSince: null });
             setIsTurnoActive(false);
@@ -379,24 +379,24 @@ export default function DashboardPage() {
                 ) : (
                     <>
                         <div className="w-full max-w-xs space-y-2 text-center">
-                            <p className="text-[10px] font-black text-black/60 uppercase tracking-widest">ZONA Y TURNO ACTUAL</p>
-                            <div className="bg-primary/20 border border-black/10 rounded-2xl p-6 backdrop-blur-sm shadow-xl">
-                                <p className="text-2xl font-bold text-black">
+                            <p className="text-[10px] font-black text-white/60 uppercase tracking-widest">ZONA Y TURNO ACTUAL</p>
+                            <div className="bg-primary/20 border border-white/10 rounded-2xl p-6 backdrop-blur-sm shadow-xl">
+                                <p className="text-2xl font-bold text-white">
                                     {selectedZone || 'Sin Zona'} - Turno {queuePosition || '--'}
                                 </p>
                             </div>
                         </div>
 
-                        <Separator className="w-full max-w-xs bg-black/10" />
+                        <Separator className="w-full max-w-xs bg-white/10" />
 
                         <button 
                             onClick={() => setIsSelectingZone(true)}
                             className="flex items-center gap-2 group"
                         >
-                            <span className="text-black font-bold border-b-2 border-primary group-hover:bg-primary/10 transition-colors">
+                            <span className="text-white font-bold border-b-2 border-primary group-hover:bg-primary/10 transition-colors">
                                 CAMBIAR ZONA
                             </span>
-                            <ChevronRight className="h-5 w-5 text-black" />
+                            <ChevronRight className="h-5 w-5 text-white" />
                         </button>
                     </>
                 )}
