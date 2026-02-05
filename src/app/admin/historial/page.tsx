@@ -6,7 +6,7 @@ import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import { collection, query } from 'firebase/firestore';
 import { format, startOfDay, startOfWeek, startOfMonth, isAfter } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { Loader2, Building, Car, X, Search, Calendar as CalendarIcon } from 'lucide-react';
+import { Loader2, Building, Car, X, Search, Calendar as CalendarIcon, Clock } from 'lucide-react';
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -88,7 +88,7 @@ export default function HistorialPage() {
         setIsClient(true);
     }, []);
 
-    // Consulta base (sin orderBy para evitar errores de índices/permisos)
+    // Consulta base sin filtros de servidor para evitar errores de índices
     const requestsQuery = useMemoFirebase(() =>
         firestore ? query(collection(firestore, 'taxi_requests')) : null,
         [firestore]
@@ -135,7 +135,7 @@ export default function HistorialPage() {
             else limitDate = startOfMonth(now);
 
             result = result.filter(req => {
-                const reqDate = safeToDate(req.requestTime);
+                const reqDate = safeToDate(req.requestTime || req.createdAt);
                 return reqDate && isAfter(reqDate, limitDate);
             });
         }
@@ -151,8 +151,8 @@ export default function HistorialPage() {
 
         // 3. Ordenamiento LIFO (Más recientes primero)
         result.sort((a, b) => {
-            const dateA = safeToDate(a.requestTime) || new Date(0);
-            const dateB = safeToDate(b.requestTime) || new Date(0);
+            const dateA = safeToDate(a.requestTime || a.createdAt) || new Date(0);
+            const dateB = safeToDate(b.requestTime || b.createdAt) || new Date(0);
             return dateB.getTime() - dateA.getTime();
         });
 
@@ -185,61 +185,106 @@ export default function HistorialPage() {
         setSearchTerm('');
     };
 
-    const isLoading = isLoadingRequests;
-
     return (
         <div className="p-4 h-full flex flex-col space-y-4">
             <div className="space-y-1">
                 <h1 className="text-2xl font-bold font-headline tracking-tight">Historial de Servicios</h1>
-                <p className="text-muted-foreground">Registro centralizado de toda la operación.</p>
+                <p className="text-muted-foreground">Consulta el registro detallado de la operación.</p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                <Card className={cn("cursor-pointer transition-all", dateFilter === 'day' && "border-primary bg-primary/5")} onClick={() => setDateFilter('day')}>
+            {/* FILTROS DE FECHA (DÍA, SEMANA, MES) */}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                <Card 
+                    className={cn(
+                        "cursor-pointer transition-all hover:border-primary/50 border-2", 
+                        dateFilter === 'day' ? "border-primary bg-primary/10 shadow-md" : "border-transparent"
+                    )} 
+                    onClick={() => setDateFilter('day')}
+                >
                     <CardContent className="p-4 flex items-center gap-3">
-                        <div className="rounded-full bg-primary/10 p-2 text-primary"><CalendarIcon className="h-4 w-4" /></div>
-                        <div><p className="text-xs font-medium text-muted-foreground uppercase">Hoy</p><p className="text-lg font-bold">Día</p></div>
-                    </CardContent>
-                </Card>
-                <Card className={cn("cursor-pointer transition-all", dateFilter === 'week' && "border-primary bg-primary/5")} onClick={() => setDateFilter('week')}>
-                    <CardContent className="p-4 flex items-center gap-3">
-                        <div className="rounded-full bg-blue-100 p-2 text-blue-600 dark:bg-blue-900/30"><CalendarIcon className="h-4 w-4" /></div>
-                        <div><p className="text-xs font-medium text-muted-foreground uppercase">Últimos 7 días</p><p className="text-lg font-bold">Semana</p></div>
-                    </CardContent>
-                </Card>
-                <Card className={cn("cursor-pointer transition-all", dateFilter === 'month' && "border-primary bg-primary/5")} onClick={() => setDateFilter('month')}>
-                    <CardContent className="p-4 flex items-center gap-3">
-                        <div className="rounded-full bg-purple-100 p-2 text-purple-600 dark:bg-purple-900/30"><CalendarIcon className="h-4 w-4" /></div>
-                        <div><p className="text-xs font-medium text-muted-foreground uppercase">Este mes</p><p className="text-lg font-bold">Mes</p></div>
-                    </CardContent>
-                </Card>
-                <Card className={cn("cursor-pointer transition-all", dateFilter === 'all' && "border-primary bg-primary/5")} onClick={() => setDateFilter('all')}>
-                    <CardContent className="p-4 flex items-center gap-3">
-                        <div className="rounded-full bg-zinc-100 p-2 text-zinc-600 dark:bg-zinc-800"><CalendarIcon className="h-4 w-4" /></div>
-                        <div><p className="text-xs font-medium text-muted-foreground uppercase">Registro total</p><p className="text-lg font-bold">Todo</p></div>
-                    </CardContent>
-                </Card>
-            </div>
-
-            <Card className="flex-1 flex flex-col overflow-hidden shadow-lg border-2">
-                <CardHeader className="pb-2">
-                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                        <div className={cn("rounded-full p-2", dateFilter === 'day' ? "bg-primary text-black" : "bg-muted text-muted-foreground")}>
+                            <CalendarIcon className="h-5 w-5" />
+                        </div>
                         <div>
-                            <CardTitle>Listado de Servicios</CardTitle>
-                            <CardDescription>Visualización en tiempo real de despachos.</CardDescription>
+                            <p className="text-[10px] font-bold uppercase opacity-70">Hoy</p>
+                            <p className="text-sm font-black">DÍA</p>
                         </div>
-                        <div className="flex items-center gap-2">
-                            <Badge variant="outline" className="h-8">{filteredRequests.length} Registros</Badge>
-                            <Badge variant="success" className="h-8">{completedCount} Finalizados</Badge>
-                            <Badge variant="destructive" className="h-8">{cancelledCount} Cancelados</Badge>
+                    </CardContent>
+                </Card>
+
+                <Card 
+                    className={cn(
+                        "cursor-pointer transition-all hover:border-blue-500/50 border-2", 
+                        dateFilter === 'week' ? "border-blue-500 bg-blue-500/10 shadow-md" : "border-transparent"
+                    )} 
+                    onClick={() => setDateFilter('week')}
+                >
+                    <CardContent className="p-4 flex items-center gap-3">
+                        <div className={cn("rounded-full p-2", dateFilter === 'week' ? "bg-blue-500 text-white" : "bg-muted text-muted-foreground")}>
+                            <CalendarIcon className="h-5 w-5" />
                         </div>
+                        <div>
+                            <p className="text-[10px] font-bold uppercase opacity-70">7 Días</p>
+                            <p className="text-sm font-black">SEMANA</p>
+                        </div>
+                    </CardContent>
+                </Card>
+
+                <Card 
+                    className={cn(
+                        "cursor-pointer transition-all hover:border-purple-500/50 border-2", 
+                        dateFilter === 'month' ? "border-purple-500 bg-purple-500/10 shadow-md" : "border-transparent"
+                    )} 
+                    onClick={() => setDateFilter('month')}
+                >
+                    <CardContent className="p-4 flex items-center gap-3">
+                        <div className={cn("rounded-full p-2", dateFilter === 'month' ? "bg-purple-500 text-white" : "bg-muted text-muted-foreground")}>
+                            <CalendarIcon className="h-5 w-5" />
+                        </div>
+                        <div>
+                            <p className="text-[10px] font-bold uppercase opacity-70">30 Días</p>
+                            <p className="text-sm font-black">MES</p>
+                        </div>
+                    </CardContent>
+                </Card>
+
+                <Card 
+                    className={cn(
+                        "cursor-pointer transition-all hover:border-zinc-500/50 border-2", 
+                        dateFilter === 'all' ? "border-zinc-500 bg-zinc-500/10 shadow-md" : "border-transparent"
+                    )} 
+                    onClick={() => setDateFilter('all')}
+                >
+                    <CardContent className="p-4 flex items-center gap-3">
+                        <div className={cn("rounded-full p-2", dateFilter === 'all' ? "bg-zinc-500 text-white" : "bg-muted text-muted-foreground")}>
+                            <Clock className="h-5 w-5" />
+                        </div>
+                        <div>
+                            <p className="text-[10px] font-bold uppercase opacity-70">Todo</p>
+                            <p className="text-sm font-black">HISTORIAL</p>
+                        </div>
+                    </CardContent>
+                </Card>
+            </div>
+
+            <Card className="flex-1 flex flex-col overflow-hidden border-2">
+                <CardHeader className="pb-2 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div>
+                        <CardTitle>Listado de Servicios</CardTitle>
+                        <CardDescription>Operaciones en tiempo real.</CardDescription>
+                    </div>
+                    <div className="flex items-center gap-2">
+                        <Badge variant="outline">{filteredRequests.length} Total</Badge>
+                        <Badge variant="success" className="bg-green-600 text-white">{completedCount} Finalizados</Badge>
+                        <Badge variant="destructive">{cancelledCount} Cancelados</Badge>
                     </div>
                 </CardHeader>
+                
                 <CardContent className="flex-1 flex flex-col overflow-hidden space-y-4 pt-4">
                     <div className="relative">
                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                         <Input
-                            placeholder="Buscar portería, conductor o placa..."
+                            placeholder="Buscar por portería, conductor o placa..."
                             value={searchTerm}
                             onChange={(e) => {
                                 setSearchTerm(e.target.value);
@@ -248,17 +293,17 @@ export default function HistorialPage() {
                             }}
                             onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
                             onFocus={() => searchTerm && setShowSuggestions(true)}
-                            className="pl-10 h-12 text-lg"
+                            className="pl-10"
                         />
                         {showSuggestions && suggestions.length > 0 && (
-                            <div className="absolute z-50 w-full mt-1 bg-card border-2 rounded-xl shadow-2xl max-h-60 overflow-y-auto">
-                                <ul className="py-2">
+                            <div className="absolute z-50 w-full mt-1 bg-card border-2 rounded-lg shadow-xl max-h-60 overflow-y-auto">
+                                <ul className="py-1">
                                     {suggestions.map(s => (
-                                        <li key={s.id} className="px-4 py-3 cursor-pointer hover:bg-accent flex items-center gap-3" onMouseDown={() => handleSelectSuggestion(s)}>
-                                            {s.type === 'business' ? <Building className="h-5 w-5 text-primary" /> : <Car className="h-5 w-5 text-primary" />}
+                                        <li key={s.id} className="px-4 py-2 cursor-pointer hover:bg-accent flex items-center gap-3" onMouseDown={() => handleSelectSuggestion(s)}>
+                                            {s.type === 'business' ? <Building className="h-4 w-4 text-primary" /> : <Car className="h-4 w-4 text-primary" />}
                                             <div>
-                                                <p className="font-bold">{s.name}</p>
-                                                <p className="text-xs text-muted-foreground uppercase">{s.type === 'driver' ? s.licensePlate : s.address}</p>
+                                                <p className="font-bold text-sm">{s.name}</p>
+                                                <p className="text-[10px] text-muted-foreground uppercase">{s.type === 'driver' ? s.licensePlate : s.address}</p>
                                             </div>
                                         </li>
                                     ))}
@@ -268,16 +313,16 @@ export default function HistorialPage() {
                     </div>
 
                     {selectedFilter && (
-                        <div className="flex items-center justify-between bg-primary/10 border-2 border-primary/20 p-3 rounded-lg animate-in fade-in">
-                            <div className="flex items-center gap-3">
-                                {selectedFilter.type === 'business' ? <Building className="h-5 w-5 text-primary" /> : <Car className="h-5 w-5 text-primary" />}
-                                <p className="font-black text-primary uppercase">Filtrando por: {selectedFilter.name}</p>
+                        <div className="flex items-center justify-between bg-primary/5 border border-primary/20 p-2 rounded-md">
+                            <div className="flex items-center gap-2">
+                                {selectedFilter.type === 'business' ? <Building className="h-4 w-4" /> : <Car className="h-4 w-4" />}
+                                <p className="text-xs font-bold uppercase">Filtrando por: {selectedFilter.name}</p>
                             </div>
-                            <Button variant="ghost" size="icon" onClick={clearFilter} className="text-primary hover:bg-primary/20"><X className="h-5 w-5" /></Button>
+                            <Button variant="ghost" size="icon" onClick={clearFilter} className="h-6 w-6"><X className="h-4 w-4" /></Button>
                         </div>
                     )}
 
-                    <ScrollArea className="flex-1 border rounded-lg bg-card">
+                    <ScrollArea className="flex-1 border rounded-md">
                         <Table>
                             <TableHeader className="bg-muted/50 sticky top-0 z-10">
                                 <TableRow>
@@ -288,34 +333,34 @@ export default function HistorialPage() {
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {isLoading ? (
-                                    <TableRow><TableCell colSpan={4} className="h-40 text-center"><Loader2 className="mx-auto h-8 w-8 animate-spin text-primary" /><p className="mt-2 text-sm font-medium">Cargando historial...</p></TableCell></TableRow>
+                                {isLoadingRequests ? (
+                                    <TableRow><TableCell colSpan={4} className="h-40 text-center"><Loader2 className="mx-auto h-8 w-8 animate-spin text-primary" /></TableCell></TableRow>
                                 ) : paginatedRequests.length > 0 ? paginatedRequests.map(req => {
-                                    const rTime = safeToDate(req.requestTime);
+                                    const rTime = safeToDate(req.requestTime || req.createdAt);
                                     return (
-                                        <TableRow key={req.id} className="hover:bg-muted/30">
+                                        <TableRow key={req.id}>
                                             <TableCell>
-                                                <div className="font-bold text-sm uppercase">{req.businessName}</div>
-                                                <div className="text-xs text-muted-foreground truncate max-w-[200px]">{req.pickupLocation}</div>
+                                                <div className="font-bold text-xs uppercase">{req.businessName}</div>
+                                                <div className="text-[10px] text-muted-foreground truncate max-w-[150px]">{req.pickupLocation}</div>
                                             </TableCell>
                                             <TableCell>
                                                 {req.driverName ? (
                                                     <>
-                                                        <div className="font-bold text-sm uppercase">{req.driverName}</div>
-                                                        <Badge variant="outline" className="font-mono text-[10px] mt-1">{req.driverVehiclePlate}</Badge>
+                                                        <div className="font-bold text-xs uppercase">{req.driverName}</div>
+                                                        <Badge variant="outline" className="text-[9px] h-4 mt-0.5">{req.driverVehiclePlate}</Badge>
                                                     </>
-                                                ) : <span className="text-xs italic text-muted-foreground">Sin asignar</span>}
+                                                ) : <span className="text-[10px] italic text-muted-foreground">Sin asignar</span>}
                                             </TableCell>
-                                            <TableCell className="text-[11px] font-medium uppercase">
+                                            <TableCell className="text-[10px] font-medium uppercase">
                                                 {isClient && rTime ? format(rTime, 'dd/MM/yy - hh:mm a', { locale: es }) : '...'}
                                             </TableCell>
                                             <TableCell className="text-center">
-                                                <Badge variant={getStatusVariant(req.status)} className="font-black uppercase text-[10px]">{getStatusText(req.status)}</Badge>
+                                                <Badge variant={getStatusVariant(req.status)} className="text-[9px] uppercase font-black">{getStatusText(req.status)}</Badge>
                                             </TableCell>
                                         </TableRow>
                                     )
                                 }) : (
-                                    <TableRow><TableCell colSpan={4} className="h-40 text-center text-muted-foreground">No se encontraron servicios con los filtros aplicados.</TableCell></TableRow>
+                                    <TableRow><TableCell colSpan={4} className="h-40 text-center text-muted-foreground">No se encontraron servicios.</TableCell></TableRow>
                                 )}
                             </TableBody>
                         </Table>
