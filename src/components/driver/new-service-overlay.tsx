@@ -83,7 +83,6 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
   const [isExpired, setIsExpired] = useState(false);
   const lastPlayedIdRef = useRef<string | null>(null);
   const alertIntervalRef = useRef<NodeJS.Timeout | null>(null);
-  const timeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
     const timer = setInterval(() => setNowForCancel(new Date()), 1000);
@@ -126,34 +125,16 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
     if ('vibrate' in navigator) navigator.vibrate(0);
   }, [audioRef]);
 
-  const clearLogicTimeout = useCallback(() => {
-    if (timeoutRef.current) {
-      clearTimeout(timeoutRef.current);
-      timeoutRef.current = null;
-    }
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      stopAllAudio();
-      clearLogicTimeout();
-    };
-  }, [stopAllAudio, clearLogicTimeout]);
-
+  // TEMPORIZADOR BLINDADO: Se ejecuta una sola vez por cada ID de servicio único.
   useEffect(() => {
     if (!service || service.status !== 'pending') {
       stopAllAudio();
-      clearLogicTimeout();
-      lastPlayedIdRef.current = null;
       setIsExpired(false);
       return;
     }
 
-    // FIX DE RAÍZ: Solo iniciar el temporizador si el ID del servicio es NUEVO.
-    // Esto evita que el temporizador se reinicie por cambios externos en Firestore (otros servicios, estados, etc.)
     if (service.id !== lastPlayedIdRef.current) {
         stopAllAudio();
-        clearLogicTimeout();
         setAnimationKey(prev => prev + 1);
         setIsExpired(false);
         lastPlayedIdRef.current = service.id;
@@ -177,14 +158,16 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
 
         if ('vibrate' in navigator) navigator.vibrate([1000, 500, 1000]);
         
-        // El temporizador es ahora absoluto para este ID de servicio
-        timeoutRef.current = setTimeout(() => {
+        // Timer de despacho automático forzado
+        const timeoutId = setTimeout(() => {
           setIsExpired(true);
           onReject(service.id);
           lastPlayedIdRef.current = null;
         }, SERVICE_TIMEOUT);
+
+        return () => clearTimeout(timeoutId);
     }
-  }, [service.id, service.status, onReject, stopAllAudio, playHighIntensityAlert, clearLogicTimeout, audioRef]);
+  }, [service?.id, service?.status, onReject, stopAllAudio, playHighIntensityAlert, audioRef]);
 
   const openNavigation = (map: 'google' | 'waze') => {
     const address = encodeURIComponent(service.pickupLocation);
@@ -239,8 +222,8 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
                     <div><p className="text-xs text-muted-foreground uppercase font-bold">Origen</p><p className="font-semibold">{service.pickupLocation}</p></div>
                     <div><p className="text-xs text-muted-foreground uppercase font-bold">Pago</p><p className="uppercase font-bold text-primary text-xl">{service.paymentMethod}</p></div>
                     <div className="pt-4 space-y-2">
-                        <Button size="lg" className="w-full h-16 text-xl font-bold" onClick={() => { stopAllAudio(); clearLogicTimeout(); onAccept(service); }}>ACEPTAR</Button>
-                        <Button size="lg" variant="destructive" className="w-full" onClick={() => { stopAllAudio(); clearLogicTimeout(); setIsExpired(true); onReject(service.id); }}>RECHAZAR</Button>
+                        <Button size="lg" className="w-full h-16 text-xl font-bold" onClick={() => { stopAllAudio(); onAccept(service); }}>ACEPTAR</Button>
+                        <Button size="lg" variant="destructive" className="w-full" onClick={() => { stopAllAudio(); setIsExpired(true); onReject(service.id); }}>RECHAZAR</Button>
                     </div>
                     
                     <div className="relative h-3 w-full overflow-hidden rounded-full bg-secondary mt-4">
