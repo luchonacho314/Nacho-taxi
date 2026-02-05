@@ -4,13 +4,29 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { Building, Car, CreditCard, Home, MessageSquare, Menu, LogOut, Settings, Send, Loader2, History, Users, X } from 'lucide-react';
+import { 
+  Building, 
+  Car, 
+  CreditCard, 
+  Home, 
+  MessageSquare, 
+  Menu, 
+  LogOut, 
+  Settings, 
+  Send, 
+  Loader2, 
+  History, 
+  Users, 
+  PanelLeftClose, 
+  PanelLeftOpen 
+} from 'lucide-react';
 import { MobileFrame } from '@/components/ui/mobile-frame';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { useUser, useFirestore, useAuth } from '@/firebase';
 import { doc, getDoc } from 'firebase/firestore';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 
 const menuItems = [
   { href: '/admin/dashboard', label: 'Panel', icon: Home },
@@ -33,6 +49,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   
   const [isAuthorized, setIsAuthorized] = useState<boolean | null>(null);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState(false);
 
   useEffect(() => {
     if (isUserLoading) return;
@@ -65,34 +82,61 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     );
   }
 
-  const NavContent = () => (
+  const NavItem = ({ item, collapsed }: { item: typeof menuItems[0], collapsed: boolean }) => {
+    const active = pathname === item.href;
+    
+    const content = (
+      <Link
+        href={item.href}
+        className={cn(
+          "flex items-center gap-4 rounded-xl px-4 py-4 text-sm font-black uppercase transition-all border-2 border-transparent",
+          active 
+            ? "bg-primary text-black border-black shadow-[4px_4px_0px_rgba(0,0,0,1)]" 
+            : "text-muted-foreground hover:bg-muted hover:text-primary",
+          collapsed && "justify-center px-0 w-12 h-12 mx-auto"
+        )}
+      >
+        <item.icon className={cn("h-5 w-5 shrink-0", collapsed && "h-6 w-6")} />
+        {!collapsed && <span>{item.label}</span>}
+      </Link>
+    );
+
+    if (collapsed) {
+      return (
+        <TooltipProvider delayDuration={0}>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              {content}
+            </TooltipTrigger>
+            <TooltipContent side="right" className="font-black uppercase bg-black text-white border-none">
+              {item.label}
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+      );
+    }
+
+    return content;
+  };
+
+  const NavContent = ({ collapsed = false }: { collapsed?: boolean }) => (
     <div className="flex flex-col h-full py-6">
-        <div className="space-y-2 px-4">
+        <div className={cn("space-y-2 px-4", collapsed && "px-0")}>
             {menuItems.map((item) => (
-                <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={() => setIsMenuOpen(false)}
-                    className={cn(
-                        "flex items-center gap-4 rounded-xl px-4 py-4 text-sm font-black uppercase transition-all border-2 border-transparent",
-                        pathname === item.href 
-                            ? "bg-primary text-black border-black shadow-[4px_4px_0px_rgba(0,0,0,1)]" 
-                            : "text-muted-foreground hover:bg-muted hover:text-primary"
-                    )}
-                >
-                    <item.icon className="h-5 w-5" />
-                    {item.label}
-                </Link>
+                <NavItem key={item.href} item={item} collapsed={collapsed} />
             ))}
         </div>
-        <div className="mt-auto border-t-2 border-black p-4 pt-6">
+        <div className={cn("mt-auto border-t-2 border-black p-4 pt-6", collapsed && "p-2 border-none")}>
             <Button 
                 onClick={() => auth?.signOut()} 
                 variant="destructive" 
-                className="w-full justify-start gap-4 font-black uppercase h-14 rounded-xl border-2 border-black shadow-[4px_4px_0px_rgba(0,0,0,1)] active:shadow-none active:translate-x-[2px] active:translate-y-[2px] transition-all"
+                className={cn(
+                  "w-full justify-start gap-4 font-black uppercase h-14 rounded-xl border-2 border-black shadow-[4px_4px_0px_rgba(0,0,0,1)] active:shadow-none active:translate-x-[2px] active:translate-y-[2px] transition-all",
+                  collapsed && "justify-center p-0 w-12 h-12 mx-auto shadow-none"
+                )}
             >
-                <LogOut className="h-5 w-5" />
-                Cerrar Sesión
+                <LogOut className="h-5 w-5 shrink-0" />
+                {!collapsed && <span>Cerrar Sesión</span>}
             </Button>
         </div>
     </div>
@@ -138,16 +182,30 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
         {/* DESKTOP VIEW */}
         <div className="hidden md:flex min-h-screen w-full">
-            <aside className="w-64 flex-shrink-0 border-r-4 border-black bg-white flex flex-col shadow-[10px_0_0_rgba(0,0,0,0.05)]">
-                <div className="flex h-20 items-center border-b-4 border-black px-6 bg-primary">
-                    <span className="font-black text-2xl tracking-tighter uppercase text-black">NACHO TAXI</span>
+            <aside className={cn(
+              "flex-shrink-0 border-r-4 border-black bg-white flex flex-col shadow-[10px_0_0_rgba(0,0,0,0.05)] transition-all duration-300",
+              isCollapsed ? "w-20" : "w-64"
+            )}>
+                <div className="flex h-20 items-center justify-between border-b-4 border-black px-4 bg-primary overflow-hidden">
+                    {!isCollapsed && <span className="font-black text-2xl tracking-tighter uppercase text-black truncate">NACHO TAXI</span>}
+                    <Button 
+                      variant="ghost" 
+                      size="icon" 
+                      onClick={() => setIsCollapsed(!isCollapsed)}
+                      className="text-black hover:bg-black/10 shrink-0"
+                    >
+                      {isCollapsed ? <PanelLeftOpen className="h-6 w-6" /> : <PanelLeftClose className="h-6 w-6" />}
+                    </Button>
                 </div>
-                <nav className="flex-1 overflow-y-auto">
-                    <NavContent />
+                <nav className="flex-1 overflow-y-auto overflow-x-hidden">
+                    <NavContent collapsed={isCollapsed} />
                 </nav>
             </aside>
-            <main className="flex-1 p-8 overflow-auto bg-zinc-50 dark:bg-zinc-950">
-                <div className="max-w-7xl mx-auto animate-in fade-in duration-500">
+            <main className="flex-1 p-8 overflow-auto bg-zinc-50 dark:bg-zinc-950 transition-all duration-300">
+                <div className={cn(
+                  "mx-auto animate-in fade-in duration-500",
+                  isCollapsed ? "max-w-full px-4" : "max-w-7xl"
+                )}>
                     {children}
                 </div>
             </main>
