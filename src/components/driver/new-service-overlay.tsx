@@ -82,7 +82,6 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
   const [animationKey, setAnimationKey] = useState(0);
   const [nowForCancel, setNowForCancel] = useState(new Date());
   const [isExpired, setIsExpired] = useState(false);
-  const lastProcessedIdRef = useRef<string | null>(null);
   const alertIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
@@ -126,57 +125,50 @@ export function NewServiceOverlay({ service, driverData, notifiedId, onAccept, o
     if ('vibrate' in navigator) navigator.vibrate(0);
   }, [audioRef]);
 
-  // CORRECCIÓN DE RAÍZ: Temporizador de 12 segundos mandatorio.
+  // CORRECCIÓN DEFINITIVA: Temporizador atómico basado en el ID del servicio
   useEffect(() => {
-    // Si no hay servicio o no está pendiente, detenemos todo.
-    if (!service || service.status !== 'pending') {
+    if (!service?.id || service.status !== 'pending') {
       stopAllAudio();
       setIsExpired(false);
-      lastProcessedIdRef.current = null;
       return;
     }
 
-    // Iniciamos el ciclo solo si es un servicio nuevo
-    if (service.id !== lastProcessedIdRef.current) {
-        stopAllAudio();
-        setIsExpired(false);
-        setAnimationKey(prev => prev + 1);
-        lastProcessedIdRef.current = service.id;
-        
-        // Ejecución de alertas sonoras
-        let audioStarted = false;
-        if (audioRef.current) {
-          audioRef.current.volume = 1.0;
-          audioRef.current.currentTime = 0;
-          audioRef.current.play()
-            .then(() => { audioStarted = true; })
-            .catch(() => {
-              if (!audioStarted) {
-                playHighIntensityAlert();
-                if (!alertIntervalRef.current) alertIntervalRef.current = setInterval(playHighIntensityAlert, 1500);
-              }
-            });
-        } else {
-          playHighIntensityAlert();
-          if (!alertIntervalRef.current) alertIntervalRef.current = setInterval(playHighIntensityAlert, 1500);
-        }
-
-        if ('vibrate' in navigator) navigator.vibrate([1000, 500, 1000]);
-        
-        // TIMER CRÍTICO: 12 segundos exactos para rechazo automático
-        const timeoutId = setTimeout(() => {
-          console.log("Servicio expirado por tiempo (12s). Pasando turno.");
-          setIsExpired(true);
-          stopAllAudio();
-          onReject(service.id);
-        }, SERVICE_TIMEOUT);
-
-        return () => {
-          clearTimeout(timeoutId);
-          stopAllAudio();
-        };
+    // Iniciar alertas sonoras y visuales
+    setIsExpired(false);
+    setAnimationKey(prev => prev + 1);
+    
+    let audioStarted = false;
+    if (audioRef.current) {
+      audioRef.current.volume = 1.0;
+      audioRef.current.currentTime = 0;
+      audioRef.current.play()
+        .then(() => { audioStarted = true; })
+        .catch(() => {
+          if (!audioStarted) {
+            playHighIntensityAlert();
+            if (!alertIntervalRef.current) alertIntervalRef.current = setInterval(playHighIntensityAlert, 1500);
+          }
+        });
+    } else {
+      playHighIntensityAlert();
+      if (!alertIntervalRef.current) alertIntervalRef.current = setInterval(playHighIntensityAlert, 1500);
     }
-  }, [service?.id, service?.status, onReject, stopAllAudio, playHighIntensityAlert, audioRef]);
+
+    if ('vibrate' in navigator) navigator.vibrate([1000, 500, 1000]);
+
+    // TIMER CRÍTICO: 12 segundos reales para rechazo automático
+    const timeoutId = setTimeout(() => {
+      console.log(`TIEMPO AGOTADO: El servicio ${service.id} pasa al siguiente conductor.`);
+      setIsExpired(true);
+      stopAllAudio();
+      onReject(service.id);
+    }, SERVICE_TIMEOUT);
+
+    return () => {
+      clearTimeout(timeoutId);
+      stopAllAudio();
+    };
+  }, [service?.id, service?.status]); // Solo re-ejecutar si el ID o el Estado cambian
 
   const openNavigation = (map: 'google' | 'waze') => {
     const address = encodeURIComponent(service.pickupLocation);
