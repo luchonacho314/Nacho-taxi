@@ -1,4 +1,3 @@
-
 'use client';
 
 import Link from 'next/link';
@@ -149,7 +148,20 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 <NavItem key={item.href} item={item} collapsed={collapsed} />
             ))}
         </div>
-        <div className={cn("mt-auto border-t-2 border-black dark:border-zinc-800 p-4 pt-6", collapsed && "p-2 border-none")}>
+        <div className={cn("mt-auto space-y-4 px-4", collapsed && "px-2")}>
+            {/* BOTÓN DE TEMA DENTRO DEL MENÚ */}
+            <Button
+                variant="outline"
+                onClick={toggleTheme}
+                className={cn(
+                    "w-full justify-start gap-4 font-black uppercase h-14 rounded-xl border-2 border-black dark:border-zinc-700 shadow-[4px_4px_0px_rgba(0,0,0,1)] dark:shadow-[4px_4px_0px_rgba(255,255,255,0.1)] active:shadow-none active:translate-x-[2px] active:translate-y-[2px] transition-all",
+                    collapsed && "justify-center p-0 w-12 h-12 mx-auto shadow-none"
+                )}
+            >
+                {theme === 'dark' ? <Sun className="h-5 w-5 shrink-0" /> : <Moon className="h-5 w-5 shrink-0" />}
+                {!collapsed && <span>{theme === 'dark' ? 'Modo Día' : 'Modo Noche'}</span>}
+            </Button>
+
             <Button 
                 onClick={() => auth?.signOut()} 
                 variant="destructive" 
@@ -180,14 +192,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                     </div>
                     
                     <div className="flex items-center gap-1">
-                        <Button 
-                          variant="ghost" 
-                          size="icon" 
-                          onClick={toggleTheme}
-                          className="h-12 w-12 text-black hover:bg-black/5"
-                        >
-                          {theme === 'dark' ? <Sun className="h-6 w-6" /> : <Moon className="h-6 w-6" />}
-                        </Button>
                         <Sheet open={isMenuOpen} onOpenChange={setIsMenuOpen}>
                             <SheetTrigger asChild>
                                 <Button variant="ghost" size="icon" className="h-12 w-12 text-black hover:bg-black/5">
@@ -222,14 +226,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 <div className="flex h-20 items-center justify-between border-b-4 border-black px-4 bg-primary overflow-hidden">
                     {!isCollapsed && <span className="font-black text-2xl tracking-tighter uppercase text-black truncate">NACHO TAXI</span>}
                     <div className="flex items-center gap-1">
-                        <Button 
-                          variant="ghost" 
-                          size="icon" 
-                          onClick={toggleTheme}
-                          className="text-black hover:bg-black/10 shrink-0 h-10 w-10"
-                        >
-                          {theme === 'dark' ? <Sun className="h-6 w-6" /> : <Moon className="h-6 w-6" />}
-                        </Button>
                         <Button 
                           variant="ghost" 
                           size="icon" 
