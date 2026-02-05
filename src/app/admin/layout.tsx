@@ -39,17 +39,26 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   
   const [isAuthorized, setIsAuthorized] = useState<boolean | null>(null);
   const [isDarkMode, setIsDarkMode] = useState(false);
+  const [isClient, setIsClient] = useState(false);
   const checkInProgress = useRef(false);
 
   useEffect(() => {
-    if (isUserLoading) return;
+    setIsClient(true);
+    const isDark = localStorage.getItem('darkMode') === 'true';
+    if (isDark) document.documentElement.classList.add('dark');
+    setIsDarkMode(isDark);
+  }, []);
+
+  useEffect(() => {
+    if (isUserLoading || !isClient) return;
+    
     if (!user) {
       router.replace('/login');
       return;
     }
 
     async function checkRole() {
-      if (checkInProgress.current) return;
+      if (checkInProgress.current || isAuthorized !== null) return;
       checkInProgress.current = true;
       try {
         const docSnap = await getDoc(doc(firestore, 'admins', user!.uid));
@@ -66,16 +75,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       }
     }
     
-    if (isAuthorized === null) {
-        checkRole();
-    }
-  }, [user, isUserLoading, router, firestore, isAuthorized]);
-
-  useEffect(() => {
-    const isDark = localStorage.getItem('darkMode') === 'true';
-    if (isDark) document.documentElement.classList.add('dark');
-    setIsDarkMode(isDark);
-  }, []);
+    checkRole();
+  }, [user, isUserLoading, router, firestore, isAuthorized, isClient]);
 
   const toggleDarkMode = () => {
     setIsDarkMode(prev => {
@@ -86,7 +87,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     });
   };
 
-  if (isUserLoading || isAuthorized === null) {
+  // Pantalla de carga unificada
+  if (!isClient || isUserLoading || isAuthorized === null) {
     return (
       <div className="flex h-screen w-full flex-col items-center justify-center bg-background space-y-4">
         <div className="relative flex h-16 w-16 items-center justify-center rounded-full border-4 border-primary bg-muted animate-pulse">

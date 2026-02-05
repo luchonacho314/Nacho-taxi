@@ -102,6 +102,7 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
     const { toast } = useToast();
     const [requests, setRequests] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(true);
+    const [isClient, setIsClient] = useState(false);
     const [requestToCancel, setRequestToCancel] = useState<any | null>(null);
 
     const notifiedRef = useRef<Set<string>>(new Set());
@@ -111,6 +112,7 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
     const [pageSize, setPageSize] = useState(5);
 
     useEffect(() => {
+        setIsClient(true);
         if (!firestore) return;
         
         const q = query(
@@ -174,7 +176,6 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
         return Math.ceil(requests.length / pageSize);
     }, [requests, pageSize]);
 
-    // EFECTO CRÍTICO: Si llega un nuevo servicio, ir a la página 1 para que aparezca arriba
     useEffect(() => {
         if (!isInitialLoadRef.current) {
             setPageIndex(0);
@@ -204,7 +205,9 @@ function RecentActivity({ onOpenChat }: { onOpenChat: (service: any) => void }) 
                                 <TableRow key={req.id}>
                                     <TableCell><div className="font-medium">{req.businessName}</div>{req.driverName && <div className="text-xs text-muted-foreground">{req.driverName} &bull; {req.driverVehiclePlate}</div>}</TableCell>
                                     <TableCell><Badge variant={getStatusVariant(req.status)}>{getStatusText(req.status)}</Badge></TableCell>
-                                    <TableCell className="text-xs text-muted-foreground">{rTime ? formatDistanceToNow(rTime, { locale: es, addSuffix: false }) : 'Ahora'}</TableCell>
+                                    <TableCell className="text-xs text-muted-foreground">
+                                        {isClient && rTime ? formatDistanceToNow(rTime, { locale: es, addSuffix: false }) : 'Ahora'}
+                                    </TableCell>
                                     <TableCell className="text-right">
                                         <div className="flex justify-end items-center gap-1">
                                             {['accepted', 'arrived', 'started'].includes(req.status) && <Button variant="ghost" size="icon" onClick={() => onOpenChat(req)} className={cn("h-8 w-8", isUnread && "text-primary animate-pulse")}><MessageSquare className="h-4 w-4" /></Button>}
@@ -265,7 +268,12 @@ export default function NuevoServicioPage() {
         if (!firestore) return;
         async function fetchData() {
             try {
-                const settingsSnap = await getDoc(doc(firestore, 'platform_settings', 'main'));
+                // Obtener configuraciones en paralelo
+                const [settingsSnap, bSnapshot] = await Promise.all([
+                    getDoc(doc(firestore, 'platform_settings', 'main')),
+                    getDocs(query(collection(firestore, 'businesses'), limit(100)))
+                ]);
+
                 if (settingsSnap.exists()) {
                     const data = settingsSnap.data();
                     setSettings({
@@ -273,7 +281,6 @@ export default function NuevoServicioPage() {
                         gateFee: data.defaultGateFee || 900
                     });
                 }
-                const bSnapshot = await getDocs(collection(firestore, 'businesses'));
                 setBusinesses(bSnapshot.docs.map(d => ({ id: d.id, ...d.data() })));
             } catch (error) {
                 console.error("Error al cargar datos base:", error);
